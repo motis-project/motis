@@ -1,5 +1,8 @@
 #include "motis/gbfs/gbfs_output.h"
 
+#include <optional>
+#include <string>
+
 #include "utl/visit.h"
 
 #include "motis/gbfs/geofencing.h"
@@ -8,6 +11,10 @@
 #include "motis/gbfs/routing_data.h"
 
 namespace motis::gbfs {
+
+std::optional<std::string> get_station_name(station const& st) {
+  return st.info_.name_.empty() ? std::nullopt : std::optional{st.info_.name_};
+}
 
 gbfs_output::~gbfs_output() = default;
 
@@ -79,8 +86,8 @@ void gbfs_output::annotate_leg(nigiri::lang_t const&,
         an.data_,
         [&](additional_node::station const& s) {
           auto const& st = provider_.stations_.at(s.id_);
-          ret.fromStationName_ = st.info_.name_;
-          ret.stationName_ = st.info_.name_;
+          ret.fromStationName_ = get_station_name(st);
+          ret.stationName_ = ret.fromStationName_;
           ret.rentalUriAndroid_ = st.info_.rental_uris_.android_;
           ret.rentalUriIOS_ = st.info_.rental_uris_.ios_;
           ret.rentalUriWeb_ = st.info_.rental_uris_.web_;
@@ -89,32 +96,41 @@ void gbfs_output::annotate_leg(nigiri::lang_t const&,
           auto const& vs = provider_.vehicle_status_.at(v.idx_);
           if (auto const st = provider_.stations_.find(vs.station_id_);
               st != end(provider_.stations_)) {
-            ret.fromStationName_ = st->second.info_.name_;
+            ret.fromStationName_ = get_station_name(st->second);
           }
           ret.rentalUriAndroid_ = vs.rental_uris_.android_;
           ret.rentalUriIOS_ = vs.rental_uris_.ios_;
           ret.rentalUriWeb_ = vs.rental_uris_.web_;
         });
   }
+  auto const set_to_station = [&](station const& st) {
+    ret.toStationName_ = get_station_name(st);
+    if (!ret.stationName_) {
+      ret.stationName_ = ret.toStationName_;
+    }
+  };
   if (w_.is_additional_node(to_node)) {
     auto const& an = prod_rd_->compressed_.additional_nodes_.at(
         get_additional_node_idx(to_node));
     utl::visit(
         an.data_,
         [&](additional_node::station const& s) {
-          auto const& st = provider_.stations_.at(s.id_);
-          ret.toStationName_ = st.info_.name_;
-          if (!ret.stationName_) {
-            ret.stationName_ = ret.toStationName_;
-          }
+          set_to_station(provider_.stations_.at(s.id_));
         },
         [&](additional_node::vehicle const& v) {
           auto const& vs = provider_.vehicle_status_.at(v.idx_);
           if (auto const st = provider_.stations_.find(vs.station_id_);
               st != end(provider_.stations_)) {
-            ret.toStationName_ = st->second.info_.name_;
+            ret.toStationName_ = get_station_name(st->second);
           }
         });
+  } else if (auto const* st = find_returning_station_at(
+                 provider_, products_, geo::latlng{leg.to_.lat_, leg.to_.lon_});
+             st != nullptr) {
+    set_to_station(*st);
+    if (leg.to_.name_.empty()) {
+      leg.to_.name_ = st->info_.name_;
+    }
   }
 }
 
@@ -143,13 +159,16 @@ std::string gbfs_output::get_node_name(osr::node_idx_t const n) const {
   return utl::visit(
       an.data_,
       [&](additional_node::station const& s) {
-        return provider_.stations_.at(s.id_).info_.name_;
+        return get_station_name(provider_.stations_.at(s.id_))
+            .value_or(provider_.sys_info_.name_);
       },
       [&](additional_node::vehicle const& v) {
         auto const& vs = provider_.vehicle_status_.at(v.idx_);
         auto const it = provider_.stations_.find(vs.station_id_);
-        return it == end(provider_.stations_) ? provider_.sys_info_.name_
-                                              : it->second.info_.name_;
+        return it == end(provider_.stations_)
+                   ? provider_.sys_info_.name_
+                   : get_station_name(it->second)
+                         .value_or(provider_.sys_info_.name_);
       });
 }
 
