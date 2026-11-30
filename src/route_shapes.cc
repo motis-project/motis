@@ -473,6 +473,9 @@ void route_shapes(osr::ways const& w,
     auto const transports = tt.route_transport_ranges_[r];
 
     if (conf.mode_ == config::timetable::route_shapes::mode::missing) {
+      // trips can be shared between routes: their shapes may be written
+      // concurrently by store_shape for another route
+      auto const l = std::scoped_lock{shapes_mutex};
       auto existing_shapes = true;
       for (auto const transport_idx : transports) {
         auto const frun = n::rt::frun{
@@ -489,11 +492,15 @@ void route_shapes(osr::ways const& w,
                 existing_shapes = false;
               }
             });
-        if (existing_shapes) {
-          ++routes_with_existing_shapes;
-          progress_tracker->increment();
-          return;
+        if (!existing_shapes) {
+          break;
         }
+      }
+      // skip the route only if all its trips have a shape
+      if (existing_shapes) {
+        ++routes_with_existing_shapes;
+        progress_tracker->increment();
+        return;
       }
     }
 
