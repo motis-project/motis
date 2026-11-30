@@ -261,12 +261,8 @@ struct osr_mapping {
 
         auto const additional_node_id = add_node(
             rd, additional_node{additional_node::station{id}}, st.info_.pos_);
-        if (is_renting) {
-          rd.start_allowed_.set(additional_node_id, true);
-        }
-        if (is_returning) {
-          rd.end_allowed_.set(additional_node_id, true);
-        }
+        rd.start_allowed_.set(additional_node_id, is_renting);
+        rd.end_allowed_.set(additional_node_id, is_returning);
         for (auto const& m : matches) {
           auto const& node = m.node_;
           auto const edge_to_an = osr::additional_edge{
@@ -320,6 +316,7 @@ struct osr_mapping {
             add_node(rd, additional_node{additional_node::vehicle{vehicle_idx}},
                      vs.pos_);
         rd.start_allowed_.set(additional_node_id, true);
+        rd.end_allowed_.set(additional_node_id, false);
 
         for (auto const& m : matches) {
           auto const& nc = m.node_;

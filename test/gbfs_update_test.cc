@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -176,7 +177,8 @@ void write_station_status(fs::path const& dir,
                           bool const include_bad_station = false,
                           std::string_view const type_id = kBikeType,
                           unsigned const last_updated = 40U,
-                          unsigned const ttl = 0U) {
+                          unsigned const ttl = 0U,
+                          bool const is_returning = true) {
   auto stations = json::array{};
   stations.push_back({{"station_id", "station-1"},
                       {"num_bikes_available", bike_count},
@@ -185,7 +187,7 @@ void write_station_status(fs::path const& dir,
                       {"vehicle_docks_available",
                        {{{"vehicle_type_ids", {type_id}}, {"count", 2U}}}},
                       {"is_renting", true},
-                      {"is_returning", true}});
+                      {"is_returning", is_returning}});
   if (include_bad_station) {
     stations.push_back(
         {{"station_id", "missing-station"}, {"num_bikes_available", 9U}});
@@ -603,6 +605,19 @@ bool has_base_return_node(gbfs_data& gbfs, gbfs_provider const& p) {
   return false;
 }
 
+template <typename T>
+osr::node_idx_t find_additional_node(products_routing_data const& prod_rd) {
+  auto const& nodes = prod_rd.compressed_.additional_nodes_;
+  auto const it = utl::find_if(nodes, [](additional_node const& n) {
+    return std::holds_alternative<T>(n.data_);
+  });
+  return it == end(nodes)
+             ? osr::node_idx_t::invalid()
+             : osr::node_idx_t{street_data().w_->n_nodes() +
+                               static_cast<osr::node_idx_t::value_t>(
+                                   std::distance(begin(nodes), it))};
+}
+
 }  // namespace
 
 TEST(motis, gbfs_update_initial_file_feed_creates_provider_state) {
@@ -945,6 +960,29 @@ TEST(motis, gbfs_update_global_geofencing_rules) {
   auto const n = osr::node_idx_t{0U};
   EXPECT_FALSE(prod_rd->end_allowed_.test(n));
   EXPECT_TRUE(prod_rd->through_allowed_.test(n));
+}
+
+TEST(motis, gbfs_update_no_return_at_vehicle_and_non_returning_station_nodes) {
+  auto const dir = make_temp_dir("no-return-nodes");
+  write_default_feed(dir);
+  write_station_status(dir, 3U, false, kBikeType, 40U, 0U, false);
+
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  run_update(make_gbfs_config(dir), gbfs);
+
+  auto const& p = *gbfs->providers_.at(gbfs->provider_by_id_.at("test"));
+  auto const prod_rd = gbfs->get_products_routing_data(
+      *street_data().w_, *street_data().l_,
+      gbfs_products_ref{p.idx_, gbfs_products_idx_t{0}});
+  auto const vehicle = find_additional_node<additional_node::vehicle>(*prod_rd);
+  auto const station = find_additional_node<additional_node::station>(*prod_rd);
+  ASSERT_NE(osr::node_idx_t::invalid(), vehicle);
+  ASSERT_NE(osr::node_idx_t::invalid(), station);
+  EXPECT_TRUE(prod_rd->start_allowed_.test(vehicle));
+  EXPECT_FALSE(prod_rd->end_allowed_.test(vehicle));
+  EXPECT_TRUE(prod_rd->start_allowed_.test(station));
+  EXPECT_FALSE(prod_rd->end_allowed_.test(station));
+  EXPECT_TRUE(has_base_return_node(*gbfs, p));
 }
 
 std::vector<osr::additional_edge> station_edges(
