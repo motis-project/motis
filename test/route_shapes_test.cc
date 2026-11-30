@@ -91,9 +91,9 @@ TEST(motis, route_shapes_missing_routes_trips_without_shape) {
               .num_days_ = 2,
               .with_shapes_ = true,
               .datasets_ = {{"test", {.path_ = kGTFS}}},
-              .route_shapes_ = {{.mode_ = config::timetable::route_shapes::
-                                     mode::missing,
-                                 .cache_db_size_ = 1024U * 1024U * 5U}}},
+              .route_shapes_ =
+                  {{.mode_ = config::timetable::route_shapes::mode::missing,
+                    .cache_db_size_ = 1024U * 1024U * 5U}}},
       .street_routing_ = true};
   import(c, "test/data_route_shapes_missing");
   auto const d = data{"test/data_route_shapes_missing", c};
@@ -105,11 +105,9 @@ TEST(motis, route_shapes_missing_routes_trips_without_shape) {
       d.tt_->trip_transport_ranges_[with_shape].front().first;
   auto const r = d.tt_->transport_route_[first_transport];
   ASSERT_EQ(d.tt_->route_transport_ranges_[r].from_, first_transport);
-  ASSERT_EQ(
-      d.tt_->transport_route_[d.tt_->trip_transport_ranges_[without_shape]
-                                  .front()
-                                  .first],
-      r);
+  ASSERT_EQ(d.tt_->transport_route_
+                [d.tt_->trip_transport_ranges_[without_shape].front().first],
+            r);
 
   // the route is routed for its trip without shape, though its first trip has
   // one
