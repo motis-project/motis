@@ -47,6 +47,10 @@ bool allows_free_floating_return_at(gbfs_provider const&,
                                     geo::latlng const&,
                                     bool ignore_return_constraints = false);
 
+station const* find_returning_station_at(gbfs_provider const&,
+                                         provider_products const&,
+                                         geo::latlng const&);
+
 bool allows_return_at(gbfs_provider const&,
                       provider_products const&,
                       geo::latlng const&,

@@ -103,17 +103,19 @@ void gbfs_output::annotate_leg(nigiri::lang_t const&,
           ret.rentalUriWeb_ = vs.rental_uris_.web_;
         });
   }
+  auto const set_to_station = [&](station const& st) {
+    ret.toStationName_ = get_station_name(st);
+    if (!ret.stationName_) {
+      ret.stationName_ = ret.toStationName_;
+    }
+  };
   if (w_.is_additional_node(to_node)) {
     auto const& an = prod_rd_->compressed_.additional_nodes_.at(
         get_additional_node_idx(to_node));
     utl::visit(
         an.data_,
         [&](additional_node::station const& s) {
-          auto const& st = provider_.stations_.at(s.id_);
-          ret.toStationName_ = get_station_name(st);
-          if (!ret.stationName_) {
-            ret.stationName_ = ret.toStationName_;
-          }
+          set_to_station(provider_.stations_.at(s.id_));
         },
         [&](additional_node::vehicle const& v) {
           auto const& vs = provider_.vehicle_status_.at(v.idx_);
@@ -122,6 +124,13 @@ void gbfs_output::annotate_leg(nigiri::lang_t const&,
             ret.toStationName_ = get_station_name(st->second);
           }
         });
+  } else if (auto const* st = find_returning_station_at(
+                 provider_, products_, geo::latlng{leg.to_.lat_, leg.to_.lon_});
+             st != nullptr) {
+    set_to_station(*st);
+    if (leg.to_.name_.empty()) {
+      leg.to_.name_ = st->info_.name_;
+    }
   }
 }
 

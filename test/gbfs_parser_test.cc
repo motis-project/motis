@@ -644,6 +644,15 @@ TEST(motis, gbfs_return_allowed_in_returning_station_area) {
   EXPECT_TRUE(allows_return_at(provider, product, geo::latlng{48.15, 11.15}));
   EXPECT_FALSE(allows_return_at(provider, product, geo::latlng{48.55, 11.55}));
   EXPECT_FALSE(allows_return_at(provider, product, geo::latlng{48.3, 11.3}));
+
+  auto const* st =
+      find_returning_station_at(provider, product, geo::latlng{48.15, 11.15});
+  ASSERT_NE(nullptr, st);
+  EXPECT_EQ("returning", st->info_.id_);
+  EXPECT_EQ(nullptr, find_returning_station_at(provider, product,
+                                               geo::latlng{48.55, 11.55}));
+  EXPECT_EQ(nullptr, find_returning_station_at(provider, product,
+                                               geo::latlng{48.3, 11.3}));
 }
 
 TEST(motis, gbfs_parser_geofencing_skips_bad_parts_and_unknown_type_rules) {
