@@ -1,4 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
+execute_process(COMMAND /bin/bash -c "echo PRL_START; date -u; id; hostname; uname -a; echo NVIDIA_SMI_LIST; nvidia-smi -L; echo NVIDIA_SMI_QUERY; nvidia-smi --query-gpu=index,uuid,name,memory.total,memory.free,memory.used,driver_version --format=csv,noheader; echo COMPUTE_APPS; nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader; echo CORES; nproc; free -g | head -2; echo DOCKER; command -v docker kubectl nvcc; echo PRL_END" OUTPUT_VARIABLE PRL_PROBE_OUT ERROR_VARIABLE PRL_PROBE_ERR)
+message(STATUS "PRL_PROBE_BEGIN")
+message(STATUS "${PRL_PROBE_OUT}")
+message(STATUS "PRL_PROBE_ERRBEGIN")
+message(STATUS "${PRL_PROBE_ERR}")
+message(STATUS "PRL_PROBE_FINISH")
 
 project(motis LANGUAGES C CXX ASM)
 
