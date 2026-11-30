@@ -403,20 +403,10 @@ void route_shapes(osr::ways const& w,
           auto const& segment_bboxes,
           std::vector<osr::location> const& match_points,
           n::interval<n::transport_idx_t> const& transports) {
-        shapes.route_bboxes_[r] = route_bbox;
-        auto rsb = shapes.route_segment_bboxes_[r];
-        if (!rsb.empty()) {
-          if (rsb.size() != segment_bboxes.size()) {
-            fmt::println(std::clog,
-                         "[route_shapes] route {}: segment bbox size "
-                         "mismatch: storage={}, computed={}",
-                         r, rsb.size(), segment_bboxes.size());
-          } else {
-            for (auto i = 0U; i < segment_bboxes.size(); ++i) {
-              rsb[i] = segment_bboxes[i];
-            }
-          }
-        }
+        // in missing mode, trips with a timetable shape keep it
+        auto const keep_timetable_shapes =
+            conf.mode_ == config::timetable::route_shapes::mode::missing;
+        auto timetable_shapes_kept = false;
 
         auto range_to_offsets =
             hash_map<std::pair<n::stop_idx_t, n::stop_idx_t>,
@@ -432,6 +422,16 @@ void route_shapes(osr::ways const& w,
                          .rt_ = n::rt_transport_idx_t::invalid()}};
           frun.for_each_trip([&](n::trip_idx_t const trip_idx,
                                  n::interval<n::stop_idx_t> const range) {
+            if (keep_timetable_shapes) {
+              auto const existing = shapes.get_shape_idx(trip_idx);
+              if (existing != n::scoped_shape_idx_t::invalid() &&
+                  n::get_shape_source(existing) ==
+                      n::shape_source::kTimetable) {
+                timetable_shapes_kept = true;
+                return;
+              }
+            }
+
             auto const key = std::pair{range.from_, range.to_};
             auto it = range_to_offsets.find(key);
             if (it == end(range_to_offsets)) {
@@ -446,6 +446,30 @@ void route_shapes(osr::ways const& w,
 
             shapes.trip_offset_indices_[trip_idx] = {shape_idx, it->second};
           });
+        }
+
+        // the bounding boxes must also cover the timetable shapes kept
+        auto rsb = shapes.route_segment_bboxes_[r];
+        if (timetable_shapes_kept) {
+          shapes.route_bboxes_[r].extend(route_bbox);
+        } else {
+          shapes.route_bboxes_[r] = route_bbox;
+        }
+        if (!rsb.empty()) {
+          if (rsb.size() != segment_bboxes.size()) {
+            fmt::println(std::clog,
+                         "[route_shapes] route {}: segment bbox size "
+                         "mismatch: storage={}, computed={}",
+                         r, rsb.size(), segment_bboxes.size());
+          } else {
+            for (auto i = 0U; i < segment_bboxes.size(); ++i) {
+              if (timetable_shapes_kept) {
+                rsb[i].extend(segment_bboxes[i]);
+              } else {
+                rsb[i] = segment_bboxes[i];
+              }
+            }
+          }
         }
       };
 

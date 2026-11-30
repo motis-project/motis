@@ -112,4 +112,7 @@ TEST(motis, route_shapes_missing_routes_trips_without_shape) {
   // the route is routed for its trip without shape, though its first trip has
   // one
   EXPECT_EQ(trip_shape_source(d, "T1_WITHOUT_SHAPE"), n::shape_source::kRouted);
+
+  // the trip with a timetable shape keeps it
+  EXPECT_EQ(trip_shape_source(d, "T1_WITH_SHAPE"), n::shape_source::kTimetable);
 }
