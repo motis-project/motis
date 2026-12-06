@@ -26,6 +26,7 @@
 #include "motis/elevators/elevators.h"
 #include "motis/elevators/parse_fasta.h"
 #include "motis/endpoints/routing.h"
+#include "motis/endpoints/stop_time_fields.h"
 #include "motis/gbfs/update.h"
 #include "motis/import.h"
 
@@ -275,6 +276,42 @@ TEST(motis, stop_times) {
       EXPECT_TRUE(o.contains("tripFrom"));
       EXPECT_TRUE(o.contains("tripTo"));
       EXPECT_FALSE(o.contains("routeType"));
+    }
+  }
+
+  {
+    // allow/denylist tests: empty withOptionals counts as all optional fields
+    // are omitted
+    auto const res = stop_times(
+        "/api/v5/stoptimes?stopId=test_FFM_10"
+        "&time=2019-04-30T23:30:00.000Z"
+        "&arriveBy=true"
+        "&n=3"
+        "&language=de"
+        "&fetchStops=true"
+        "&withOptionals=");
+    EXPECT_EQ(3, res.stopTimes_.size());
+    for (auto const& stopTime : res.stopTimes_) {
+      EXPECT_FALSE(stopTime.tripFrom_.has_value());
+      EXPECT_FALSE(stopTime.tripTo_.has_value());
+      EXPECT_FALSE(stopTime.routeUrl_.has_value());
+      EXPECT_FALSE(stopTime.routeColor_.has_value());
+      EXPECT_FALSE(stopTime.routeTextColor_.has_value());
+      EXPECT_FALSE(stopTime.routeType_.has_value());
+      EXPECT_FALSE(stopTime.previousStops_.has_value());
+      EXPECT_FALSE(stopTime.nextStops_.has_value());
+      EXPECT_FALSE(stopTime.loopedCalendarSince_.has_value());
+    }
+    auto const jv = json::value_from(res).as_object();
+    for (auto const& st : jv.at("stopTimes").as_array()) {
+      auto const& o = st.as_object();
+      for (auto const f : ep::kOmittableStopTimeFields) {
+        EXPECT_FALSE(o.contains(f));
+      }
+      // required fields are still present
+      EXPECT_TRUE(o.contains("place"));
+      EXPECT_TRUE(o.contains("tripId"));
+      EXPECT_TRUE(o.contains("cancelled"));
     }
   }
 
