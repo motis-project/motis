@@ -744,11 +744,11 @@ export type StopTime = {
      */
     headsign: string;
     /**
-     * first stop of this trip (omitted if listed in `withoutOptionals`)
+     * first stop of this trip (omitted if listed in `withoutOptionals` or not listed in `withOptionals`)
      */
     tripFrom?: Place;
     /**
-     * final stop of this trip (omitted if listed in `withoutOptionals`)
+     * final stop of this trip (omitted if listed in `withoutOptionals` or not listed in `withOptionals`)
      */
     tripTo?: Place;
     agencyId: string;
@@ -756,21 +756,21 @@ export type StopTime = {
     agencyUrl: string;
     routeId: string;
     /**
-     * omitted if listed in `withoutOptionals`
+     * omitted if listed in `withoutOptionals` or not listed in `withOptionals`
      */
     routeUrl?: string;
     directionId: string;
     /**
-     * omitted if listed in `withoutOptionals`
+     * omitted if listed in `withoutOptionals` or not listed in `withOptionals`
      */
     routeColor?: string;
     /**
-     * omitted if listed in `withoutOptionals`
+     * omitted if listed in `withoutOptionals` or not listed in `withOptionals`
      */
     routeTextColor?: string;
     tripId: string;
     /**
-     * omitted if listed in `withoutOptionals`
+     * omitted if listed in `withoutOptionals` or not listed in `withOptionals`
      */
     routeType?: number;
     routeShortName: string;
@@ -780,14 +780,14 @@ export type StopTime = {
     /**
      * Experimental. Expect unannounced breaking changes (without version bumps).
      *
-     * Stops on the trips before this stop. Returned only if `fetchStop` and `arriveBy` are `true` and `previousStops` is not listed in `withoutOptionals`.
+     * Stops on the trips before this stop. Returned only if `fetchStop` and `arriveBy` are `true`. Omitted if listed in `withoutOptionals` or not listed in `withOptionals`.
      *
      */
     previousStops?: Array<Place>;
     /**
      * Experimental. Expect unannounced breaking changes (without version bumps).
      *
-     * Stops on the trips after this stop. Returned only if `fetchStop` is `true` and `arriveBy` is `false` and `nextStops` is not listed in `withoutOptionals`.
+     * Stops on the trips after this stop. Returned only if `fetchStop` is `true` and `arriveBy` is `false`. Omitted if listed in `withoutOptionals` or not listed in `withOptionals`.
      *
      */
     nextStops?: Array<Place>;
@@ -808,7 +808,7 @@ export type StopTime = {
      * beyond the feed end date (enabled by config flag `timetable.dataset.extend_calendar`)
      * by looping active weekdays, e.g. from calendar.txt in GTFS.
      *
-     * Omitted if listed in `withoutOptionals`.
+     * Omitted if listed in `withoutOptionals` or not listed in `withOptionals`.
      *
      */
     loopedCalendarSince?: string;
@@ -3917,16 +3917,24 @@ export type StoptimesData = {
          */
         withAlerts?: boolean;
         /**
-         * Optional. Include stoptimes where passengers can not alight/board according to schedule.
+         * Optional. Comma-separated list of StopTime optional field names to include in the response,
+         * e.g. `withOptionals=tripFrom,tripTo,...`. All other optional fields are omitted.
+         * Only one of `withOptionals` and `withoutOptionals` may be provided.
+         *
          */
-        withScheduledSkippedStops?: boolean;
+        withOptionals?: Array<(string)>;
         /**
-         * Optional. Comma-separated list of StopTime field names to omit in the response,
+         * Optional. Comma-separated list of StopTime optional field names to omit in the response,
          * e.g. `withoutOptionals=tripFrom,tripTo,...`.
          * Only optional fields can be omitted.
+         * Only one of `withOptionals` and `withoutOptionals` may be provided.
          *
          */
         withoutOptionals?: Array<(string)>;
+        /**
+         * Optional. Include stoptimes where passengers can not alight/board according to schedule.
+         */
+        withScheduledSkippedStops?: boolean;
     };
 };
 

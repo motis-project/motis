@@ -1,7 +1,6 @@
 #include "motis/endpoints/stop_times.h"
 
 #include <algorithm>
-#include <array>
 #include <memory>
 #include <string_view>
 
@@ -38,47 +37,6 @@
 namespace n = nigiri;
 
 namespace motis::ep {
-
-namespace {
-// Keep in sync with the StopTime schema in openapi.yaml.
-constexpr auto kStopTimeFields =
-    std::array<std::string_view, 30>{"place",
-                                     "mode",
-                                     "realTime",
-                                     "headsign",
-                                     "tripFrom",
-                                     "tripTo",
-                                     "agencyId",
-                                     "agencyName",
-                                     "agencyUrl",
-                                     "routeId",
-                                     "routeUrl",
-                                     "directionId",
-                                     "routeColor",
-                                     "routeTextColor",
-                                     "tripId",
-                                     "routeType",
-                                     "routeShortName",
-                                     "routeLongName",
-                                     "tripShortName",
-                                     "displayName",
-                                     "previousStops",
-                                     "nextStops",
-                                     "pickupDropoffType",
-                                     "cancelled",
-                                     "tripCancelled",
-                                     "loopedCalendarSince",
-                                     "bikesAllowed",
-                                     "wheelchairAccessible",
-                                     "reservation",
-                                     "source"};
-// StopTime fields that are optional in the schema and can be omitted via
-// `withoutOptionals`.
-constexpr auto kOmittableStopTimeFields = std::array<std::string_view, 9>{
-    "tripFrom",      "tripTo",         "routeUrl",
-    "routeColor",    "routeTextColor", "routeType",
-    "previousStops", "nextStops",      "loopedCalendarSince"};
-}  // namespace
 
 struct ev_iterator {
   ev_iterator() = default;
@@ -557,20 +515,38 @@ api::stoptimes_response stop_times::operator()(
   auto const is_arr = query.arriveBy_;
   auto const base_ev_type = is_arr ? n::event_type::kArr : n::event_type::kDep;
   auto const api_version = get_api_version(url);
+  utl::verify<net::bad_request_exception>(
+      !(query.withOptionals_.has_value() &&
+        query.withoutOptionals_.has_value()),
+      "only one of withOptionals and withoutOptionals may be provided");
+  auto const validate_optionals = [&](std::vector<std::string> const& fields,
+                                      std::string_view const param) {
+    for (auto const& f : fields) {
+      utl::verify<net::bad_request_exception>(
+          std::find(begin(api::StopTime::kFields), end(api::StopTime::kFields),
+                    f) != end(api::StopTime::kFields),
+          "unknown StopTime field in {}: \"{}\"", param, f);
+      utl::verify<net::bad_request_exception>(
+          std::find(begin(api::StopTime::kOptionalFields),
+                    end(api::StopTime::kOptionalFields),
+                    f) != end(api::StopTime::kOptionalFields),
+          "StopTime field \"{}\" is not optional and cannot be used in {}", f,
+          param);
+    }
+  };
+  if (query.withOptionals_.has_value()) {
+    validate_optionals(*query.withOptionals_, "withOptionals");
+  }
   auto const without_optionals =
       query.withoutOptionals_.value_or(std::vector<std::string>{});
-  for (auto const& f : without_optionals) {
-    utl::verify<net::bad_request_exception>(
-        std::find(begin(kStopTimeFields), end(kStopTimeFields), f) !=
-            end(kStopTimeFields),
-        "unknown StopTime field in withoutOptionals: \"{}\"", f);
-    utl::verify<net::bad_request_exception>(
-        std::find(begin(kOmittableStopTimeFields),
-                  end(kOmittableStopTimeFields),
-                  f) != end(kOmittableStopTimeFields),
-        "StopTime field \"{}\" is required and cannot be omitted", f);
+  if (query.withoutOptionals_.has_value()) {
+    validate_optionals(*query.withoutOptionals_, "withoutOptionals");
   }
   auto const omit_field = [&](std::string_view const f) {
+    if (query.withOptionals_.has_value()) {
+      auto const& w = *query.withOptionals_;
+      return std::find(begin(w), end(w), f) == end(w);
+    }
     return std::find(begin(without_optionals), end(without_optionals), f) !=
            end(without_optionals);
   };

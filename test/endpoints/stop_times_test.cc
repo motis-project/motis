@@ -192,7 +192,7 @@ TEST(motis, stop_times) {
 
   {
     // same test with alerts off
-    auto const res2 = stop_times(
+    auto const res = stop_times(
         "/api/v5/stoptimes?stopId=test_FFM_10"
         "&time=2019-04-30T23:30:00.000Z"
         "&arriveBy=true"
@@ -200,54 +200,120 @@ TEST(motis, stop_times) {
         "&language=de"
         "&fetchStops=true"
         "&withAlerts=false");
-    EXPECT_EQ(3, res2.stopTimes_.size());
-    for (auto const& stopTime : res2.stopTimes_) {
+    EXPECT_EQ(3, res.stopTimes_.size());
+    for (auto const& stopTime : res.stopTimes_) {
       EXPECT_FALSE(stopTime.place_.alerts_.has_value());
     }
   }
 
   {
-    // same test with tripFrom/tripTo omitted via withoutOptionals
-    auto const res3 = stop_times(
+    // allow/denylist tests: default, all optional fields are included
+    auto const res = stop_times(
+        "/api/v5/stoptimes?stopId=test_FFM_10"
+        "&time=2019-04-30T23:30:00.000Z"
+        "&arriveBy=true"
+        "&n=3"
+        "&language=de");
+    EXPECT_EQ(3, res.stopTimes_.size());
+    for (auto const& stopTime : res.stopTimes_) {
+      EXPECT_TRUE(stopTime.tripFrom_.has_value());
+      EXPECT_TRUE(stopTime.tripTo_.has_value());
+      EXPECT_TRUE(stopTime.routeType_.has_value());
+    }
+    auto const jv = json::value_from(res).as_object();
+    for (auto const& st : jv.at("stopTimes").as_array()) {
+      auto const& o = st.as_object();
+      EXPECT_TRUE(o.contains("tripFrom"));
+      EXPECT_TRUE(o.contains("tripTo"));
+      EXPECT_TRUE(o.contains("routeType"));
+    }
+  }
+
+  {
+    // allow/denylist tests: tripFrom/tripTo omitted via withoutOptionals
+    auto const res = stop_times(
         "/api/v5/stoptimes?stopId=test_FFM_10"
         "&time=2019-04-30T23:30:00.000Z"
         "&arriveBy=true"
         "&n=3"
         "&language=de"
         "&withoutOptionals=tripFrom,tripTo");
-    EXPECT_EQ(3, res3.stopTimes_.size());
-    for (auto const& stopTime : res3.stopTimes_) {
+    EXPECT_EQ(3, res.stopTimes_.size());
+    for (auto const& stopTime : res.stopTimes_) {
       EXPECT_FALSE(stopTime.tripFrom_.has_value());
       EXPECT_FALSE(stopTime.tripTo_.has_value());
+      EXPECT_TRUE(stopTime.routeType_.has_value());
     }
-    // tripFrom/tripTo are omitted in the JSON response
-    auto const jv = json::value_from(res3).as_object();
+    auto const jv = json::value_from(res).as_object();
     for (auto const& st : jv.at("stopTimes").as_array()) {
       auto const& o = st.as_object();
       EXPECT_FALSE(o.contains("tripFrom"));
       EXPECT_FALSE(o.contains("tripTo"));
+      EXPECT_TRUE(o.contains("routeType"));
     }
   }
 
   {
-    // default: trip info is included
-    auto const res4 = stop_times(
+    // allow/denylist tests: withOptionals includes only the listed optional
+    // fields
+    auto const res = stop_times(
         "/api/v5/stoptimes?stopId=test_FFM_10"
         "&time=2019-04-30T23:30:00.000Z"
         "&arriveBy=true"
         "&n=3"
-        "&language=de");
-    EXPECT_EQ(3, res4.stopTimes_.size());
-    for (auto const& stopTime : res4.stopTimes_) {
+        "&language=de"
+        "&withOptionals=tripFrom,tripTo");
+    EXPECT_EQ(3, res.stopTimes_.size());
+    for (auto const& stopTime : res.stopTimes_) {
       EXPECT_TRUE(stopTime.tripFrom_.has_value());
       EXPECT_TRUE(stopTime.tripTo_.has_value());
+      EXPECT_FALSE(stopTime.routeType_.has_value());
     }
-    auto const jv = json::value_from(res4).as_object();
+    auto const jv = json::value_from(res).as_object();
     for (auto const& st : jv.at("stopTimes").as_array()) {
       auto const& o = st.as_object();
       EXPECT_TRUE(o.contains("tripFrom"));
       EXPECT_TRUE(o.contains("tripTo"));
+      EXPECT_FALSE(o.contains("routeType"));
     }
+  }
+
+  {
+    // allow/denylist tests: unknown fields are rejected
+    EXPECT_THROW(stop_times("/api/v5/stoptimes?stopId=test_FFM_10"
+                            "&time=2019-04-30T23:30:00.000Z"
+                            "&withoutOptionals=foo"),
+                 net::bad_request_exception);
+  }
+
+  {
+    // allow/denylist tests: required fields cannot be omitted
+    EXPECT_THROW(stop_times("/api/v5/stoptimes?stopId=test_FFM_10"
+                            "&time=2019-04-30T23:30:00.000Z"
+                            "&withoutOptionals=cancelled"),
+                 net::bad_request_exception);
+  }
+
+  {
+    // allow/denylist tests: withOptionals validates field names as well
+    EXPECT_THROW(stop_times("/api/v5/stoptimes?stopId=test_FFM_10"
+                            "&time=2019-04-30T23:30:00.000Z"
+                            "&withOptionals=foo"),
+                 net::bad_request_exception);
+    EXPECT_THROW(stop_times("/api/v5/stoptimes?stopId=test_FFM_10"
+                            "&time=2019-04-30T23:30:00.000Z"
+                            "&withOptionals=cancelled"),
+                 net::bad_request_exception);
+  }
+
+  {
+    // allow/denylist tests: withOptionals and withoutOptionals are mutually
+    // exclusive
+    EXPECT_THROW(stop_times("/api/v5/stoptimes?stopId=test_FFM_10"
+                            "&time=2019-04-30T23:30:00.000Z"
+                            "&withOptionals=tripFrom"
+                            "&withoutOptionals=tripTo"),
+                 net::bad_request_exception);
   }
 
   {

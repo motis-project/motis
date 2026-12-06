@@ -209,6 +209,7 @@ target_link_libraries(motis-test
     web-server
     ianatzdb-res
     address_formatting_res-res
+    yaml-cpp::yaml-cpp
     motis-generated)
 target_compile_options(motis-test PRIVATE ${motis-compile-options})
 
