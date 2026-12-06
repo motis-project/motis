@@ -744,22 +744,34 @@ export type StopTime = {
      */
     headsign: string;
     /**
-     * first stop of this trip (omitted if `withTripInfo=false`)
+     * first stop of this trip (omitted if listed in `withoutOptionals`)
      */
     tripFrom?: Place;
     /**
-     * final stop of this trip (omitted if `withTripInfo=false`)
+     * final stop of this trip (omitted if listed in `withoutOptionals`)
      */
     tripTo?: Place;
     agencyId: string;
     agencyName: string;
     agencyUrl: string;
     routeId: string;
+    /**
+     * omitted if listed in `withoutOptionals`
+     */
     routeUrl?: string;
     directionId: string;
+    /**
+     * omitted if listed in `withoutOptionals`
+     */
     routeColor?: string;
+    /**
+     * omitted if listed in `withoutOptionals`
+     */
     routeTextColor?: string;
     tripId: string;
+    /**
+     * omitted if listed in `withoutOptionals`
+     */
     routeType?: number;
     routeShortName: string;
     routeLongName: string;
@@ -768,14 +780,14 @@ export type StopTime = {
     /**
      * Experimental. Expect unannounced breaking changes (without version bumps).
      *
-     * Stops on the trips before this stop. Returned only if `fetchStop` and `arriveBy` are `true`.
+     * Stops on the trips before this stop. Returned only if `fetchStop` and `arriveBy` are `true` and `previousStops` is not listed in `withoutOptionals`.
      *
      */
     previousStops?: Array<Place>;
     /**
      * Experimental. Expect unannounced breaking changes (without version bumps).
      *
-     * Stops on the trips after this stop. Returned only if `fetchStop` is `true` and `arriveBy` is `false`.
+     * Stops on the trips after this stop. Returned only if `fetchStop` is `true` and `arriveBy` is `false` and `nextStops` is not listed in `withoutOptionals`.
      *
      */
     nextStops?: Array<Place>;
@@ -795,6 +807,8 @@ export type StopTime = {
      * If set, this attribute indicates that this trip has been expanded
      * beyond the feed end date (enabled by config flag `timetable.dataset.extend_calendar`)
      * by looping active weekdays, e.g. from calendar.txt in GTFS.
+     *
+     * Omitted if listed in `withoutOptionals`.
      *
      */
     loopedCalendarSince?: string;
@@ -3907,9 +3921,12 @@ export type StoptimesData = {
          */
         withScheduledSkippedStops?: boolean;
         /**
-         * Optional. Default is `true`. If set to `false`, `tripFrom` and `tripTo` are omitted for all stopTimes.
+         * Optional. Comma-separated list of StopTime field names to omit in the response,
+         * e.g. `withoutOptionals=tripFrom,tripTo,...`.
+         * Only optional fields can be omitted.
+         *
          */
-        withTripInfo?: boolean;
+        withoutOptionals?: Array<(string)>;
     };
 };
 

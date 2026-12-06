@@ -3001,13 +3001,18 @@ paths:
             type: boolean
             default: true
 
-        - name: withTripInfo
+        - name: withoutOptionals
           in: query
           required: false
-          description: Optional. Default is `true`. If set to `false`, `tripFrom` and `tripTo` are omitted for all stopTimes.
+          description: |
+            Optional. Comma-separated list of StopTime field names to omit in the response,
+            e.g. `withoutOptionals=tripFrom,tripTo,...`.
+            Only optional fields can be omitted.
           schema:
-            type: boolean
-            default: true
+            type: array
+            items:
+              type: string
+          explode: false
 
       responses:
         '422':
@@ -4675,10 +4680,10 @@ components:
             For non-transit legs, null
           type: string
         tripFrom:
-          description: first stop of this trip (omitted if `withTripInfo=false`)
+          description: first stop of this trip (omitted if listed in `withoutOptionals`)
           $ref: '#/components/schemas/Place'
         tripTo:
-          description: final stop of this trip (omitted if `withTripInfo=false`)
+          description: final stop of this trip (omitted if listed in `withoutOptionals`)
           $ref: '#/components/schemas/Place'
         agencyId:
           type: string
@@ -4689,16 +4694,20 @@ components:
         routeId:
           type: string
         routeUrl:
+          description: omitted if listed in `withoutOptionals`
           type: string
         directionId:
           type: string
         routeColor:
+          description: omitted if listed in `withoutOptionals`
           type: string
         routeTextColor:
+          description: omitted if listed in `withoutOptionals`
           type: string
         tripId:
           type: string
         routeType:
+          description: omitted if listed in `withoutOptionals`
           type: integer
         routeShortName:
           type: string
@@ -4713,7 +4722,7 @@ components:
           description: |
             Experimental. Expect unannounced breaking changes (without version bumps).
 
-            Stops on the trips before this stop. Returned only if `fetchStop` and `arriveBy` are `true`.
+            Stops on the trips before this stop. Returned only if `fetchStop` and `arriveBy` are `true` and `previousStops` is not listed in `withoutOptionals`.
           items:
             $ref: "#/components/schemas/Place"
         nextStops:
@@ -4721,7 +4730,7 @@ components:
           description: |
             Experimental. Expect unannounced breaking changes (without version bumps).
 
-            Stops on the trips after this stop. Returned only if `fetchStop` is `true` and `arriveBy` is `false`.
+            Stops on the trips after this stop. Returned only if `fetchStop` is `true` and `arriveBy` is `false` and `nextStops` is not listed in `withoutOptionals`.
           items:
             $ref: "#/components/schemas/Place"
         pickupDropoffType:
@@ -4738,6 +4747,8 @@ components:
             If set, this attribute indicates that this trip has been expanded
             beyond the feed end date (enabled by config flag `timetable.dataset.extend_calendar`)
             by looping active weekdays, e.g. from calendar.txt in GTFS.
+
+            Omitted if listed in `withoutOptionals`.
           type: string
           format: date-time
         bikesAllowed:

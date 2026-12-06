@@ -1,7 +1,9 @@
 #include "motis/endpoints/stop_times.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
+#include <string_view>
 
 #include "utl/concat.h"
 #include "utl/enumerate.h"
@@ -36,6 +38,47 @@
 namespace n = nigiri;
 
 namespace motis::ep {
+
+namespace {
+// Keep in sync with the StopTime schema in openapi.yaml.
+constexpr auto kStopTimeFields =
+    std::array<std::string_view, 30>{"place",
+                                     "mode",
+                                     "realTime",
+                                     "headsign",
+                                     "tripFrom",
+                                     "tripTo",
+                                     "agencyId",
+                                     "agencyName",
+                                     "agencyUrl",
+                                     "routeId",
+                                     "routeUrl",
+                                     "directionId",
+                                     "routeColor",
+                                     "routeTextColor",
+                                     "tripId",
+                                     "routeType",
+                                     "routeShortName",
+                                     "routeLongName",
+                                     "tripShortName",
+                                     "displayName",
+                                     "previousStops",
+                                     "nextStops",
+                                     "pickupDropoffType",
+                                     "cancelled",
+                                     "tripCancelled",
+                                     "loopedCalendarSince",
+                                     "bikesAllowed",
+                                     "wheelchairAccessible",
+                                     "reservation",
+                                     "source"};
+// StopTime fields that are optional in the schema and can be omitted via
+// `withoutOptionals`.
+constexpr auto kOmittableStopTimeFields = std::array<std::string_view, 9>{
+    "tripFrom",      "tripTo",         "routeUrl",
+    "routeColor",    "routeTextColor", "routeType",
+    "previousStops", "nextStops",      "loopedCalendarSince"};
+}  // namespace
 
 struct ev_iterator {
   ev_iterator() = default;
@@ -514,6 +557,23 @@ api::stoptimes_response stop_times::operator()(
   auto const is_arr = query.arriveBy_;
   auto const base_ev_type = is_arr ? n::event_type::kArr : n::event_type::kDep;
   auto const api_version = get_api_version(url);
+  auto const without_optionals =
+      query.withoutOptionals_.value_or(std::vector<std::string>{});
+  for (auto const& f : without_optionals) {
+    utl::verify<net::bad_request_exception>(
+        std::find(begin(kStopTimeFields), end(kStopTimeFields), f) !=
+            end(kStopTimeFields),
+        "unknown StopTime field in withoutOptionals: \"{}\"", f);
+    utl::verify<net::bad_request_exception>(
+        std::find(begin(kOmittableStopTimeFields),
+                  end(kOmittableStopTimeFields),
+                  f) != end(kOmittableStopTimeFields),
+        "StopTime field \"{}\" is required and cannot be omitted", f);
+  }
+  auto const omit_field = [&](std::string_view const f) {
+    return std::find(begin(without_optionals), end(without_optionals), f) !=
+           end(without_optionals);
+  };
   auto const& lang = query.language_;
   auto const query_stop = query.stopId_.and_then(
       [&](std::string const& x) { return tags_.find_location(tt_, x); });
@@ -576,6 +636,9 @@ api::stoptimes_response stop_times::operator()(
             auto const other_stops = [&](n::event_type desired_event)
                 -> std::optional<std::vector<api::Place>> {
               if (desired_event != ev_type ||
+                  omit_field(desired_event == n::event_type::kArr
+                                 ? "previousStops"
+                                 : "nextStops") ||
                   !query.fetchStops_.value_or(false)) {
                 return std::nullopt;
               }
@@ -589,33 +652,44 @@ api::stoptimes_response stop_times::operator()(
                 .mode_ = to_mode(s.get_clasz(ev_type), api_version),
                 .realTime_ = s.has_rt_data(ev_type),
                 .headsign_ = std::string{s.direction(lang, ev_type)},
-                .tripFrom_ = query.withTripInfo_
-                                 ? std::optional{bwd_compat_lvl_adjust(
+                .tripFrom_ = omit_field("tripFrom")
+                                 ? std::nullopt
+                                 : std::optional{bwd_compat_lvl_adjust(
                                        to_place(&tt_, &tags_, w_, pl_, matches_,
                                                 ae_, tz_, lang,
                                                 s.get_first_trip_stop(ev_type)),
-                                       api_version)}
-                                 : std::nullopt,
-                .tripTo_ = query.withTripInfo_
-                               ? std::optional{bwd_compat_lvl_adjust(
+                                       api_version)},
+                .tripTo_ = omit_field("tripTo")
+                               ? std::nullopt
+                               : std::optional{bwd_compat_lvl_adjust(
                                      to_place(&tt_, &tags_, w_, pl_, matches_,
                                               ae_, tz_, lang,
                                               s.get_last_trip_stop(ev_type)),
-                                     api_version)}
-                               : std::nullopt,
+                                     api_version)},
                 .agencyId_ =
                     std::string{tt_.strings_.try_get(agency.id_).value_or("?")},
                 .agencyName_ = std::string{tt_.translate(lang, agency.name_)},
                 .agencyUrl_ = std::string{tt_.translate(lang, agency.url_)},
                 .routeId_ = tags_.route_id(s, ev_type),
-                .routeUrl_ = std::string{s.route_url(ev_type, lang)},
+                .routeUrl_ = omit_field("routeUrl")
+                                 ? std::nullopt
+                                 : std::optional{std::string{
+                                       s.route_url(ev_type, lang)}},
                 .directionId_ = s.get_direction_id(ev_type) == 0 ? "0" : "1",
-                .routeColor_ = to_str(s.get_route_color(ev_type).color_),
+                .routeColor_ = omit_field("routeColor")
+                                   ? std::nullopt
+                                   : to_str(s.get_route_color(ev_type).color_),
                 .routeTextColor_ =
-                    to_str(s.get_route_color(ev_type).text_color_),
+                    omit_field("routeTextColor")
+                        ? std::nullopt
+                        : to_str(s.get_route_color(ev_type).text_color_),
                 .tripId_ = trip_id,
-                .routeType_ = s.route_type(ev_type).transform(
-                    [](n::route_type_t const x) { return to_idx(x); }),
+                .routeType_ = omit_field("routeType")
+                                  ? std::nullopt
+                                  : s.route_type(ev_type).transform(
+                                        [](n::route_type_t const x) {
+                                          return to_idx(x);
+                                        }),
                 .routeShortName_ =
                     std::string{api_version < 4
                                     ? s.display_name(ev_type, lang)
@@ -630,7 +704,9 @@ api::stoptimes_response stop_times::operator()(
                                    : api::PickupDropoffTypeEnum::NOT_ALLOWED,
                 .cancelled_ = stop_cancelled,
                 .tripCancelled_ = run_cancelled,
-                .loopedCalendarSince_ = s.looped_calendar_since(ev_type),
+                .loopedCalendarSince_ = omit_field("loopedCalendarSince")
+                                            ? std::nullopt
+                                            : s.looped_calendar_since(ev_type),
                 .bikesAllowed_ = s.is_flag_set(nigiri::kBikesAllowed, ev_type),
                 .wheelchairAccessible_ =
                     s.is_flag_set(nigiri::kWheelchairAccessible, ev_type)
