@@ -326,7 +326,7 @@ std::vector<st_candidate> get_st_candidates_in_radius(
   query.direction_ = api::directionEnum::LATER;
   query.window_ = window;
   query.radius_ = radius_m;
-  query.exactRadius_ = true;
+  query.exactRadius_ = false;
   query.mode_ = {mode};
   query.language_ = lang;
 

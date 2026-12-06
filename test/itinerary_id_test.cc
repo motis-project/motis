@@ -697,6 +697,7 @@ DA_10,DA Hbf,49.87336,8.62926,0,DA,10
 DA_FLEX,DA Flex Pickup,49.87420,8.62940,0,,
 FFM,FFM Hbf,50.10701,8.66341,1,,
 FFM_10,FFM Hbf,50.10593,8.66118,0,FFM,10
+FFM_9,Frankfurt (Main) Hbf,50.10800,8.66500,0,FFM,9
 
 # routes.txt
 route_id,agency_id,route_short_name,route_long_name,route_desc,route_type
@@ -917,6 +918,45 @@ TEST(motis, refresh_itinerary_flex_first_mile_booking_rule_and_alert) {
   ASSERT_TRUE(original_flex->alerts_.has_value());
   EXPECT_EQ("Booking required", original_flex->alerts_->front().headerText_);
   EXPECT_EQ(*original_flex, *refreshed_flex);
+}
+
+// FFM_9: >100m from FFM_10 and the FFM root, different name (as in IDFM).
+TEST(motis, refresh_itinerary_with_realtime_platform_outside_radius) {
+  auto cfg = make_config(kFlexGtfs);
+  cfg.geocoding_ = true;
+  auto data = import_test_data(cfg, "refresh_itinerary_far_platform");
+
+  auto const rt_base_day =
+      date::sys_days{date::year{2019} / date::May / date::day{1}};
+  data.init_rtt(rt_base_day);
+  auto const stats = test::gtfsrt_update(
+      data,
+      test::to_feed_msg(
+          {test::trip_update{.trip_ = {.trip_id_ = "ICE",
+                                       .start_time_ = "10:00:00",
+                                       .date_ = "20190501"},
+                             .stop_updates_ = {{.stop_id_ = "FFM_10",
+                                                .seq_ = 1U,
+                                                .ev_type_ = n::event_type::kArr,
+                                                .stop_assignment_ = "FFM_9"}}}},
+          rt_base_day + std::chrono::hours{4}));
+  ASSERT_EQ(1U, stats.total_entities_success_);
+
+  auto const original =
+      route_first_itinerary(data, "test_DA", "test_FFM", "2019-05-01T02:00Z");
+  ASSERT_EQ(1U, original.legs_.size());
+  ASSERT_EQ("test_FFM_9", original.legs_.front().to_.stopId_);
+
+  auto const refresh = utl::init_from<ep::refresh_itinerary>(data).value();
+  auto query = api::refreshItinerary_params{};
+  query.itineraryId_ = original.id_;
+  auto const refreshed = refresh(query.to_url("?"));
+
+  ASSERT_EQ(1U, refreshed.legs_.size());
+  auto const& leg = refreshed.legs_.front();
+  EXPECT_FALSE(leg.cancelled_.value_or(false));
+  EXPECT_EQ(original.legs_.front().tripId_, leg.tripId_);
+  EXPECT_EQ("test_FFM_9", leg.to_.stopId_);
 }
 
 // transfers.txt states FFM_10 -> FFM_101 as 3 min. The routed walk takes 6
