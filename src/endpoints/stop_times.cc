@@ -25,6 +25,7 @@
 #include "motis/adr_extend_tt.h"
 #include "motis/collect_locations.h"
 #include "motis/data.h"
+#include "motis/endpoints/stop_time_fields.h"
 #include "motis/journey_to_response.h"
 #include "motis/parse_location.h"
 #include "motis/place.h"
@@ -523,13 +524,13 @@ api::stoptimes_response stop_times::operator()(
                                       std::string_view const param) {
     for (auto const& f : fields) {
       utl::verify<net::bad_request_exception>(
-          std::find(begin(api::StopTime::kFields), end(api::StopTime::kFields),
-                    f) != end(api::StopTime::kFields),
+          std::find(begin(kStopTimeFields), end(kStopTimeFields), f) !=
+              end(kStopTimeFields),
           "unknown StopTime field in {}: \"{}\"", param, f);
       utl::verify<net::bad_request_exception>(
-          std::find(begin(api::StopTime::kOptionalFields),
-                    end(api::StopTime::kOptionalFields),
-                    f) != end(api::StopTime::kOptionalFields),
+          std::find(begin(kOmittableStopTimeFields),
+                    end(kOmittableStopTimeFields),
+                    f) != end(kOmittableStopTimeFields),
           "StopTime field \"{}\" is not optional and cannot be used in {}", f,
           param);
     }
