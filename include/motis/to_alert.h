@@ -14,32 +14,35 @@ inline api::Alert to_alert(
     nigiri::alerts const& al,
     nigiri::alert_idx_t const x,
     std::optional<std::vector<std::string>> const& lang) {
-  auto const convert_to_str = [](std::string_view s) { return std::string{s}; };
-  auto const get_translation =
-      [&](auto const& translations) -> std::optional<std::string> {
-    if (translations.empty()) {
-      return std::nullopt;
-    } else if (!lang.has_value()) {
-      return al.strings_.try_get(translations.front().text_)
-          .transform(convert_to_str);
-    } else {
-      for (auto const& req_lang : *lang) {
-        auto const it = utl::find_if(
-            translations, [&](nigiri::alert_translation const translation) {
-              auto const translation_lang =
-                  al.strings_.try_get(translation.language_);
-              return translation_lang.has_value() &&
-                     translation_lang->starts_with(req_lang);
-            });
-        if (it == end(translations)) {
-          continue;
-        }
-        return al.strings_.try_get(it->text_).transform(convert_to_str);
-      }
-      return al.strings_.try_get(translations.front().text_)
-          .transform(convert_to_str);
-    }
+  auto const get_str = [&](nigiri::alert_str_idx_t const s) {
+    return al.strings_.try_get(s).transform(
+        [](std::string_view v) { return std::string{v}; });
   };
+  // the entry in the first requested language, else the first (untagged) one
+  auto const pick = [&](auto const& entries) {
+    using entry_t = std::decay_t<decltype(entries.front())>;
+    if (entries.empty()) {
+      return std::optional<entry_t>{};
+    }
+    if (lang.has_value()) {
+      for (auto const& req_lang : *lang) {
+        auto const it = utl::find_if(entries, [&](entry_t const& e) {
+          auto const entry_lang = al.strings_.try_get(e.language_);
+          return entry_lang.has_value() && entry_lang->starts_with(req_lang);
+        });
+        if (it != end(entries)) {
+          return std::optional{*it};
+        }
+      }
+    }
+    return std::optional{entries.front()};
+  };
+  auto const get_translation = [&](auto const& translations) {
+    return pick(translations).and_then([&](nigiri::alert_translation const& t) {
+      return get_str(t.text_);
+    });
+  };
+  auto const image = pick(al.image_[x]);
   auto const to_time_range =
       [](nigiri::interval<nigiri::unixtime_t> const x) -> api::TimeRange {
     return {x.from_, x.to_};
@@ -65,15 +68,11 @@ inline api::Alert to_alert(
       .ttsDescriptionText_ = get_translation(al.tts_description_text_[x]),
       .severityLevel_ =
           api::AlertSeverityLevelEnum{static_cast<int>(al.severity_level_[x])},
-      .imageUrl_ = al.image_[x].empty()
-                       ? std::nullopt
-                       : al.strings_.try_get(al.image_[x].front().url_)
-                             .transform(convert_to_str),
-      .imageMediaType_ =
-          al.image_[x].empty()
-              ? std::nullopt
-              : al.strings_.try_get(al.image_[x].front().media_type_)
-                    .transform(convert_to_str),
+      .imageUrl_ = image.and_then(
+          [&](nigiri::localized_image const& i) { return get_str(i.url_); }),
+      .imageMediaType_ = image.and_then([&](nigiri::localized_image const& i) {
+        return get_str(i.media_type_);
+      }),
       .imageAlternativeText_ = get_translation(al.image_alternative_text_[x])};
 }
 
