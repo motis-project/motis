@@ -34,8 +34,6 @@ using namespace motis;
 using motis::test::http_test_server;
 using namespace std::chrono_literals;
 
-namespace {
-
 constexpr auto const kGTFS = R"(
 # agency.txt
 agency_id,agency_name,agency_url,agency_timezone
@@ -70,8 +68,6 @@ std::string empty_feed() {
   msg.mutable_header()->set_timestamp(1782813600U);
   return msg.SerializeAsString();
 }
-
-}  // namespace
 
 TEST(motis, rt_update_fetch_metrics) {
   auto ioc = boost::asio::io_context{};

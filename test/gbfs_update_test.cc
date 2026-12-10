@@ -1441,8 +1441,6 @@ TEST(motis, gbfs_update_removed_provider_is_removed_from_rtree_and_cache) {
   EXPECT_FALSE(gbfs->cache_.contains(idx));
 }
 
-namespace {
-
 // Discovery URLs are rewritten to absolute URLs.
 struct gbfs_http_server {
   gbfs_http_server(boost::asio::io_context& ioc, fs::path dir)
@@ -1456,6 +1454,23 @@ struct gbfs_http_server {
     if (fail_) {
       return http_test_server::make_response(
           req, http::status::internal_server_error, "down");
+    }
+    if (req.target() == "/token") {
+      token_requests_.push_back(req);
+      if (token_fail_) {
+        return http_test_server::make_response(
+            req, http::status::internal_server_error,
+            R"({"error":"server_error"})");
+      }
+      return http_test_server::make_response(
+          req, http::status::ok,
+          json::serialize(json::value{{"access_token", token_},
+                                      {"token_type", "Bearer"},
+                                      {"expires_in", 3600}}));
+    }
+    if (!token_.empty() &&
+        req[http::field::authorization] != fmt::format("Bearer {}", token_)) {
+      return http_test_server::make_response(req, http::status::unauthorized);
     }
     auto const name = std::string{req.target().substr(1)};
     auto content = std::string{};
@@ -1484,10 +1499,17 @@ struct gbfs_http_server {
                                            {{http::field::etag, etag}});
   }
 
+  std::size_t n_file_requests() const {
+    return srv_.requests_.size() - token_requests_.size();
+  }
+
   fs::path dir_;
   motis::test::http_test_server srv_;
   bool fail_{false};
   unsigned n_not_modified_{0U};
+  std::string token_{};  // if set, file requests require this bearer token
+  bool token_fail_{false};
+  std::vector<motis::test::http_test_server::request_t> token_requests_;
 };
 
 void run_http_update(boost::asio::io_context& ioc,
@@ -1506,8 +1528,6 @@ void run_http_update(boost::asio::io_context& ioc,
   ioc.run();
   ioc.restart();
 }
-
-}  // namespace
 
 TEST(motis, gbfs_update_http_conditional_requests_and_stale_cache) {
   auto const dir = make_temp_dir("http-cache-feed");
@@ -1640,8 +1660,6 @@ TEST(motis, gbfs_update_http_stale_data_keeps_ttl) {
   ioc.run();
 }
 
-namespace {
-
 config make_config_with_standalone_duplicate(fs::path const& agg_dir,
                                              fs::path const& standalone_dir) {
   auto c = make_gbfs_config(agg_dir, "agg");
@@ -1655,8 +1673,6 @@ bool has_provider(gbfs_data const& gbfs, std::string const& id) {
   return it != end(gbfs.provider_by_id_) &&
          gbfs.providers_.at(it->second) != nullptr;
 }
-
-}  // namespace
 
 TEST(motis, gbfs_update_skips_manifest_entry_with_configured_upstream_url) {
   auto const dir = make_temp_dir("upstream-dedup-manifest");
@@ -1716,4 +1732,110 @@ TEST(motis, gbfs_normalize_url) {
                     "https://example.com/feeds/2/gbfs.json"));
   EXPECT_FALSE(same("https://example.com/gbfs.json?system=a",
                     "https://example.com/gbfs.json?system=b"));
+}
+
+config make_oauth_config(
+    fs::path const& dir,
+    gbfs_http_server const& server,
+    config::gbfs::oauth_settings::auth_method const auth_method) {
+  auto c = make_gbfs_config(dir);
+  auto& feed = c.gbfs_->feeds_.at("test");
+  feed.url_ = server.srv_.url("gbfs");
+  feed.oauth_ =
+      config::gbfs::oauth_settings{.token_url_ = server.srv_.url("token"),
+                                   .client_id_ = "client",
+                                   .client_secret_ = "s3cr3t",
+                                   .auth_method_ = auth_method,
+                                   .expires_in_ = std::nullopt};
+  return c;
+}
+
+TEST(motis, gbfs_update_http_oauth) {
+  namespace http = boost::beast::http;
+  using auth_method = config::gbfs::oauth_settings::auth_method;
+
+  for (auto const method :
+       {auth_method::client_secret_basic, auth_method::client_secret_post}) {
+    auto const dir =
+        make_temp_dir(fmt::format("http-oauth-{}", static_cast<int>(method)));
+    write_default_feed(dir);
+
+    auto ioc = boost::asio::io_context{};
+    auto server = gbfs_http_server{ioc, dir};
+    server.token_ = "t0k3n";
+    auto const c = make_oauth_config(dir, server, method);
+
+    auto cache = http_cache{};
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    ASSERT_NE(nullptr, gbfs);
+    EXPECT_TRUE(has_provider(*gbfs, "test"));
+
+    ASSERT_EQ(1U, server.token_requests_.size());
+    auto const& token_req = server.token_requests_.front();
+    EXPECT_EQ(http::verb::post, token_req.method());
+    if (method == auth_method::client_secret_basic) {
+      EXPECT_EQ("Basic Y2xpZW50OnMzY3IzdA==",
+                token_req[http::field::authorization]);
+      EXPECT_EQ("grant_type=client_credentials", token_req.body());
+    } else {
+      EXPECT_TRUE(token_req[http::field::authorization].empty());
+      EXPECT_EQ(
+          "grant_type=client_credentials&client_id=client&client_secret="
+          "s3cr3t",
+          token_req.body());
+    }
+    EXPECT_GT(server.n_file_requests(), 0U);
+    EXPECT_TRUE(utl::all_of(server.srv_.requests_, [](auto const& req) {
+      return req.target() == "/token" ||
+             req[http::field::authorization] == "Bearer t0k3n";
+    }));
+
+    server.srv_.stop();
+    ioc.run();
+  }
+}
+
+TEST(motis, gbfs_update_http_oauth_token_error_uses_stale) {
+  auto const dir = make_temp_dir("http-oauth-stale");
+  write_default_feed(dir);
+
+  auto ioc = boost::asio::io_context{};
+  auto server = gbfs_http_server{ioc, dir};
+  server.token_ = "t0k3n";
+  auto const c = make_oauth_config(
+      dir, server,
+      config::gbfs::oauth_settings::auth_method::client_secret_basic);
+
+  auto cache = http_cache{};
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    ASSERT_TRUE(has_provider(*gbfs, "test"));
+  }
+
+  // fresh feed state -> new token required, token endpoint fails
+  server.token_fail_ = true;
+  auto const n_file_requests = server.n_file_requests();
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    EXPECT_TRUE(has_provider(*gbfs, "test"));
+    EXPECT_EQ(n_file_requests, server.n_file_requests());
+    EXPECT_EQ(1.0, metrics.gbfs_fetches_stale_total_
+                       .Add({{"provider_id", "test"}, {"file", "gbfs"}})
+                       .Value());
+  }
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, nullptr);
+    EXPECT_FALSE(has_provider(*gbfs, "test"));
+  }
+
+  server.srv_.stop();
+  ioc.run();
 }

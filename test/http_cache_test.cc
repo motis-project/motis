@@ -21,8 +21,6 @@ using namespace motis;
 using motis::test::http_test_server;
 using namespace std::chrono_literals;
 
-namespace {
-
 constexpr auto const kKey = "feed";
 constexpr auto const kLastModified = "Wed, 21 Oct 2026 07:28:00 GMT";
 
@@ -92,11 +90,11 @@ void run_until_client_done(boost::asio::io_context& ioc, Fn&& fn) {
   }
 }
 
-struct fixture {
-  fixture() = default;
-  fixture(fixture const&) = delete;
-  fixture& operator=(fixture const&) = delete;
-  ~fixture() {
+struct http_cache_fixture {
+  http_cache_fixture() = default;
+  http_cache_fixture(http_cache_fixture const&) = delete;
+  http_cache_fixture& operator=(http_cache_fixture const&) = delete;
+  ~http_cache_fixture() {
     server_.srv_.stop();
     ioc_.restart();
     ioc_.run();
@@ -120,10 +118,8 @@ struct fixture {
   conditional_feed_server server_{ioc_};
 };
 
-}  // namespace
-
 TEST(motis, http_cache_sends_conditional_request_and_uses_cache_on_304) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   auto cache = http_cache{};
 
   auto const r1 = f.fetch(&cache);
@@ -152,7 +148,7 @@ TEST(motis, http_cache_sends_conditional_request_and_uses_cache_on_304) {
 }
 
 TEST(motis, http_cache_server_without_conditional_support) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   f.server_.support_conditional_ = false;
   auto cache = http_cache{};
 
@@ -163,7 +159,7 @@ TEST(motis, http_cache_server_without_conditional_support) {
 }
 
 TEST(motis, http_cache_does_not_override_user_headers) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   auto cache = http_cache{};
   f.fetch(&cache);
   auto const r = f.fetch(&cache, 3600s, std::nullopt,
@@ -173,7 +169,7 @@ TEST(motis, http_cache_does_not_override_user_headers) {
 }
 
 TEST(motis, http_cache_stale_on_http_error) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   auto cache = http_cache{};
   f.fetch(&cache);
 
@@ -189,7 +185,7 @@ TEST(motis, http_cache_stale_on_http_error) {
 }
 
 TEST(motis, http_cache_stale_on_connection_error) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   auto cache = http_cache{};
   f.fetch(&cache);
 
@@ -213,7 +209,7 @@ TEST(motis, http_cache_stale_on_connection_error) {
 }
 
 TEST(motis, http_cache_not_stale_if_too_old_or_disabled_or_missing) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   auto cache = http_cache{};
 
   f.server_.status_ = http::status::service_unavailable;
@@ -232,7 +228,7 @@ TEST(motis, http_cache_not_stale_if_too_old_or_disabled_or_missing) {
 }
 
 TEST(motis, http_cache_304_refreshes_stale_age) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   auto cache = http_cache{};
   auto now = http_cache::clock::now();
   cache.now_ = [&]() { return now; };
@@ -246,14 +242,14 @@ TEST(motis, http_cache_304_refreshes_stale_age) {
 }
 
 TEST(motis, http_cache_without_cache_throws_on_http_error) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   EXPECT_EQ("content v1", f.fetch(nullptr).decoded_body_);
   f.server_.status_ = http::status::not_found;
   EXPECT_THROW(f.fetch(nullptr), std::exception);
 }
 
 TEST(motis, http_cache_url_change_disables_conditional_request) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   auto cache = http_cache{};
   f.fetch(&cache);
 
@@ -263,7 +259,7 @@ TEST(motis, http_cache_url_change_disables_conditional_request) {
 }
 
 TEST(motis, http_cache_gzip_body_is_decoded_on_every_use) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   f.server_.gzip_ = true;
   auto cache = http_cache{};
 
@@ -289,7 +285,7 @@ TEST(motis, http_cache_gzip_body_is_decoded_on_every_use) {
 }
 
 TEST(motis, http_cache_prepare_headers_error_uses_stale) {
-  auto f = fixture{};
+  auto f = http_cache_fixture{};
   auto cache = http_cache{};
   auto const add_token =
       [](headers_t& headers) -> boost::asio::awaitable<void> {
