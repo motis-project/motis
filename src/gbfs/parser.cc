@@ -18,7 +18,10 @@
 #include "utl/raii.h"
 #include "utl/to_vec.h"
 
+#include "nigiri/logging.h"
+
 namespace json = boost::json;
+namespace n = nigiri;
 
 namespace motis::gbfs {
 
@@ -367,8 +370,8 @@ void load_station_information(gbfs_provider& provider,
       try {
         area = parse_multipolygon(it->value().as_object());
       } catch (std::exception const& ex) {
-        std::cerr << "[GBFS] (" << provider.id_
-                  << ") invalid station_area: " << ex.what() << "\n";
+        n::log(n::log_lvl::error, "motis.gbfs", "({}) invalid station_area: {}",
+               provider.id_, ex.what());
       }
     }
 
@@ -787,8 +790,8 @@ void load_geofencing_zones(gbfs_provider& provider, json::value const& root) {
           }
         } catch (std::exception const& ex) {
           ++provider.skipped_geofencing_rules_;
-          std::cerr << "[GBFS] (" << provider.id_
-                    << ") invalid geofencing rule: " << ex.what() << "\n";
+          n::log(n::log_lvl::error, "motis.gbfs",
+                 "({}) invalid geofencing rule: {}", provider.id_, ex.what());
         }
       }
       if (rules.empty()) {
@@ -803,8 +806,8 @@ void load_geofencing_zones(gbfs_provider& provider, json::value const& root) {
       zones.emplace_back(geom, std::move(rules), std::move(name));
     } catch (std::exception const& ex) {
       ++provider.skipped_geofencing_zones_;
-      std::cerr << "[GBFS] (" << provider.id_
-                << ") invalid geofencing zone: " << ex.what() << "\n";
+      n::log(n::log_lvl::error, "motis.gbfs",
+             "({}) invalid geofencing zone: {}", provider.id_, ex.what());
     }
   }
 
@@ -821,8 +824,9 @@ void load_geofencing_zones(gbfs_provider& provider, json::value const& root) {
         }
       } catch (std::exception const& ex) {
         ++provider.skipped_geofencing_rules_;
-        std::cerr << "[GBFS] (" << provider.id_
-                  << ") invalid global geofencing rule: " << ex.what() << "\n";
+        n::log(n::log_lvl::error, "motis.gbfs",
+               "({}) invalid global geofencing rule: {}", provider.id_,
+               ex.what());
       }
     }
   }

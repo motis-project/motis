@@ -15,8 +15,6 @@
 #include <string_view>
 #include <utility>
 
-#include <iostream>
-
 #include "boost/asio/co_spawn.hpp"
 #include "boost/asio/detached.hpp"
 #include "boost/asio/experimental/awaitable_operators.hpp"
@@ -31,6 +29,7 @@
 #include "cista/hash.h"
 
 #include "fmt/format.h"
+#include "fmt/ostream.h"
 
 #include "net/base64.h"
 
@@ -43,6 +42,8 @@
 #include "utl/to_vec.h"
 #include "utl/verify.h"
 #include "utl/visit.h"
+
+#include "nigiri/logging.h"
 
 #include "motis/config.h"
 #include "motis/data.h"
@@ -60,6 +61,7 @@
 #include "motis/gbfs/routing_data.h"
 
 namespace asio = boost::asio;
+namespace n = nigiri;
 using asio::awaitable;
 using namespace asio::experimental::awaitable_operators;
 
@@ -131,8 +133,8 @@ void write_dump(std::filesystem::path const& dir,
   auto ec = std::error_code{};
   std::filesystem::create_directories(dir, ec);
   if (ec) {
-    std::cerr << "[GBFS] could not create dump dir " << dir << ": "
-              << ec.message() << "\n";
+    n::log(n::log_lvl::error, "motis.gbfs", "could not create dump dir {}: {}",
+           dir.string(), ec.message());
     return;
   }
   auto os = std::ofstream{dir / fmt::format("{}.json", name)};
@@ -681,8 +683,8 @@ struct gbfs_update {
       metrics_->gbfs_last_update_timestamp_seconds_.Add({{"provider_id", id}});
       set_update_timestamps(id, false);
       inc_fetch_error(id, "gbfs");
-      std::cerr << "[GBFS] error initializing feed " << id << " ("
-                << config.url_ << "): " << ex.what() << "\n";
+      n::log(n::log_lvl::error, "motis.gbfs",
+             "error initializing feed {} ({}): {}", id, config.url_, ex.what());
     }
   }
 
@@ -805,9 +807,9 @@ struct gbfs_update {
           } catch (std::exception const& ex) {
             failed = true;
             inc_fetch_error(pf.id_, name);
-            std::cerr << "[GBFS] error processing " << name << " for feed "
-                      << pf.id_ << " (" << file_infos->urls_.at(name)
-                      << "): " << ex.what() << "\n";
+            n::log(n::log_lvl::error, "motis.gbfs",
+                   "error processing {} for feed {} ({}): {}", name, pf.id_,
+                   file_infos->urls_.at(name), ex.what());
           }
         }
         co_return false;
@@ -928,13 +930,13 @@ struct gbfs_update {
     } catch (std::exception const& ex) {
       failed = true;
       inc_fetch_error(pf.id_, "gbfs");
-      std::cerr << "[GBFS] error processing feed " << pf.id_ << " (" << pf.url_
-                << "): " << ex.what() << "\n";
+      n::log(n::log_lvl::error, "motis.gbfs",
+             "error processing feed {} ({}): {}", pf.id_, pf.url_, ex.what());
       if (!std::string_view{ex.what()}.starts_with("HTTP ")) {
         if (auto const trace =
                 boost::stacktrace::stacktrace::from_current_exception();
             trace) {
-          std::cerr << trace << std::endl;
+          n::log(n::log_lvl::error, "motis.gbfs", "{}", fmt::streamed(trace));
         }
       }
 
@@ -986,8 +988,8 @@ struct gbfs_update {
           return compute_provider_routing_data(w_, l_, provider);
         });
       } catch (std::exception const& ex) {
-        std::cerr << "[GBFS] error updating provider " << provider.id_ << ": "
-                  << ex.what() << "\n";
+        n::log(n::log_lvl::error, "motis.gbfs",
+               "error updating provider {}: {}", provider.id_, ex.what());
       }
     }
     pending_routing_updates_.clear();
@@ -1274,8 +1276,9 @@ struct gbfs_update {
         // keep the previous list of provider feeds
         set_update_timestamps(af.id_, false);
         inc_fetch_error(af.id_, "manifest");
-        std::cerr << "[GBFS] error processing aggregated feed " << af.id_
-                  << " (" << af.url_ << "): " << ex.what() << "\n";
+        n::log(n::log_lvl::error, "motis.gbfs",
+               "error processing aggregated feed {} ({}): {}", af.id_, af.url_,
+               ex.what());
       }
     } else {
       set_last_update(af.id_);
@@ -1294,9 +1297,9 @@ struct gbfs_update {
     if (it == end(configured_feed_by_url_)) {
       return false;
     }
-    std::cerr << "[GBFS] (" << af.id_ << ") skipping " << system_id
-              << ": manifest _upstream_url is configured as feed " << it->second
-              << "\n";
+    n::log(n::log_lvl::info, "motis.gbfs",
+           "({}) skipping {}: manifest _upstream_url is configured as feed {}",
+           af.id_, system_id, it->second);
     return true;
   }
 
@@ -1367,8 +1370,8 @@ struct gbfs_update {
               .overwrite_ttl_ = af.overwrite_ttl_});
         } catch (std::exception const& ex) {
           ++skipped_entries;
-          std::cerr << "[GBFS] (" << af.id_
-                    << ") invalid manifest dataset: " << ex.what() << "\n";
+          n::log(n::log_lvl::error, "motis.gbfs",
+                 "({}) invalid manifest dataset: {}", af.id_, ex.what());
         }
       }
     } else if (root.contains("systems") && root.at("systems").is_array()) {
@@ -1409,8 +1412,8 @@ struct gbfs_update {
               .overwrite_ttl_ = af.overwrite_ttl_});
         } catch (std::exception const& ex) {
           ++skipped_entries;
-          std::cerr << "[GBFS] (" << af.id_
-                    << ") invalid Lamassu system: " << ex.what() << "\n";
+          n::log(n::log_lvl::error, "motis.gbfs",
+                 "({}) invalid Lamassu system: {}", af.id_, ex.what());
         }
       }
     } else {
@@ -1475,9 +1478,9 @@ struct gbfs_update {
       if (is_stale) {
         metrics_->gbfs_fetches_stale_total_.Add(labels).Increment();
         inc_fetch_error(std::string{feed_id}, name);
-        std::cerr << "[GBFS] error fetching " << name << " for feed " << feed_id
-                  << " (" << url << "): " << res.download_error_
-                  << " - using cached version\n";
+        n::log(n::log_lvl::error, "motis.gbfs",
+               "error fetching {} for feed {} ({}): {} - using cached version",
+               name, feed_id, url, res.download_error_);
       }
       content = std::move(res.decoded_body_);
       if (gbfs_dump_enabled()) {
@@ -1559,20 +1562,19 @@ struct gbfs_update {
       auto const& j = res_json.as_object();
 
       if (res.result_int() != 200) {
-        std::cerr << "[GBFS] oauth token request failed: ";
-        if (j.contains("error")) {
-          std::cerr << j.at("error").as_string();
-        } else {
-          std::cerr << "HTTP " << res.result_int();
-        }
-        if (j.contains("error_description")) {
-          std::cerr << " (" << j.at("error_description").as_string() << ")";
-        }
-        if (j.contains("error_uri")) {
-          std::cerr << " (" << j.at("error_uri").as_string() << ")";
-        }
-        std::cerr << " (token url: " << oauth->settings_.token_url_ << ")"
-                  << std::endl;
+        auto const in_parentheses_if_present = [&](char const* key) {
+          return j.contains(key)
+                     ? fmt::format(" ({})",
+                                   std::string_view{j.at(key).as_string()})
+                     : std::string{};
+        };
+        n::log(n::log_lvl::error, "motis.gbfs",
+               "oauth token request failed: {}{}{} (token url: {})",
+               j.contains("error") ? std::string{j.at("error").as_string()}
+                                   : fmt::format("HTTP {}", res.result_int()),
+               in_parentheses_if_present("error_description"),
+               in_parentheses_if_present("error_uri"),
+               oauth->settings_.token_url_);
         throw std::runtime_error("oauth token request failed");
       }
 
@@ -1590,8 +1592,8 @@ struct gbfs_update {
       oauth->expiry_ = std::chrono::system_clock::now() +
                        std::chrono::seconds{oauth->expires_in_};
     } catch (std::runtime_error const& e) {
-      std::cerr << "[GBFS] oauth token request error: " << e.what()
-                << std::endl;
+      n::log(n::log_lvl::error, "motis.gbfs", "oauth token request error: {}",
+             e.what());
       throw;
     }
   }
@@ -1762,11 +1764,11 @@ awaitable<void> update(config const& c,
   try {
     co_await update.run();
   } catch (std::exception const& e) {
-    std::cerr << "[GBFS] update error: " << e.what() << std::endl;
+    n::log(n::log_lvl::error, "motis.gbfs", "update error: {}", e.what());
     if (auto const trace =
             boost::stacktrace::stacktrace::from_current_exception();
         trace) {
-      std::cerr << trace << std::endl;
+      n::log(n::log_lvl::error, "motis.gbfs", "{}", fmt::streamed(trace));
     }
   }
   std::atomic_store(&data_ptr, d);
