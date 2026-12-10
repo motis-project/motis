@@ -123,6 +123,7 @@ boost::asio::awaitable<http_cache::result> cached_http_GET(
                                    .confirmed_at_ = http_cache::clock::now()};
     }
     cache->add_conditional_headers(key, url_str, headers);
+
     auto const res = co_await http_GET(url, headers, timeout, p);
     co_return cache->handle_response(key, url_str, res);
   } catch (std::exception const& e) {
