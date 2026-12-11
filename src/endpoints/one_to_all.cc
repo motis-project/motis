@@ -104,6 +104,9 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
 
   auto const osr_params = get_osr_parameters(query);
   auto prepare_stats = std::map<std::string, std::uint64_t>{};
+  auto const street_deadline =
+      std::chrono::steady_clock::now() +
+      std::chrono::seconds{config_.get_limits().routing_max_timeout_seconds_};
   auto q = n::routing::query{
       .start_time_ = time,
       .start_match_mode_ = r.is_osr_loaded()
@@ -112,7 +115,8 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
       .start_ = r.get_offsets(rtt, one, one_dir, one_modes, rental_options{},
                               osr_params, query.pedestrianProfile_,
                               query.elevationCosts_, one_max_time,
-                              max_matching_distance, gbfs_rd, prepare_stats),
+                              max_matching_distance, gbfs_rd, prepare_stats,
+                              nullptr, street_deadline),
       .td_start_ = r.get_td_offsets(
           rtt, e, one, one_dir, one_modes, osr_params, query.pedestrianProfile_,
           query.elevationCosts_, max_matching_distance, one_max_time, time,

@@ -283,7 +283,8 @@ std::vector<n::routing::offset> get_offsets(
     double const max_matching_distance,
     gbfs::gbfs_routing_data& gbfs_rd,
     meta_t& stats,
-    one_to_many_side* const states) {
+    one_to_many_side* const states,
+    std::chrono::steady_clock::time_point const deadline) {
   if (!r.is_osr_loaded()) {
     return {};
   }
@@ -298,6 +299,9 @@ std::vector<n::routing::offset> get_offsets(
   auto ignore_walk = false;
 
   auto const handle_mode = [&](api::ModeEnum const m) {
+    if (std::chrono::steady_clock::now() >= deadline) {
+      return;
+    }
     UTL_START_TIMING(timer);
 
     auto profile = to_profile(m, pedestrian_profile, elevation_costs);
@@ -411,6 +415,9 @@ std::vector<n::routing::offset> get_offsets(
       }
 
       for (auto const& pi : providers) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+          break;
+        }
         UTL_START_TIMING(provider_timer);
 
         auto const& provider = gbfs_rd.data_->providers_.at(pi);
@@ -557,12 +564,13 @@ std::vector<n::routing::offset> routing::get_offsets(
     double const max_matching_distance,
     gbfs::gbfs_routing_data& gbfs_rd,
     meta_t& stats,
-    one_to_many_side* const states) const {
+    one_to_many_side* const states,
+    std::chrono::steady_clock::time_point const deadline) const {
   auto const do_get_offsets = [&](osr::location const pos) {
     return ::motis::ep::get_offsets(*this, rtt, pos, dir, elevations_, modes,
                                     ro, osr_params, pedestrian_profile,
                                     elevation_costs, max, max_matching_distance,
-                                    gbfs_rd, stats, states);
+                                    gbfs_rd, stats, states, deadline);
   };
   return utl::visit(
       p,
@@ -632,7 +640,8 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
     double const max_matching_distance,
     double const fastest_direct_factor,
     bool const detailed_legs,
-    unsigned const api_version) const {
+    unsigned const api_version,
+    std::chrono::steady_clock::time_point const deadline) const {
   if (!w_ || !l_) {
     return {};
   }
@@ -663,12 +672,18 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
   };
 
   for (auto const& m : modes) {
+    if (std::chrono::steady_clock::now() >= deadline) {
+      break;
+    }
     if (m == api::ModeEnum::FLEX) {
       utl::verify(tt_ && tags_ && fa_, "FLEX requires timetable");
       auto const routings = flex::get_flex_routings(
           *tt_, *loc_tree_, time, get_location(from).pos_,
           osr::direction::kForward, max, osr_params);
       for (auto const& [_, ids] : routings) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+          break;
+        }
         // No one-to-many search to reconstruct from here: this owns the
         // routing data for as long as the routing runs.
         auto frd = flex::flex_routing_data{};
@@ -708,6 +723,9 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
       }
       auto routed = 0U;
       for (auto const& pi : providers) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+          break;
+        }
         auto const& provider = gbfs_rd.data_->providers_.at(pi);
         if (!include_rental_provider(rental_providers, rental_provider_groups,
                                      provider.get())) {
@@ -921,6 +939,10 @@ api::plan_response routing::route(api::plan_params const& query,
 
   auto const [start_time, t] = get_start_time(query, tt_);
 
+  auto const street_deadline =
+      std::chrono::steady_clock::now() +
+      std::chrono::seconds{config_.get_limits().routing_max_timeout_seconds_};
+
   UTL_START_TIMING(direct);
   auto [direct, fastest_direct] =
       t.has_value() && !direct_modes.empty() && w_ && l_
@@ -936,7 +958,7 @@ api::plan_response routing::route(api::plan_params const& query,
                              config_.get_limits()
                                  .street_routing_max_direct_seconds_}),
                 max_matching_distance, query.fastestDirectFactor_,
-                query.detailedLegs_, api_version)
+                query.detailedLegs_, api_version, street_deadline)
           : std::pair{std::vector<api::Itinerary>{}, kInfinityDuration};
   UTL_STOP_TIMING(direct);
 
@@ -1064,7 +1086,8 @@ api::plan_response routing::route(api::plan_params const& query,
                       osr_params, query.pedestrianProfile_,
                       query.elevationCosts_,
                       query.arriveBy_ ? post_transit_time : pre_transit_time,
-                      max_matching_distance, gbfs_rd, prepare_stats, otm_start),
+                      max_matching_distance, gbfs_rd, prepare_stats, otm_start,
+                      street_deadline),
         .destination_ =
             dest_client != nullptr ? client_offsets(*dest_client, *tags_, *tt_)
             : use_radius_dest
@@ -1082,7 +1105,8 @@ api::plan_response routing::route(api::plan_params const& query,
                       osr_params, query.pedestrianProfile_,
                       query.elevationCosts_,
                       query.arriveBy_ ? pre_transit_time : post_transit_time,
-                      max_matching_distance, gbfs_rd, prepare_stats, otm_dest),
+                      max_matching_distance, gbfs_rd, prepare_stats, otm_dest,
+                      street_deadline),
         .td_start_ = get_td_offsets(
             rtt, e, start,
             query.arriveBy_ ? osr::direction::kBackward

@@ -739,6 +739,11 @@ api::Itinerary reconstruct_itinerary(
     blocked.resize(stop_times_ep.w_->n_nodes());
   }
 
+  auto const street_deadline =
+      std::chrono::steady_clock::now() +
+      std::chrono::seconds{
+          routing.config_.get_limits().routing_max_timeout_seconds_};
+
   // === Helpers ===
   auto const is_transit = [](leg const& l) {
     return !l.input_.trip_id_.empty();
@@ -760,7 +765,8 @@ api::Itinerary reconstruct_itinerary(
         is_start ? flm.max_pre_transit_ : flm.max_post_transit_,
         flm.max_matching_distance_, gbfs_rd, stats,
         is_start ? &otm_searches[n::special_station::kStart]
-                 : &otm_searches[n::special_station::kEnd]);
+                 : &otm_searches[n::special_station::kEnd],
+        street_deadline);
   };
 
   auto const get_td_offsets = [&](leg_hint const& h, bool const is_start,
