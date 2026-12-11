@@ -211,7 +211,9 @@ net::reply gtfsrt::operator()(net::route_request const& req, bool) const {
       config_.get_limits().gtfsrt_expose_max_trip_updates_ != 0 &&
           rtt->n_rt_transports() <
               config_.get_limits().gtfsrt_expose_max_trip_updates_,
-      "number of trip updates above configured limit");
+      "number of trip updates above configured limit. The server admin can "
+      "change this limit in config.yml with 'gtfsrt_expose_max_trip_updates'. "
+      "See documentation for details.");
 
   auto fm = transit_realtime::FeedMessage();
   auto fh = fm.mutable_header();

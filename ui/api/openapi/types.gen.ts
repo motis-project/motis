@@ -3881,7 +3881,7 @@ export type StoptimesData = {
          * If set, all stops at parent stations and their child stops in the specified radius
          * are returned.
          *
-         * Is limited by server config variable `stoptimes_max_radius_meters`, larger values are capped to this limit.
+         * Is limited by server config variable `stop_max_radius_meters`, larger values are rejected.
          *
          */
         radius?: number;
@@ -4071,7 +4071,7 @@ export type StopInfoData = {
          * If set, all stops at parent stations and their child stops in the
          * specified radius are returned. Required if stopId is not given.
          *
-         * Is limited by server config variable `stop_max_radius_meters`, larger values are capped to this limit.
+         * Is limited by server config variable `stop_max_radius_meters`, larger values are rejected.
          *
          */
         radius?: number;

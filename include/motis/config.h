@@ -258,25 +258,24 @@ struct config {
 
   struct limits {
     bool operator==(limits const&) const = default;
-    unsigned stoptimes_max_results_{1024U};
-    unsigned plan_max_results_{256U};
-    unsigned plan_max_search_window_minutes_{5760U};
-    unsigned stops_max_results_{8192U};
-    unsigned onetomany_max_many_{128U};
+    unsigned geocode_max_suggestions_{512U};
+    unsigned gtfsrt_expose_max_trip_updates_{100U};
+    unsigned levels_max_box_diagonal_meters_{20000U};
+    double max_max_matching_distance_{250.0};
     unsigned onetoall_max_results_{65535U};
     unsigned onetoall_max_travel_minutes_{90U};
-    unsigned routing_max_timeout_seconds_{90U};
-    unsigned gtfsrt_expose_max_trip_updates_{100U};
-    unsigned street_routing_max_prepost_transit_seconds_{3600U};
-    unsigned street_routing_max_direct_seconds_{21600U};
-    unsigned geocode_max_suggestions_{512U};
+    unsigned onetomany_max_many_{128U};
+    unsigned plan_max_leg_alternatives_{10U};
+    unsigned plan_max_radius_meters_{200000U};
+    unsigned plan_max_results_{256U};
+    unsigned plan_max_search_window_minutes_{5760U};
     unsigned reverse_geocode_max_results_{512U};
-    double max_max_matching_distance_{250.0};
-    unsigned stoptimes_max_radius_meters_{10000U};
+    unsigned routing_max_timeout_seconds_{45U};
     unsigned stop_max_radius_meters_{10000U};
-    unsigned plan_max_radius_meters_{500000U};
-    unsigned plan_max_leg_alternatives_{5U};
-    unsigned levels_max_box_diagonal_meters_{20000U};
+    unsigned stops_max_results_{8192U};
+    unsigned stoptimes_max_results_{1024U};
+    unsigned street_routing_max_direct_seconds_{21600U};
+    unsigned street_routing_max_prepost_transit_seconds_{3600U};
   };
   limits get_limits() const { return limits_.value_or(limits{}); }
   std::optional<limits> limits_{};

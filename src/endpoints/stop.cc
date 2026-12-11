@@ -1,12 +1,11 @@
 #include "motis/endpoints/stop.h"
 
-#include <algorithm>
-
 #include "utl/erase_duplicates.h"
 #include "utl/helpers/algorithm.h"
 #include "utl/verify.h"
 
 #include "net/bad_request_exception.h"
+#include "net/too_many_exception.h"
 
 #include "nigiri/rt/frun.h"
 #include "nigiri/timetable.h"
@@ -46,9 +45,14 @@ api::stopInfo_response stop::operator()(
 
   auto const max_radius =
       std::int64_t{config_.get_limits().stop_max_radius_meters_};
-  auto const radius = query.radius_.transform([&](std::int64_t const r) {
-    return static_cast<double>(std::min(r, max_radius));
-  });
+  utl::verify<net::too_many_exception>(
+      query.radius_.value_or(0) <= max_radius,
+      "radius={} > {} not allowed. The server admin can change this limit in "
+      "config.yml with 'stop_max_radius_meters'. See documentation for "
+      "details.",
+      query.radius_.value_or(0), max_radius);
+  auto const radius = query.radius_.transform(
+      [](std::int64_t const r) { return static_cast<double>(r); });
   if (query_stop.has_value()) {
     locations.emplace_back(tt_.locations_.get_root_idx(*query_stop));
     if (radius) {

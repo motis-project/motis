@@ -396,9 +396,12 @@ std::vector<n::rt::run> stop_times::get_runs(
       query.n_.has_value() || query.window_.has_value(),
       "neither 'n' nor 'window' is provided");
   if (query.n_.has_value()) {
-    utl::verify<net::too_many_exception>(*query.n_ <= max_results,
-                                         "n={} > {} not allowed", *query.n_,
-                                         max_results);
+    utl::verify<net::too_many_exception>(
+        *query.n_ <= max_results,
+        "n={} > {} not allowed. The server admin can change this limit in "
+        "config.yml with 'stoptimes_max_results'. See documentation for "
+        "details.",
+        *query.n_, max_results);
   }
   utl::verify<net::bad_request_exception>(
       query.stopId_.has_value() ||
@@ -443,10 +446,15 @@ std::vector<n::rt::run> stop_times::get_runs(
   };
 
   auto const max_radius =
-      std::int64_t{config_.get_limits().stoptimes_max_radius_meters_};
-  auto const radius = query.radius_.transform([&](std::int64_t const r) {
-    return static_cast<double>(std::min(r, max_radius));
-  });
+      std::int64_t{config_.get_limits().stop_max_radius_meters_};
+  utl::verify<net::too_many_exception>(
+      query.radius_.value_or(0) <= max_radius,
+      "radius={} > {} not allowed. The server admin can change this limit in "
+      "config.yml with 'stop_max_radius_meters'. See documentation for "
+      "details.",
+      query.radius_.value_or(0), max_radius);
+  auto const radius = query.radius_.transform(
+      [](std::int64_t const r) { return static_cast<double>(r); });
   if (query_stop.has_value()) {
     locations.emplace_back(tt_.locations_.get_root_idx(*query_stop));
     if (radius) {

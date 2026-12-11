@@ -99,25 +99,24 @@ timetable:
 elevators: false
 street_routing: true
 limits:
-  stoptimes_max_results: 1024
-  plan_max_results: 256
-  plan_max_search_window_minutes: 5760
-  stops_max_results: 8192
-  onetomany_max_many: 128
+  geocode_max_suggestions: 512
+  gtfsrt_expose_max_trip_updates: 100
+  levels_max_box_diagonal_meters: 20000
+  max_max_matching_distance: 250.000000
   onetoall_max_results: 65535
   onetoall_max_travel_minutes: 90
-  routing_max_timeout_seconds: 90
-  gtfsrt_expose_max_trip_updates: 100
-  street_routing_max_prepost_transit_seconds: 3600
-  street_routing_max_direct_seconds: 21600
-  geocode_max_suggestions: 512
+  onetomany_max_many: 128
+  plan_max_leg_alternatives: 10
+  plan_max_radius_meters: 200000
+  plan_max_results: 256
+  plan_max_search_window_minutes: 5760
   reverse_geocode_max_results: 512
-  max_max_matching_distance: 250.000000
-  stoptimes_max_radius_meters: 10000
+  routing_max_timeout_seconds: 45
   stop_max_radius_meters: 10000
-  plan_max_radius_meters: 500000
-  plan_max_leg_alternatives: 5
-  levels_max_box_diagonal_meters: 20000
+  stops_max_results: 8192
+  stoptimes_max_results: 1024
+  street_routing_max_direct_seconds: 21600
+  street_routing_max_prepost_transit_seconds: 3600
 osr_footpath: true
 geocoding: true
 reverse_geocoding: false

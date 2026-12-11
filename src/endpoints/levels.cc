@@ -31,7 +31,10 @@ api::levels_response levels::operator()(
       config_.get_limits().levels_max_box_diagonal_meters_;
   utl::verify<net::bad_request_exception>(
       geo::distance(min->pos_, max->pos_) <= max_diagonal,
-      "bounding box too large (diagonal > {}m)", max_diagonal);
+      "bounding box too large (diagonal > {}m). The server admin can change "
+      "this limit in config.yml with 'levels_max_box_diagonal_meters'. See "
+      "documentation for details.",
+      max_diagonal);
   auto levels = hash_set<float>{};
   l_.find({min->pos_, max->pos_}, [&](osr::way_idx_t const x) {
     auto const p = w_.r_->way_properties_[x];

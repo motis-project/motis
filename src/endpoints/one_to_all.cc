@@ -145,9 +145,11 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
   }
 
   auto const max_results = config_.get_limits().onetoall_max_results_;
-  utl::verify<net::too_many_exception>(reachable.count() <= max_results,
-                                       "too many results: {} > {}",
-                                       reachable.count(), max_results);
+  utl::verify<net::too_many_exception>(
+      reachable.count() <= max_results,
+      "too many results: {} > {}. The server admin can change this limit in "
+      "config.yml with 'onetoall_max_results'. See documentation for details.",
+      reachable.count(), max_results);
 
   auto all = std::vector<api::ReachablePlace>{};
   all.reserve(reachable.count());

@@ -926,7 +926,10 @@ api::plan_response routing::route(api::plan_params const& query,
   utl::verify<net::too_many_exception>(
       query.searchWindow_ / 60 <
           config_.get_limits().plan_max_search_window_minutes_,
-      "maximum searchWindow size exceeded");
+      "maximum searchWindow size exceeded ({} min). The server admin can "
+      "change this limit in config.yml with 'plan_max_search_window_minutes'. "
+      "See documentation for details.",
+      config_.get_limits().plan_max_search_window_minutes_);
 
   auto const max_transfers =
       query.maxTransfers_.has_value() &&
@@ -970,13 +973,19 @@ api::plan_response routing::route(api::plan_params const& query,
     auto const max_results = config_.get_limits().plan_max_results_;
     utl::verify<net::too_many_exception>(
         query.numItineraries_ <= max_results,
-        "maximum number of minimum itineraries is {}", max_results);
+        "maximum number of minimum itineraries is {}. The server admin can "
+        "change this limit in config.yml with 'plan_max_results'. See "
+        "documentation for details.",
+        max_results);
     auto const max_timeout =
         std::chrono::seconds{config_.get_limits().routing_max_timeout_seconds_};
     utl::verify<net::too_many_exception>(
         !query.timeout_.has_value() ||
             std::chrono::seconds{*query.timeout_} <= max_timeout,
-        "maximum allowed timeout is {}", max_timeout);
+        "maximum allowed timeout is {}. The server admin can change this limit "
+        "in config.yml with 'routing_max_timeout_seconds'. See documentation "
+        "for details.",
+        max_timeout);
 
     auto const with_odm_pre_transit =
         utl::find(pre_transit_modes, api::ModeEnum::ODM) !=

@@ -116,25 +116,24 @@ gbfs:
 street_routing:                   # enable street routing (default = false; Using boolean values true/false is supported for backward compatibility)
   elevation_data_dir: srtm/       # folder which contains elevation data, e.g. SRTMGL1 data tiles in HGT format
 limits:
-  stoptimes_max_results: 1024     # maximum number of stoptimes results that can be requested
-  plan_max_results: 256           # maximum number of plan results that can be requested via numItineraries parameter
-  plan_max_search_window_minutes: 5760 # maximum (minutes) for searchWindow parameter (seconds), highest possible value: 21600 (15 days)
-  stops_max_results: 8192         # maximum number of stops returned in /map/stops
-  onetomany_max_many: 128         # maximum accepted number of many locations for one-to-many requests
+  geocode_max_suggestions: 512    # maximum requestable results for /geocode
+  gtfsrt_expose_max_trip_updates: 100 # how many trip updates are allowed to be exposed via the gtfsrt endpoint
+  levels_max_box_diagonal_meters: 20000 # maximum bounding box diagonal for /map/levels, larger boxes are rejected
+  max_max_matching_distance: 250  # upper bound (meters) for the maxMatchingDistance API param, larger values are capped to this limit
   onetoall_max_results: 65535     # maximum number of one-to-all results that can be requested
   onetoall_max_travel_minutes: 90 # maximum travel duration for one-to-all query that can be requested
-  routing_max_timeout_seconds: 90 # maximum duration a routing query may take
-  gtfsrt_expose_max_trip_updates: 100 # how many trip updates are allowed to be exposed via the gtfsrt endpoint
-  street_routing_max_prepost_transit_seconds: 3600 # limit for maxPre/PostTransitTime API params, see below
-  street_routing_max_direct_seconds: 21600 # limit for maxDirectTime API param, high values can lead to long-running, RAM-hungry queries 
-  geocode_max_suggestions: 512    # maximum requestable results for /geocode
+  onetomany_max_many: 128         # maximum accepted number of many locations for one-to-many requests
+  plan_max_leg_alternatives: 10   # upper bound for the numLegAlternatives API param (/plan, /refresh-itinerary), larger values are capped to this limit
+  plan_max_radius_meters: 200000  # upper bound for the /plan radius API param, larger values are capped to this limit
+  plan_max_results: 256           # maximum number of plan results that can be requested via numItineraries parameter
+  plan_max_search_window_minutes: 5760 # maximum (minutes) for searchWindow parameter (seconds), highest possible value: 21600 (15 days)
   reverse_geocode_max_results: 512 # maximum requestable results for /reverse-geocode
-  max_max_matching_distance: 250  # upper bound (meters) for the maxMatchingDistance API param, larger values are capped to this limit
-  stoptimes_max_radius_meters: 10000 # upper bound for the /stoptimes radius API param, larger values are capped to this limit
-  stop_max_radius_meters: 10000   # upper bound for the /stop radius API param, larger values are capped to this limit
-  plan_max_radius_meters: 500000  # upper bound for the /plan radius API param, larger values are capped to this limit
-  plan_max_leg_alternatives: 5    # upper bound for the numLegAlternatives API param (/plan, /refresh-itinerary), larger values are capped to this limit
-  levels_max_box_diagonal_meters: 20000 # maximum bounding box diagonal for /map/levels, larger boxes are rejected
+  routing_max_timeout_seconds: 45 # maximum duration a routing query may take
+  stop_max_radius_meters: 10000   # upper bound for the /stop and /stoptimes radius API params, larger values are rejected
+  stops_max_results: 8192         # maximum number of stops returned in /map/stops
+  stoptimes_max_results: 1024     # maximum number of stoptimes results that can be requested
+  street_routing_max_direct_seconds: 21600 # limit for maxDirectTime API param, high values can lead to long-running, RAM-hungry queries 
+  street_routing_max_prepost_transit_seconds: 3600 # limit for maxPre/PostTransitTime API params, see above
 logging:
   log_level: debug                # log-level (default = debug; Supported log-levels: error, info, debug)
 osr_footpath: true                # compute footpaths by street routing (for `useRoutedTransfers`; without it, they replace the beeline walks), `transfers.txt` stays authoritative
