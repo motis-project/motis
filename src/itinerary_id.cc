@@ -685,9 +685,7 @@ api::Itinerary reconstruct_itinerary(
     n::lang_t const& lang,
     std::size_t const num_leg_alternatives,
     n::routing::clasz_mask_t const allowed_claszes,
-    bool const require_bike_transport,
-    bool const require_car_transport,
-    bool const no_compulsory_reservation,
+    n::routing::filter_mask_t const required_filters,
     n::profile_idx_t const prf_idx,
     first_last_mile_options const& flm) {
   struct leg {
@@ -862,8 +860,7 @@ api::Itinerary reconstruct_itinerary(
     auto const fp_leg = n::routing::lookup_footpath(
         change_location(*prev, true), l.dep_, n::event_type::kArr,
         stop_times_ep.tt_, rt.rtt_.get(), q, offs,
-        n::routing::location_match_mode::kExact,
-        /*use_footpaths=*/true);
+        n::routing::location_match_mode::kExact);
     if (!fp_leg.has_value() || fp_leg->arr_time_ > next->dep_time_) {
       return {make_dummy_leg(h, "reconstruct_itinerary: no transfer footpath")};
     }
@@ -901,12 +898,9 @@ api::Itinerary reconstruct_itinerary(
 
     auto q = n::routing::make_alternative_query(
         stop_times_ep.tt_, rt.rtt_.get(),
-        n::routing::query{
-            .prf_idx_ = safe_prf_idx,
-            .allowed_claszes_ = allowed_claszes,
-            .require_bike_transport_ = require_bike_transport,
-            .require_car_transport_ = require_car_transport,
-            .no_compulsory_reservation_ = no_compulsory_reservation},
+        n::routing::query{.prf_idx_ = safe_prf_idx,
+                          .allowed_claszes_ = allowed_claszes,
+                          .required_filters_ = required_filters},
         has_prev_transit ? change_location(*legs[i - 2U].transit_, true)
                          : n::location_idx_t::invalid(),
         has_next_transit ? change_location(*legs[i + 2U].transit_, false)
@@ -914,7 +908,6 @@ api::Itinerary reconstruct_itinerary(
 
     if (!has_prev_transit) {
       q.start_match_mode_ = non_dummy_match_mode;
-      q.use_start_footpaths_ = !routing.is_osr_loaded();
       if (routing.is_osr_loaded()) {
         auto offsets = get_offsets(first.input_, /*is_start=*/true,
                                    flm.pre_transit_modes_);

@@ -1040,8 +1040,6 @@ api::plan_response routing::route(api::plan_params const& query,
             (dest_client != nullptr || use_radius_dest || is_osr_loaded())
                 ? n::routing::location_match_mode::kIntermodal
                 : n::routing::location_match_mode::kEquivalent,
-        .use_start_footpaths_ =
-            start_client == nullptr && !use_radius_start && !is_osr_loaded(),
         .start_ =
             start_client != nullptr
                 ? client_offsets(*start_client, *tags_, *tt_)
@@ -1107,9 +1105,7 @@ api::plan_response routing::route(api::plan_params const& query,
         .extend_interval_later_ = start_time.extend_interval_later_,
         .prf_idx_ = get_profile_idx(*tt_, query),
         .allowed_claszes_ = to_clasz_mask(query.transitModes_),
-        .require_bike_transport_ = query.requireBikeTransport_,
-        .require_car_transport_ = query.requireCarTransport_,
-        .no_compulsory_reservation_ = query.noCompulsoryReservation_,
+        .required_filters_ = get_required_filters(query),
         .transfer_time_settings_ = get_transfer_time_settings(query),
         .via_stops_ = get_via_stops(*tt_, *tags_, query.via_,
                                     query.viaMinimumStay_, query.arriveBy_),
@@ -1199,8 +1195,7 @@ api::plan_response routing::route(api::plan_params const& query,
                  q.allowed_claszes_ != n::routing::all_clasz_allowed() ||
                  !q.td_start_.empty() || !q.td_dest_.empty() ||
                  !q.transfer_time_settings_.default_ || !q.via_stops_.empty() ||
-                 q.require_bike_transport_ || q.require_car_transport_ ||
-                 q.no_compulsory_reservation_) {
+                 q.required_filters_ != 0U) {
         auto raptor_state = n::routing::raptor_state{};
         r = n::routing::raptor_search(
             *tt_, rtt, search_state, raptor_state, q,
@@ -1213,11 +1208,13 @@ api::plan_response routing::route(api::plan_params const& query,
       }
       break;
     }
-    utl::verify(
-        !gpu_journeys || std::ranges::equal(*gpu_journeys, r.journeys_->els_,
-                                            {}, &n::routing::journey::criteria,
-                                            &n::routing::journey::criteria),
-        "GPU and CPU journeys differ");
+    utl::verify(!gpu_journeys ||
+                    std::ranges::equal(*gpu_journeys, r.journeys_->els_,
+                                       [](n::routing::journey const& a,
+                                          n::routing::journey const& b) {
+                                         return a.criteria() == b.criteria();
+                                       }),
+                "GPU and CPU journeys differ");
 
     // record the algorithm that actually ran (after any fallbacks)
     auto const algo_stats = meta_t{

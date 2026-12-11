@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "nigiri/routing/clasz_mask.h"
+#include "nigiri/routing/filter_mask.h"
 #include "nigiri/types.h"
 
 #include "motis-api/motis-api.h"
@@ -73,9 +74,7 @@ api::Itinerary reconstruct_itinerary(
     std::size_t num_leg_alternatives = 0U,
     nigiri::routing::clasz_mask_t allowed_claszes =
         nigiri::routing::all_clasz_allowed(),
-    bool require_bike_transport = false,
-    bool require_car_transport = false,
-    bool no_compulsory_reservation = false,
+    nigiri::routing::filter_mask_t required_filters = 0U,
     nigiri::profile_idx_t prf_idx = 0U,
     first_last_mile_options const& flm =
         make_first_last_mile_options(api::refreshItinerary_params{}));
