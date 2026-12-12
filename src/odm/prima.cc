@@ -143,7 +143,7 @@ void init_pt(std::vector<n::routing::offset>& offsets,
       dir == osr::direction::kForward ? n::direction::kForward
                                       : n::direction::kBackward,
       tt, rtt, intvl, offsets, {}, {}, n::routing::kMaxTravelTime,
-      location_match_mode, false, rides, true, start_time.prf_idx_,
+      location_match_mode, rides, true, start_time.prf_idx_,
       start_time.transfer_time_settings_);
   for (auto& s : rides) {
     s.stop_ = n::rt::base(tt, rtt, s.stop_);

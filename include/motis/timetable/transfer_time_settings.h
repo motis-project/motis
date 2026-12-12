@@ -6,6 +6,7 @@
 
 #include "motis-api/motis-api.h"
 
+#include "nigiri/routing/filter_mask.h"
 #include "nigiri/routing/transfer_time_settings.h"
 #include "nigiri/timetable.h"
 #include "nigiri/types.h"
@@ -50,6 +51,16 @@ template <typename Query>
 nigiri::profile_idx_t get_profile_idx(nigiri::timetable const& tt,
                                       Query const& query) {
   return get_available_profile(tt, get_profile_idx(query));
+}
+
+template <typename Query>
+nigiri::routing::filter_mask_t get_required_filters(Query const& query) {
+  namespace r = nigiri::routing;
+  return static_cast<r::filter_mask_t>(
+      (query.requireBikeTransport_ ? r::kBikeSections : 0U) |
+      (query.requireCarTransport_ ? r::kCarSections : 0U) |
+      (query.noCompulsoryReservation_ ? r::kNoCompulsoryReservationSections
+                                      : 0U));
 }
 
 template <typename Query>
