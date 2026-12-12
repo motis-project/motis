@@ -9,6 +9,8 @@
 #include "utl/enumerate.h"
 #include "utl/verify.h"
 
+#include "ctx/cancel.h"
+
 #include "net/bad_request_exception.h"
 #include "net/too_many_exception.h"
 
@@ -132,6 +134,8 @@ std::vector<api::ParetoSet> transit_durations(
       gbfs::gbfs_routing_data{ep.w_, ep.l_, std::atomic_load(&ep.gbfs_)};
 
   auto prepare_stats = std::map<std::string, std::uint64_t>{};
+  ctx::set_timeout(std::chrono::seconds{
+      ep.config_.get_limits().routing_max_timeout_seconds_});
 
   auto q = n::routing::query{
       .start_time_ = time,

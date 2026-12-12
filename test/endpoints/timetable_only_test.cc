@@ -1,15 +1,23 @@
 #include "gtest/gtest.h"
 
+#include <atomic>
 #include <chrono>
+#include <map>
+#include <memory>
+#include <string>
 
 #include "net/bad_request_exception.h"
 
 #include "utl/init_from.h"
 
+#include "ctx/cancel.h"
+#include "ctx/ctx.h"
+
 #include "nigiri/common/parse_time.h"
 
 #include "motis-api/motis-api.h"
 #include "motis/config.h"
+#include "motis/ctx_data.h"
 #include "motis/data.h"
 #include "motis/endpoints/map/stops.h"
 #include "motis/endpoints/one_to_many_post.h"
@@ -105,4 +113,39 @@ TEST(motis, plan_rejects_invalid_transfer_time_settings) {
   EXPECT_THROW(routing(fmt::format("{}&transferTimeFactor=0.5", kPlan)),
                net::bad_request_exception);
   EXPECT_NO_THROW(routing(kPlan));
+}
+
+// A request deadline or a closed connection aborts the search.
+TEST(motis, plan_cancelled) {
+  auto& d = timetable_only();
+  auto const routing = utl::init_from<ep::routing>(d).value();
+  constexpr auto const kPlan =
+      "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z";
+
+  auto results = std::map<std::string, std::string>{};
+  auto sched = ctx::scheduler<ctx_data>{};
+  auto const plan = [&](std::string const& name, std::string const& url,
+                        std::shared_ptr<std::atomic_bool const> closed) {
+    sched.post_void_io(
+        ctx_data{},
+        [&, name, url, closed]() {
+          ctx::set_cancel_flag(closed);
+          try {
+            routing(url);
+            results[name] = "ok";
+          } catch (ctx::cancelled_exception const& e) {
+            results[name] = e.what();
+          }
+        },
+        CTX_LOCATION);
+  };
+  plan("timeout", fmt::format("{}&timeout=0", kPlan), nullptr);
+  plan("closed", kPlan, std::make_shared<std::atomic_bool>(true));
+  plan("default", kPlan, nullptr);
+  sched.run(1);
+
+  EXPECT_EQ(
+      (std::map<std::string, std::string>{
+          {"closed", "cancelled"}, {"default", "ok"}, {"timeout", "timeout"}}),
+      results);
 }

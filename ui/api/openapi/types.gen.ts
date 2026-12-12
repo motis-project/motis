@@ -2764,7 +2764,10 @@ export type PlanData = {
          */
         time?: string;
         /**
-         * Optional. Query timeout in seconds.
+         * Optional. Query timeout in seconds. Exceeding it fails the request with
+         * the error `timeout` (no partial results). Is limited by server config
+         * variable `routing_max_timeout_seconds`.
+         *
          */
         timeout?: number;
         /**

@@ -19,6 +19,8 @@
 #include "boost/json.hpp"
 #include "boost/url/url_view.hpp"
 
+#include "ctx/cancel.h"
+
 #include "fmt/chrono.h"
 #include "fmt/format.h"
 
@@ -736,6 +738,9 @@ api::Itinerary reconstruct_itinerary(
   if (routing.is_osr_loaded()) {
     blocked.resize(stop_times_ep.w_->n_nodes());
   }
+
+  ctx::set_timeout(std::chrono::seconds{
+      routing.config_.get_limits().routing_max_timeout_seconds_});
 
   // === Helpers ===
   auto const is_transit = [](leg const& l) {

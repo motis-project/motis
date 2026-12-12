@@ -5,6 +5,7 @@
 #include "boost/asio/io_context.hpp"
 #include "boost/asio/post.hpp"
 
+#include "ctx/cancel.h"
 #include "ctx/scheduler.h"
 
 #include "motis/ctx_data.h"
@@ -19,6 +20,7 @@ struct ctx_exec {
     sched_.post_void_io(
         ctx_data{},
         [&, f = std::move(f), cb = std::move(cb)]() mutable {
+          ctx::set_cancel_flag(cb.connection_closed_);
           try {
             auto res = std::make_shared<net::web_server::http_res_t>(f());
             boost::asio::post(
