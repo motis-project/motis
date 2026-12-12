@@ -908,7 +908,10 @@ api::plan_response routing::route(api::plan_params const& query,
   utl::verify<net::too_many_exception>(
       query.searchWindow_ / 60 <
           config_.get_limits().plan_max_search_window_minutes_,
-      "maximum searchWindow size exceeded");
+      "maximum searchWindow size exceeded ({} min). The server admin can "
+      "change this limit in config.yml with 'plan_max_search_window_minutes'. "
+      "See documentation for details.",
+      config_.get_limits().plan_max_search_window_minutes_);
 
   auto const max_transfers =
       query.maxTransfers_.has_value() &&
@@ -948,13 +951,19 @@ api::plan_response routing::route(api::plan_params const& query,
     auto const max_results = config_.get_limits().plan_max_results_;
     utl::verify<net::too_many_exception>(
         query.numItineraries_ <= max_results,
-        "maximum number of minimum itineraries is {}", max_results);
+        "maximum number of minimum itineraries is {}. The server admin can "
+        "change this limit in config.yml with 'plan_max_results'. See "
+        "documentation for details.",
+        max_results);
     auto const max_timeout =
         std::chrono::seconds{config_.get_limits().routing_max_timeout_seconds_};
     utl::verify<net::too_many_exception>(
         !query.timeout_.has_value() ||
             std::chrono::seconds{*query.timeout_} <= max_timeout,
-        "maximum allowed timeout is {}", max_timeout);
+        "maximum allowed timeout is {}. The server admin can change this limit "
+        "in config.yml with 'routing_max_timeout_seconds'. See documentation "
+        "for details.",
+        max_timeout);
 
     auto const with_odm_pre_transit =
         utl::find(pre_transit_modes, api::ModeEnum::ODM) !=
@@ -1025,10 +1034,14 @@ api::plan_response routing::route(api::plan_params const& query,
     auto const* start_client = get_client_offsets(!query.arriveBy_);
     auto const* dest_client = get_client_offsets(query.arriveBy_);
 
-    auto const use_radius_start = query.radius_.has_value() &&
-                                  std::holds_alternative<osr::location>(start);
-    auto const use_radius_dest = query.radius_.has_value() &&
-                                 std::holds_alternative<osr::location>(dest);
+    auto const max_radius =
+        static_cast<double>(config_.get_limits().plan_max_radius_meters_);
+    auto const radius = query.radius_.transform(
+        [&](double const r) { return std::min(r, max_radius); });
+    auto const use_radius_start =
+        radius.has_value() && std::holds_alternative<osr::location>(start);
+    auto const use_radius_dest =
+        radius.has_value() && std::holds_alternative<osr::location>(dest);
 
     auto q = n::routing::query{
         .start_time_ = start_time.start_time_,
@@ -1045,8 +1058,7 @@ api::plan_response routing::route(api::plan_params const& query,
                 ? client_offsets(*start_client, *tags_, *tt_)
             : use_radius_start
                 ? radius_offsets(*loc_tree_,
-                                 std::get<osr::location>(start).pos_,
-                                 *query.radius_)
+                                 std::get<osr::location>(start).pos_, *radius)
                 : get_offsets(
                       rtt, start,
                       query.arriveBy_ ? osr::direction::kBackward
@@ -1064,7 +1076,7 @@ api::plan_response routing::route(api::plan_params const& query,
             dest_client != nullptr ? client_offsets(*dest_client, *tags_, *tt_)
             : use_radius_dest
                 ? radius_offsets(*loc_tree_, std::get<osr::location>(dest).pos_,
-                                 *query.radius_)
+                                 *radius)
                 : get_offsets(
                       rtt, dest,
                       query.arriveBy_ ? osr::direction::kForward
@@ -1252,6 +1264,10 @@ api::plan_response routing::route(api::plan_params const& query,
       q_for_alts.flip_dir();
     }
 
+    auto const num_leg_alternatives =
+        std::min(static_cast<std::size_t>(
+                     std::max(query.numLegAlternatives_, std::int64_t{0})),
+                 std::size_t{config_.get_limits().plan_max_leg_alternatives_});
     auto fares_time = std::chrono::nanoseconds{0};
     auto itineraries = utl::to_vec(
         journeys, [&, cache = street_routing_cache_t{}](auto&& j) mutable {
@@ -1269,11 +1285,9 @@ api::plan_response routing::route(api::plan_params const& query,
               query.ignorePreTransitRentalReturnConstraints_,
               query.ignorePostTransitRentalReturnConstraints_, query.language_,
               true,
-              query.numLegAlternatives_ > 0
+              num_leg_alternatives > 0
                   ? alternatives_context{query_alternatives{
-                        q_for_alts,
-                        static_cast<std::size_t>(query.numLegAlternatives_),
-                        query.arriveBy_}}
+                        q_for_alts, num_leg_alternatives, query.arriveBy_}}
                   : alternatives_context{},
               &fares_time, one_to_many_view{&otm_searches});
         });
