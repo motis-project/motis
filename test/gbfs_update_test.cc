@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -29,6 +30,8 @@
 #include "motis/config.h"
 #include "motis/data.h"
 #include "motis/gbfs/data.h"
+#include "motis/gbfs/gbfs_output.h"
+#include "motis/gbfs/routing_data.h"
 #include "motis/gbfs/update.h"
 #include "motis/import.h"
 #include "motis/metrics_registry.h"
@@ -603,6 +606,19 @@ bool has_base_return_node(gbfs_data& gbfs, gbfs_provider const& p) {
   return false;
 }
 
+template <typename T>
+osr::node_idx_t find_additional_node(products_routing_data const& prod_rd) {
+  auto const& nodes = prod_rd.compressed_.additional_nodes_;
+  auto const it = utl::find_if(nodes, [](additional_node const& n) {
+    return std::holds_alternative<T>(n.data_);
+  });
+  return it == end(nodes)
+             ? osr::node_idx_t::invalid()
+             : osr::node_idx_t{street_data().w_->n_nodes() +
+                               static_cast<osr::node_idx_t::value_t>(
+                                   std::distance(begin(nodes), it))};
+}
+
 }  // namespace
 
 TEST(motis, gbfs_update_initial_file_feed_creates_provider_state) {
@@ -945,6 +961,53 @@ TEST(motis, gbfs_update_global_geofencing_rules) {
   auto const n = osr::node_idx_t{0U};
   EXPECT_FALSE(prod_rd->end_allowed_.test(n));
   EXPECT_TRUE(prod_rd->through_allowed_.test(n));
+}
+
+TEST(motis, gbfs_output_names_station_when_returned_inside_station_area) {
+  auto const dir = make_temp_dir("return-in-station-area");
+  write_discovery(dir);
+  write_system_information(dir);
+  write_vehicle_types(dir, false, "any_station");
+  write_station_information_with_area(dir);
+  write_station_status(dir);
+  write_free_bike_status(dir);
+  write_empty_geofencing(dir);
+
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  run_update(make_gbfs_config(dir), gbfs);
+
+  auto const& w = *street_data().w_;
+  auto const& p = *gbfs->providers_.at(gbfs->provider_by_id_.at("test"));
+  auto const prod_ref = gbfs_products_ref{p.idx_, gbfs_products_idx_t{0}};
+  auto gbfs_rd = gbfs_routing_data{&w, street_data().l_.get(), gbfs};
+  auto const out = gbfs_output{w, gbfs_rd, prod_ref, false};
+  auto const vehicle = find_additional_node<additional_node::vehicle>(
+      *gbfs_rd.get_products_routing_data(prod_ref));
+  ASSERT_NE(osr::node_idx_t::invalid(), vehicle);
+
+  auto const get_leg = [&](geo::latlng const& to, std::string const& to_name) {
+    auto leg = api::Leg{
+        .mode_ = api::ModeEnum::BIKE,
+        .to_ = api::Place{.name_ = to_name, .lat_ = to.lat_, .lon_ = to.lng_}};
+    out.annotate_leg({}, vehicle, osr::node_idx_t{0U}, leg);
+    return leg;
+  };
+
+  auto const inside = get_leg({49.874, 8.629}, "");
+  ASSERT_TRUE(inside.rental_.has_value());
+  EXPECT_EQ("Main Station", inside.to_.name_);
+  EXPECT_EQ(std::nullopt, inside.rental_->fromStationName_);
+  EXPECT_EQ("Main Station", inside.rental_->toStationName_);
+  EXPECT_EQ("Main Station", inside.rental_->stationName_);
+
+  auto const destination = get_leg({49.874, 8.629}, "Destination");
+  EXPECT_EQ("Destination", destination.to_.name_);
+
+  auto const outside = get_leg({49.880, 8.640}, "");
+  ASSERT_TRUE(outside.rental_.has_value());
+  EXPECT_EQ("", outside.to_.name_);
+  EXPECT_EQ(std::nullopt, outside.rental_->toStationName_);
+  EXPECT_EQ(std::nullopt, outside.rental_->stationName_);
 }
 
 std::vector<osr::additional_edge> station_edges(

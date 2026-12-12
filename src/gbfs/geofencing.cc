@@ -112,18 +112,25 @@ bool allows_free_floating_return_at(gbfs_provider const& provider,
          !restrictions.station_parking_.value_or(false);
 }
 
+station const* find_returning_station_at(gbfs_provider const& provider,
+                                         provider_products const& product,
+                                         geo::latlng const& pos) {
+  auto const it = utl::find_if(provider.stations_, [&](auto const& entry) {
+    auto const& st = entry.second;
+    return st.info_.station_area_ &&
+           multipoly_contains_point(st.info_.station_area_.get(), pos) &&
+           station_allows_return(st, product);
+  });
+  return it == end(provider.stations_) ? nullptr : &it->second;
+}
+
 bool allows_return_at(gbfs_provider const& provider,
                       provider_products const& product,
                       geo::latlng const& pos,
                       bool const ignore_return_constraints) {
   return allows_free_floating_return_at(provider, product, pos,
                                         ignore_return_constraints) ||
-         utl::any_of(provider.stations_, [&](auto const& entry) {
-           auto const& st = entry.second;
-           return st.info_.station_area_ &&
-                  multipoly_contains_point(st.info_.station_area_.get(), pos) &&
-                  station_allows_return(st, product);
-         });
+         find_returning_station_at(provider, product, pos) != nullptr;
 }
 
 bool station_allows_return(station const& st,
