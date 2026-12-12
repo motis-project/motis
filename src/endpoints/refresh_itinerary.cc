@@ -89,8 +89,7 @@ api::Itinerary refresh_itinerary::operator()(
       query.detailedTransfers_.value_or(query.detailedLegs_),
       query.detailedLegs_, query.withScheduledSkippedStops_, query.language_,
       get_capped_num_leg_alternatives(config_, query),
-      to_clasz_mask(query.transitModes_), query.requireBikeTransport_,
-      query.requireCarTransport_, query.noCompulsoryReservation_,
+      to_clasz_mask(query.transitModes_), get_required_filters(query),
       get_profile_idx(query.useRoutedTransfers_, query.requireCarTransport_,
                       query.pedestrianProfile_),
       make_capped_first_last_mile_options(*this, query));
@@ -120,8 +119,7 @@ api::Itinerary refresh_itinerary_post::operator()(
       query.detailedTransfers_.value_or(query.detailedLegs_),
       query.detailedLegs_, query.withScheduledSkippedStops_, query.language_,
       get_capped_num_leg_alternatives(config_, query),
-      to_clasz_mask(query.transitModes_), query.requireBikeTransport_,
-      query.requireCarTransport_, query.noCompulsoryReservation_,
+      to_clasz_mask(query.transitModes_), get_required_filters(query),
       get_profile_idx(query.useRoutedTransfers_, query.requireCarTransport_,
                       query.pedestrianProfile_),
       make_capped_first_last_mile_options(*this, query));

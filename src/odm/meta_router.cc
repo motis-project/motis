@@ -171,7 +171,6 @@ n::routing::query meta_router::get_base_query(
           .dest_match_mode_ =
               r_.is_osr_loaded() ? n::routing::location_match_mode::kIntermodal
                                  : n::routing::location_match_mode::kEquivalent,
-          .use_start_footpaths_ = !r_.is_osr_loaded(),
           .max_transfers_ = static_cast<std::uint8_t>(
               query_.maxTransfers_.has_value() ? *query_.maxTransfers_
                                                : n::routing::kMaxTransfers),
@@ -186,9 +185,7 @@ n::routing::query meta_router::get_base_query(
           .max_interval_ = std::nullopt,
           .prf_idx_ = get_profile_idx(*tt_, query_),
           .allowed_claszes_ = to_clasz_mask(query_.transitModes_),
-          .require_bike_transport_ = query_.requireBikeTransport_,
-          .require_car_transport_ = query_.requireCarTransport_,
-          .no_compulsory_reservation_ = query_.noCompulsoryReservation_,
+          .required_filters_ = get_required_filters(query_),
           .transfer_time_settings_ = get_transfer_time_settings(query_),
           .via_stops_ = motis::ep::get_via_stops(*tt_, *r_.tags_, query_.via_,
                                                  query_.viaMinimumStay_,
