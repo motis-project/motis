@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a bug in MOTIS
+labels: [bug]
+body:
+  - type: input
+    attributes:
+      label: MOTIS version
+      description: Release or commit hash (`motis --version`)
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Datasets
+      description: Links to all used datasets (GTFS, OSM, ...)
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Config
+      description: Contents of the MOTIS `config.yml`
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Queries
+      description: Links to the queries that show the bug
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Description
+      description: What happens, and what did you expect?
+    validations:
+      required: true
