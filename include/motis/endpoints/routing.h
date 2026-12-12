@@ -80,9 +80,7 @@ struct routing {
       double max_matching_distance,
       gbfs::gbfs_routing_data&,
       meta_t& stats,
-      one_to_many_side* = nullptr,
-      std::chrono::steady_clock::time_point deadline =
-          std::chrono::steady_clock::time_point::max()) const;
+      one_to_many_side* = nullptr) const;
 
   nigiri::hash_map<nigiri::location_idx_t,
                    std::vector<nigiri::routing::td_offset>>
@@ -122,9 +120,7 @@ struct routing {
       double max_matching_distance,
       double fastest_direct_factor,
       bool detailed_legs,
-      unsigned api_version,
-      std::chrono::steady_clock::time_point deadline =
-          std::chrono::steady_clock::time_point::max()) const;
+      unsigned api_version) const;
 
   config const& config_;
   osr::ways const* w_;
