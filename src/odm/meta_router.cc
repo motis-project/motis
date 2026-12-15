@@ -186,7 +186,7 @@ n::routing::query meta_router::get_base_query(
           .prf_idx_ = get_profile_idx(*tt_, query_),
           .allowed_claszes_ = to_clasz_mask(query_.transitModes_),
           .required_filters_ = get_required_filters(query_),
-          .transfer_time_settings_ = get_transfer_time_settings(query_),
+          .transfer_time_settings_ = get_transfer_time_settings(*tt_, query_),
           .via_stops_ = motis::ep::get_via_stops(*tt_, *r_.tags_, query_.via_,
                                                  query_.viaMinimumStay_,
                                                  query_.arriveBy_),
