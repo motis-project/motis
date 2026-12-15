@@ -1,7 +1,7 @@
 #include "gtest/gtest.h"
 
-#include <atomic>
 #include <chrono>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -125,11 +125,11 @@ TEST(motis, plan_cancelled) {
   auto results = std::map<std::string, std::string>{};
   auto sched = ctx::scheduler<ctx_data>{};
   auto const plan = [&](std::string const& name, std::string const& url,
-                        std::shared_ptr<std::atomic_bool const> closed) {
+                        std::function<bool()> is_closed) {
     sched.post_void_io(
         ctx_data{},
-        [&, name, url, closed]() {
-          ctx::set_cancel_flag(closed);
+        [&, name, url, is_closed]() {
+          ctx::set_cancel_check(is_closed);
           try {
             routing(url);
             results[name] = "ok";
@@ -140,7 +140,7 @@ TEST(motis, plan_cancelled) {
         CTX_LOCATION);
   };
   plan("timeout", fmt::format("{}&timeout=0", kPlan), nullptr);
-  plan("closed", kPlan, std::make_shared<std::atomic_bool>(true));
+  plan("closed", kPlan, []() { return true; });
   plan("default", kPlan, nullptr);
   sched.run(1);
 

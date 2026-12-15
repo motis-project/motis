@@ -2,8 +2,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <map>
-#include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -47,7 +47,7 @@ void run_in_operation(Fn&& fn) {
 TEST(cancel, no_op_outside_of_operations) {
   EXPECT_EQ(nullptr, ctx::this_cancel_token);
   ctx::set_timeout(0s);
-  ctx::set_cancel_flag(std::make_shared<std::atomic_bool>(true));
+  ctx::set_cancel_check([]() { return true; });
   EXPECT_EQ("", cancel_reason());
 }
 
@@ -65,13 +65,13 @@ TEST(cancel, timeout_is_never_extended) {
   EXPECT_EQ((std::vector<std::string>{"", "", "timeout", "timeout"}), reasons);
 }
 
-TEST(cancel, cancel_flag) {
-  auto const flag = std::make_shared<std::atomic_bool>(false);
+TEST(cancel, cancel_check) {
+  auto is_cancelled = false;
   auto reasons = std::vector<std::string>{};
   run_in_operation([&]() {
-    ctx::set_cancel_flag(flag);
+    ctx::set_cancel_check([&]() { return is_cancelled; });
     reasons.push_back(cancel_reason());
-    *flag = true;
+    is_cancelled = true;
     reasons.push_back(cancel_reason());
   });
   EXPECT_EQ((std::vector<std::string>{"", "cancelled"}), reasons);
@@ -96,7 +96,7 @@ TEST(cancel, every_operation_starts_with_fresh_token) {
       ctx_data{},
       [&]() {
         ctx::set_timeout(0s);
-        ctx::set_cancel_flag(std::make_shared<std::atomic_bool>(true));
+        ctx::set_cancel_check([]() { return true; });
         first = cancel_reason();
         // the next request arrives through the io context, as with net
         boost::asio::post(sched.runner_.ios(), [&]() {
@@ -116,15 +116,13 @@ TEST(cancel, every_operation_starts_with_fresh_token) {
 
 TEST(cancel, token_follows_operation_across_threads) {
   auto sched = ctx::scheduler<ctx_data>{};
-  auto const cancelled = std::make_shared<std::atomic_bool>(true);
   auto mutex = std::mutex{};
   auto threads = std::set<std::thread::id>{};
   auto mismatches = std::atomic_int{0};
 
   auto const make_op = [&](bool const is_cancelled) {
     return [&, is_cancelled]() {
-      ctx::set_cancel_flag(
-          is_cancelled ? cancelled : std::make_shared<std::atomic_bool>(false));
+      ctx::set_cancel_check([is_cancelled]() { return is_cancelled; });
       auto const* const own_token = ctx::this_cancel_token;
       for (auto i = 0; i != 200; ++i) {
         ctx_call(ctx_data{}, []() { return 0; })->val();  // suspends
@@ -171,18 +169,18 @@ TEST(cancel, query_router_reports_timeout_and_cancellation) {
 
   auto responses = std::map<std::string, std::pair<unsigned, std::string>>{};
   auto const request = [&](std::string const& target,
-                           std::shared_ptr<std::atomic_bool const> closed) {
+                           std::function<bool()> is_closed) {
     auto cb = net::web_server::http_res_cb_t{
         [&, target](net::web_server::http_res_t&& res) {
           auto const& str = std::get<net::web_server::string_res_t>(res);
           responses[target] = {str.result_int(), str.body()};
         }};
-    cb.connection_closed_ = std::move(closed);
+    cb.is_connection_closed_ = std::move(is_closed);
     qr(net::web_server::http_req_t{http::verb::get, target, 11}, std::move(cb),
        false);
   };
   request("/wait?timeout", nullptr);
-  request("/wait?closed", std::make_shared<std::atomic_bool>(true));
+  request("/wait?closed", []() { return true; });
   request("/fast", nullptr);
   sched.run(2);
 
@@ -227,11 +225,11 @@ TEST(cancel, web_server_flags_closed_connection) {
                                  "GET /x HTTP/1.1\r\nHost: x\r\n\r\n"}));
 
   ASSERT_TRUE(run_until([&]() { return pending.has_value(); }));
-  ASSERT_NE(nullptr, pending->connection_closed_);
-  EXPECT_FALSE(pending->connection_closed_->load());
+  ASSERT_TRUE(pending->is_connection_closed_);
+  EXPECT_FALSE(pending->is_connection_closed_());
 
   client.close();
-  EXPECT_TRUE(run_until([&]() { return pending->connection_closed_->load(); }));
+  EXPECT_TRUE(run_until([&]() { return pending->is_connection_closed_(); }));
 
   s.stop();
 }
