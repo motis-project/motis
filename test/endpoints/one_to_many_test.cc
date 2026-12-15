@@ -125,6 +125,8 @@ FFM_10,FFM_C,2,300
 FFM_C,FFM_10,2,300
 DA,DA_Bus_2,2,420
 DA_Bus_2,DA,2,420
+DA_Bus_2,DA_Tram_1,2,240
+DA_Tram_1,DA_Bus_2,2,240
 DA_Bus_2,DA_Tram_2,2,360
 DA_Tram_2,DA_Bus_2,2,360
 DA_Bus_2,DA_Tram_3,2,540
@@ -623,6 +625,35 @@ TEST(one_to_many, transfer_time_settings_additional_transfer_time) {
             durations);
 }
 
+TEST(one_to_many, transfer_time_settings_transfer_time_factor_below_one) {
+  auto [d, _config] = get_test_case<test_case::FFM_one_to_many>();
+
+  // Routed walks from DA_Bus_2: 4 min to DA_Tram_1, 8 min to DA_Tram_2
+  // T1 departs from DA_Tram_1 4 min after B1 arrives at DA_Bus_2
+  auto const durations_to_tram_2 = [&](double const transfer_time_factor) {
+    return one_to_many_post(d)(
+               api::OneToManyIntermodalParams{
+                   .one_ = "49.8722160,8.6282315",  // DA_Bus_1
+                   .many_ = {"49.874995,8.6313925"},
+                   .time_ = parse_time("2019-05-01T00:05:00.000+02:00"),
+                   .maxMatchingDistance_ = 25,
+                   .additionalTransferTime_ = 2,
+                   .transferTimeFactor_ = transfer_time_factor,
+                   .useRoutedTransfers_ = true,
+                   .maxPreTransitTime_ = 240})
+        .transit_durations_.value()
+        .at(0);
+  };
+
+  EXPECT_EQ((std::vector<api::ParetoSetEntry>{
+                {.duration_ = 1380.0, .transfers_ = 0}}),
+            durations_to_tram_2(1.0));
+  EXPECT_EQ((std::vector<api::ParetoSetEntry>{
+                {.duration_ = 1320.0, .transfers_ = 0},
+                {.duration_ = 1260.0, .transfers_ = 1}}),
+            durations_to_tram_2(0.5));
+}
+
 TEST(one_to_many, bug_additional_footpath_for_first_last_mile) {
   // Bug examples: Should not connect final footpath with first or last mile
   auto [d, _config] = get_test_case<test_case::FFM_one_to_many>();
@@ -796,8 +827,8 @@ TEST(one_to_many, pareto_sets_with_routed_transfers_and_distances) {
     auto const default_durations = default_profile(d);
     auto const& dd = default_durations.transit_durations_.value();
     ASSERT_EQ(4U, dd.size());
-    // the rows beat the routed walks (1620 / 1860 / 2280 with
-    // useRoutedTransfers), to Tram_1 via the row to Tram_2
+    // the rows to Tram_2 / Tram_3 beat the routed walks (1380 / 1800 with
+    // useRoutedTransfers), Tram_1 is reached by the last mile from Bus_2
     ASSERT_EQ(1U, dd.at(0).size());
     EXPECT_DOUBLE_EQ(1140.0, dd.at(0).at(0).duration_);
     EXPECT_EQ(0, dd.at(0).at(0).transfers_);
@@ -815,6 +846,38 @@ TEST(one_to_many, pareto_sets_with_routed_transfers_and_distances) {
     EXPECT_DOUBLE_EQ(4260.0, dd.at(3).at(0).duration_);
     EXPECT_EQ(2, dd.at(3).at(0).transfers_);
   }
+}
+
+TEST(one_to_many, default_profile_uses_routed_walks_with_buffer) {
+  auto [routed, _c1] = get_test_case<test_case::FFM_one_to_many>();
+  auto [beeline, _c2] =
+      get_test_case<test_case::FFM_one_to_many_no_osr_footpath>();
+
+  // ICE arrives at FFM_10, no transfers.txt row from FFM_10 to FFM_101
+  auto const durations_to_ffm_101 = [](data& d,
+                                       bool const use_routed_transfers) {
+    return one_to_many_post(d)(
+               api::OneToManyIntermodalParams{
+                   .one_ = "test_DA_10",
+                   .many_ = {"50.10739,8.66333"},
+                   .time_ = parse_time("2019-05-01T00:35:00.000+02:00"),
+                   .maxMatchingDistance_ = 250,
+                   .useRoutedTransfers_ = use_routed_transfers,
+                   .maxPostTransitTime_ = 60})  // Only from FFM_101
+        .transit_durations_.value()
+        .at(0);
+  };
+
+  // Walks: 6 min routed + 2 min buffer, 6 min routed, 3 min beeline
+  EXPECT_EQ((std::vector<api::ParetoSetEntry>{
+                {.duration_ = 1140.0, .transfers_ = 0}}),
+            durations_to_ffm_101(routed, false));
+  EXPECT_EQ((std::vector<api::ParetoSetEntry>{
+                {.duration_ = 1020.0, .transfers_ = 0}}),
+            durations_to_ffm_101(routed, true));
+  EXPECT_EQ(
+      (std::vector<api::ParetoSetEntry>{{.duration_ = 840.0, .transfers_ = 0}}),
+      durations_to_ffm_101(beeline, false));
 }
 
 TEST(one_to_many, pareto_sets_with_multiple_entries) {

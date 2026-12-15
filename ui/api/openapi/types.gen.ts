@@ -1993,7 +1993,7 @@ export type OneToManyIntermodalParams = {
      * Optional. Default is 1.0
      *
      * Factor to multiply minimum required transfer times with.
-     * Values smaller than 1.0 are not supported.
+     * For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
      *
      */
     transferTimeFactor?: number;
@@ -2803,7 +2803,7 @@ export type PlanData = {
          * Optional. Default is 1.0
          *
          * Factor to multiply minimum required transfer times with.
-         * Values smaller than 1.0 are not supported.
+         * For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
          *
          */
         transferTimeFactor?: number;
@@ -3263,7 +3263,7 @@ export type OneToManyIntermodalData = {
          * Optional. Default is 1.0
          *
          * Factor to multiply minimum required transfer times with.
-         * Values smaller than 1.0 are not supported.
+         * For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
          *
          */
         transferTimeFactor?: number;
@@ -3503,7 +3503,7 @@ export type OneToAllData = {
          * Optional. Default is 1.0
          *
          * Factor to multiply minimum required transfer times with.
-         * Values smaller than 1.0 are not supported.
+         * For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
          *
          */
         transferTimeFactor?: number;

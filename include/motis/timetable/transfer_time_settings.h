@@ -1,10 +1,14 @@
 #pragma once
 
+#include <algorithm>
+
 #include "utl/verify.h"
 
 #include "net/bad_request_exception.h"
 
 #include "motis-api/motis-api.h"
+
+#include "motis/osr/parameters.h"
 
 #include "nigiri/routing/filter_mask.h"
 #include "nigiri/routing/transfer_time_settings.h"
@@ -12,6 +16,13 @@
 #include "nigiri/types.h"
 
 namespace motis {
+
+constexpr auto const kMinFootTransferTimeFactor =
+    osr_parameters::kFootSpeed / osr_parameters::kMaxFootSpeed;
+
+inline float min_transfer_time_factor(nigiri::profile_idx_t const prf_idx) {
+  return prf_idx == nigiri::kFootProfile ? kMinFootTransferTimeFactor : 1.0F;
+}
 
 template <typename Query>
 bool use_routed_transfers(Query const& query) {
@@ -65,7 +76,7 @@ nigiri::routing::filter_mask_t get_required_filters(Query const& query) {
 
 template <typename Query>
 nigiri::routing::transfer_time_settings get_transfer_time_settings(
-    Query const& query) {
+    nigiri::timetable const& tt, Query const& query) {
   utl::verify<net::bad_request_exception>(
       query.minTransferTime_ >= 0, "minTransferTime={} must not be negative",
       query.minTransferTime_);
@@ -73,16 +84,14 @@ nigiri::routing::transfer_time_settings get_transfer_time_settings(
       query.additionalTransferTime_ >= 0,
       "additionalTransferTime={} must not be negative",
       query.additionalTransferTime_);
-  utl::verify<net::bad_request_exception>(
-      query.transferTimeFactor_ >= 1.0,
-      "transferTimeFactor={} must not be smaller than 1",
-      query.transferTimeFactor_);
+  auto const factor =
+      std::max(static_cast<float>(query.transferTimeFactor_),
+               min_transfer_time_factor(get_profile_idx(tt, query)));
   return {.default_ = (query.minTransferTime_ == 0 &&
-                       query.additionalTransferTime_ == 0 &&
-                       query.transferTimeFactor_ == 1.0),
+                       query.additionalTransferTime_ == 0 && factor == 1.0F),
           .min_transfer_time_ = nigiri::duration_t{query.minTransferTime_},
           .additional_time_ = nigiri::duration_t{query.additionalTransferTime_},
-          .factor_ = static_cast<float>(query.transferTimeFactor_)};
+          .factor_ = factor};
 }
 
 }  // namespace motis
