@@ -334,10 +334,10 @@ jobs:
           wget -N https://github.com/motis-project/test-data/raw/aachen/AVV_GTFS_Masten_mit_SPNV.zip
           ${{ matrix.config.emulator }} ./build/motis config aachen.osm.pbf AVV_GTFS_Masten_mit_SPNV.zip
           yq -Y -i '.timetable *= {
+              "first_day": "2026-06-01",
               "route_shapes": {
                 "missing_shapes": true,
-                "replace_shapes": true,
-                "clasz": { "COACH": false }
+                "replace_shapes": true
               }
           }' config.yml
           ${{ matrix.config.emulator }} ./build/motis import
