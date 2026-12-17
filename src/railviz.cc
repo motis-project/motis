@@ -86,6 +86,7 @@ int min_zoom_level(n::clasz const clasz, float const distance) {
 
     // short distance
     case n::clasz::kTram:
+    case n::clasz::kTrolleybus:
     case n::clasz::kBus: return distance > 10'000.F ? 9 : 10;
 
     // ship can be anything

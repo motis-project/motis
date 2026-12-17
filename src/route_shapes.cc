@@ -127,6 +127,7 @@ void shape_cache::sync() { env_.force_sync(); }
 std::optional<osr::search_profile> get_profile(n::clasz const clasz) {
   switch (clasz) {
     case n::clasz::kBus:
+    case n::clasz::kTrolleybus:
     case n::clasz::kCoach:
     case n::clasz::kRideSharing:
     case n::clasz::kODM: return osr::search_profile::kBus;

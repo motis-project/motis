@@ -154,6 +154,7 @@ transport_mode to_pt_mode(api::ModeEnum mode) {
     case ModeEnum::SUBWAY: return {"metro", "MetroSubmode", "tube"};
     case ModeEnum::TRAM: return {"tram", "", ""};
     case ModeEnum::BUS: return {"bus", "", ""};
+    case ModeEnum::TROLLEYBUS: return {"trolleyBus", "", ""};
     case ModeEnum::FERRY: return {"water", "", ""};
     case ModeEnum::ODM: return {"bus", "BusSubmode", "demandAndResponseBus"};
     case ModeEnum::FUNICULAR: return {"funicular", "", ""};

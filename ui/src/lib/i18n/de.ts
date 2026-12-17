@@ -169,6 +169,7 @@ const translations: Translations = {
 	CABLE_CAR: 'Seilbahn',
 	FUNICULAR: 'Standseilbahn',
 	AERIAL_LIFT: 'Luftseilbahn',
+	TROLLEYBUS: 'Oberleitungsbus',
 	toll: 'Achtung: Mautpflichtige Straße!',
 	bikesAllowed: 'Fahrräder erlaubt',
 	wheelchairAccessible: 'Rollstuhlgerecht',

@@ -18,7 +18,7 @@ from transfer_rules import Checker, format_violation
 
 ALL_MODES = ["AIRPLANE", "HIGHSPEED_RAIL", "LONG_DISTANCE", "COACH",
              "NIGHT_RAIL", "RIDE_SHARING", "REGIONAL_RAIL", "SUBURBAN",
-             "SUBWAY", "TRAM", "BUS", "FERRY", "ODM", "FUNICULAR",
+             "SUBWAY", "TRAM", "BUS", "TROLLEYBUS", "FERRY", "ODM", "FUNICULAR",
              "AERIAL_LIFT", "OTHER"]
 
 # Sanitizer reports use the same non-zero exit codes as a normal failure, so

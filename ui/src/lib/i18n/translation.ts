@@ -169,6 +169,7 @@ export type Translations = {
 	CABLE_CAR: string;
 	FUNICULAR: string;
 	AERIAL_LIFT: string;
+	TROLLEYBUS: string;
 	toll: string;
 	bikesAllowed: string;
 	wheelchairAccessible: string;

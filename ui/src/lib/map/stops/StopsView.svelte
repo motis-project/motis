@@ -96,7 +96,7 @@
 			modes.push('TRAM');
 		}
 		if (zoom > 14) {
-			modes.push('BUS', 'FUNICULAR', 'AERIAL_LIFT');
+			modes.push('BUS', 'TROLLEYBUS', 'FUNICULAR', 'AERIAL_LIFT');
 		}
 		return { min, max, grouped, modes };
 	});

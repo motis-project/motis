@@ -139,6 +139,7 @@ const translations: Translations = {
 	CABLE_CAR: 'Cable car',
 	FUNICULAR: 'Funicular',
 	AERIAL_LIFT: 'Aerial lift',
+	TROLLEYBUS: 'Trolleybus',
 	routingSegments: {
 		maxTransfers: 'Max. transfers',
 		maxTravelTime: 'Max. travel time',

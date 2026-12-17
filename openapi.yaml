@@ -3870,12 +3870,13 @@ components:
 
         # Transit modes
 
-          - `TRANSIT`: translates to `TRAM,FERRY,AIRPLANE,BUS,COACH,RAIL,ODM,RIDE_SHARING,FUNICULAR,AERIAL_LIFT,OTHER`
+          - `TRANSIT`: translates to `TRAM,FERRY,AIRPLANE,BUS,TROLLEYBUS,COACH,RAIL,ODM,RIDE_SHARING,FUNICULAR,AERIAL_LIFT,OTHER`
           - `TRAM`: trams
           - `SUBWAY`: subway trains (Paris Metro, London Underground, but also NYC Subway, Hamburger Hochbahn, and other non-underground services)
           - `FERRY`: ferries
           - `AIRPLANE`: airline flights
-          - `BUS`: short distance buses (does not include `COACH`)
+          - `BUS`: short distance buses (does not include `COACH` or `TROLLEYBUS`)
+          - `TROLLEYBUS`: electric trolleybuses (GTFS `route_type` 11 / 800)
           - `COACH`: long distance buses (does not include `BUS`)
           - `RAIL`: translates to `HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_RAIL,SUBURBAN,SUBWAY`
           - `HIGHSPEED_RAIL`: long distance high speed trains (e.g. TGV)
@@ -3914,6 +3915,7 @@ components:
         - FERRY
         - AIRPLANE
         - BUS
+        - TROLLEYBUS
         - COACH
         - RAIL
         - HIGHSPEED_RAIL

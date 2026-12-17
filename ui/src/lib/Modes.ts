@@ -55,6 +55,7 @@ export const possibleTransitModes: Mode[] = [
 	'SUBWAY',
 	'TRAM',
 	'BUS',
+	'TROLLEYBUS',
 	'FERRY',
 	'ODM',
 	'FUNICULAR',

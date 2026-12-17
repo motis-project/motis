@@ -174,6 +174,7 @@ const translations: Translations = {
 	CABLE_CAR: 'Lanová dráha',
 	FUNICULAR: 'Lanová dráha',
 	AERIAL_LIFT: 'Lanová dráha',
+	TROLLEYBUS: 'Trolejbus',
 	toll: 'Pozor! Průjezd tuto trasou je placený.',
 	bikesAllowed: 'Bikes allowed',
 	wheelchairAccessible: 'Wheelchair accessible',

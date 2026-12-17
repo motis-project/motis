@@ -20,6 +20,8 @@ api::ModeEnum to_mode(n::clasz const c, unsigned const api_version) {
     case n::clasz::kSubway: return api::ModeEnum::SUBWAY;
     case n::clasz::kTram: return api::ModeEnum::TRAM;
     case n::clasz::kBus: return api::ModeEnum::BUS;
+    case n::clasz::kTrolleybus:
+      return api_version < 6 ? api::ModeEnum::BUS : api::ModeEnum::TROLLEYBUS;
     case n::clasz::kShip: return api::ModeEnum::FERRY;
     case n::clasz::kODM: return api::ModeEnum::ODM;
     case n::clasz::kFunicular: return api::ModeEnum::FUNICULAR;

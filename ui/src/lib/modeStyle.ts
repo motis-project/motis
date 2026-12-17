@@ -50,6 +50,7 @@ export const getModeStyle = (l: LegLike): [string, string, string] => {
 
 		case 'TRANSIT':
 		case 'BUS':
+		case 'TROLLEYBUS':
 			return ['bus', '#ff9800', 'white'];
 		case 'COACH':
 			return ['bus', '#9ccc65', 'black'];

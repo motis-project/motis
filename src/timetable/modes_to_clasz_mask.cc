@@ -19,6 +19,7 @@ n::routing::clasz_mask_t to_clasz_mask(std::vector<api::ModeEnum> const& mode) {
       case api::ModeEnum::FERRY: allow(n::clasz::kShip); break;
       case api::ModeEnum::AIRPLANE: allow(n::clasz::kAir); break;
       case api::ModeEnum::BUS: allow(n::clasz::kBus); break;
+      case api::ModeEnum::TROLLEYBUS: allow(n::clasz::kTrolleybus); break;
       case api::ModeEnum::COACH: allow(n::clasz::kCoach); break;
       case api::ModeEnum::RAIL:
         allow(n::clasz::kHighSpeed);

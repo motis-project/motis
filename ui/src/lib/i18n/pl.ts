@@ -174,6 +174,7 @@ const translations: Translations = {
 	CABLE_CAR: 'Kolej linowa',
 	FUNICULAR: 'Kolej linowo-terenowa',
 	AERIAL_LIFT: 'Wyciąg krzesełkowy',
+	TROLLEYBUS: 'Trolejbus',
 	toll: 'Uwaga! Za przejazd tą trasą pobierana jest opłata.',
 	bikesAllowed: 'Bikes allowed',
 	wheelchairAccessible: 'Wheelchair accessible',

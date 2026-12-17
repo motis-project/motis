@@ -172,6 +172,7 @@ const translations: Translations = {
 	CABLE_CAR: 'Téléphérique',
 	FUNICULAR: 'Funiculaire',
 	AERIAL_LIFT: 'Remontée mécanique',
+	TROLLEYBUS: 'Trolleybus',
 	toll: 'Attention ! Route à péages.',
 	bikesAllowed: 'Vélos autorisés',
 	wheelchairAccessible: 'Accessible en fauteuil roulant',
