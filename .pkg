@@ -13,7 +13,7 @@
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
-  commit=383be828f877a6bc4194aa3911d76f55dc821695
+  commit=d7eeb033f1ed0f14aed7592643ee3c7a815700bf
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
@@ -33,7 +33,7 @@
 [net]
   url=git@github.com:motis-project/net.git
   branch=master
-  commit=d1311390144a61554e975a3ed1737a73023e20d5
+  commit=e963a5b5dad1db530dc84959339330dd6023965f
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master

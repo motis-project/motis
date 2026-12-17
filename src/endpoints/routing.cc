@@ -1167,6 +1167,8 @@ api::plan_response routing::route(api::plan_params const& query,
                      : n::routing::raptor_search(*tt_, rtt, search_state,
                                                  lease.state_, q, dir);
         return true;
+      } catch (ctx::cancelled_exception const&) {
+        throw;
       } catch (std::exception const& e) {
         std::cout << "GPU EXCEPTION: " << e.what() << "\n";
         utl::verify(!use_gpu_cpu_comparison_, "GPU search failed");
@@ -1202,6 +1204,8 @@ api::plan_response routing::route(api::plan_params const& query,
           r = n::routing::pong_search(*tt_, rtt, search_state, raptor_state, q,
                                       query.arriveBy_ ? n::direction::kBackward
                                                       : n::direction::kForward);
+        } catch (ctx::cancelled_exception const&) {
+          throw;
         } catch (std::exception const& e) {
           std::cout << "PONG EXCEPTION: " << e.what() << "\n";
           algorithm = api::algorithmEnum::RAPTOR;

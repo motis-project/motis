@@ -129,7 +129,7 @@ TEST(motis, plan_cancelled) {
     sched.post_void_io(
         ctx_data{},
         [&, name, url, is_closed]() {
-          ctx::set_cancel_check(is_closed);
+          ctx::cancel_when(is_closed);
           try {
             routing(url);
             results[name] = "ok";
