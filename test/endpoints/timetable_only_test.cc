@@ -2,13 +2,17 @@
 
 #include <chrono>
 #include <functional>
+#include <iostream>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <utility>
 
 #include "net/bad_request_exception.h"
 
 #include "utl/init_from.h"
+#include "utl/raii.h"
 
 #include "ctx/cancel.h"
 #include "ctx/ctx.h"
@@ -147,6 +151,47 @@ TEST(motis, plan_cancelled) {
       (std::map<std::string, std::string>{
           {"closed", "cancelled"}, {"default", "ok"}, {"timeout", "timeout"}}),
       results);
+}
+
+// PONG must not catch a cancellation and fall back to RAPTOR.
+TEST(motis, plan_pong_passes_cancellation_through) {
+  auto& d = timetable_only();
+  auto const routing = utl::init_from<ep::routing>(d).value();
+  constexpr auto const kPlan =
+      "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z&algorithm=PONG";
+
+  auto out = std::stringstream{};
+  auto const cout_buf = std::cout.rdbuf(out.rdbuf());
+  auto const restore_cout =
+      utl::make_finally([&]() { std::cout.rdbuf(cout_buf); });
+
+  auto results = std::map<std::string, std::string>{};
+  auto sched = ctx::scheduler<ctx_data>{};
+  auto const plan = [&](std::string const& name, std::string const& url,
+                        std::function<bool()> is_closed) {
+    sched.post_void_io(
+        ctx_data{},
+        [&, name, url, is_closed]() {
+          ctx::cancel_when(is_closed);
+          try {
+            routing(url);
+            results[name] = "ok";
+          } catch (ctx::cancelled_exception const& e) {
+            results[name] = e.what();
+          }
+        },
+        CTX_LOCATION);
+  };
+  plan("timeout", fmt::format("{}&timeout=0", kPlan), nullptr);
+  plan("closed_once", kPlan, [closed = std::make_shared<bool>(true)]() {
+    return std::exchange(*closed, false);
+  });
+  sched.run(1);
+
+  EXPECT_EQ((std::map<std::string, std::string>{{"closed_once", "cancelled"},
+                                                {"timeout", "timeout"}}),
+            results);
+  EXPECT_FALSE(out.str().contains("PONG EXCEPTION")) << out.str();
 }
 
 TEST(motis, transfer_time_factor_below_one_ignored_without_osm) {

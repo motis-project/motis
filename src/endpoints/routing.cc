@@ -931,10 +931,9 @@ api::plan_response routing::route(api::plan_params const& query,
 
   auto const [start_time, t] = get_start_time(query, tt_);
 
-  auto const max_timeout_seconds =
-      std::int64_t{config_.get_limits().routing_max_timeout_seconds_};
-  ctx::set_timeout(std::chrono::seconds{std::min(
-      query.timeout_.value_or(max_timeout_seconds), max_timeout_seconds)});
+  if (query.timeout_.has_value()) {
+    ctx::set_timeout(std::chrono::seconds{*query.timeout_});
+  }
 
   UTL_START_TIMING(direct);
   auto [direct, fastest_direct] =

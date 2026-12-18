@@ -7,8 +7,6 @@
 
 #include "utl/verify.h"
 
-#include "ctx/cancel.h"
-
 #include "net/bad_request_exception.h"
 #include "net/too_many_exception.h"
 
@@ -106,8 +104,6 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
 
   auto const osr_params = get_osr_parameters(query);
   auto prepare_stats = std::map<std::string, std::uint64_t>{};
-  ctx::set_timeout(
-      std::chrono::seconds{config_.get_limits().routing_max_timeout_seconds_});
   auto q = n::routing::query{
       .start_time_ = time,
       .start_match_mode_ = r.is_osr_loaded()

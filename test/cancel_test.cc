@@ -153,7 +153,8 @@ TEST(cancel, conditions_follow_operation_across_threads) {
 
 TEST(cancel, query_router_reports_timeout_and_cancellation) {
   auto sched = ctx::scheduler<ctx_data>{};
-  auto qr = net::query_router<ctx_exec>{ctx_exec{sched.runner_.ios(), sched}};
+  auto qr =
+      net::query_router<ctx_exec>{ctx_exec{sched.runner_.ios(), sched, 1h}};
   qr.route("GET", "/wait", [](net::route_request const& req, bool) {
     if (req.target().contains("timeout")) {
       ctx::set_timeout(10ms);
@@ -196,6 +197,40 @@ TEST(cancel, query_router_reports_timeout_and_cancellation) {
   EXPECT_EQ((result_t{500U, R"({"error":"cancelled"})"}),
             responses.at("/wait?closed"));
   EXPECT_EQ((result_t{200U, "done"}), responses.at("/fast"));
+}
+
+TEST(cancel, request_timeout_applies_to_every_request_and_is_never_extended) {
+  auto sched = ctx::scheduler<ctx_data>{};
+  auto qr =
+      net::query_router<ctx_exec>{ctx_exec{sched.runner_.ios(), sched, 10ms}};
+  qr.route("GET", "/wait", [](net::route_request const&, bool) {
+    ctx::set_timeout(1h);
+    for (auto i = 0; i != 1000; ++i) {
+      ctx::throw_if_cancelled();
+      std::this_thread::sleep_for(1ms);
+    }
+    auto res = net::web_server::string_res_t{http::status::ok, 11};
+    res.body() = "done";
+    return net::reply{std::move(res)};
+  });
+
+  auto mutex = std::mutex{};
+  auto responses = std::vector<std::pair<unsigned, std::string>>{};
+  for (auto i = 0; i != 2; ++i) {
+    qr(
+        net::web_server::http_req_t{http::verb::get, "/wait", 11},
+        [&](net::web_server::http_res_t&& res) {
+          auto const& str = std::get<net::web_server::string_res_t>(res);
+          auto const lock = std::scoped_lock{mutex};
+          responses.emplace_back(str.result_int(), str.body());
+        },
+        false);
+  }
+  sched.run(2);
+
+  using result_t = std::pair<unsigned, std::string>;
+  EXPECT_EQ((std::vector<result_t>(2U, {500U, R"({"error":"timeout"})"})),
+            responses);
 }
 
 TEST(cancel, web_server_flags_closed_connection) {
@@ -253,7 +288,7 @@ TEST(cancel, many_requests_with_disconnecting_clients) {
 
   auto n_cancelled = std::atomic_uint{0U};
   auto n_running = std::atomic_int{0};
-  auto qr = net::query_router<ctx_exec>{ctx_exec{ioc, sched}};
+  auto qr = net::query_router<ctx_exec>{ctx_exec{ioc, sched, 1h}};
   qr.route("GET", "/", [&](net::route_request const& req, bool) {
     ++n_running;
     auto const on_exit = utl::make_finally([&]() { --n_running; });
