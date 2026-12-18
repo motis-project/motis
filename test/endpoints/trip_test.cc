@@ -32,6 +32,10 @@ using namespace date;
 namespace n = nigiri;
 
 constexpr auto const kGTFS = R"(
+# feed_info.txt
+feed_publisher_name,feed_publisher_url,feed_lang
+Test,https://example.com,en
+
 # agency.txt
 agency_id,agency_name,agency_url,agency_timezone,ticketing_deep_link_id
 DB,Deutsche Bahn,https://deutschebahn.com,Europe/Berlin,link-1
