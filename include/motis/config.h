@@ -270,7 +270,7 @@ struct config {
     unsigned plan_max_results_{256U};
     unsigned plan_max_search_window_minutes_{5760U};
     unsigned reverse_geocode_max_results_{512U};
-    unsigned routing_max_timeout_seconds_{45U};
+    unsigned routing_max_timeout_seconds_{90U};
     unsigned stop_max_radius_meters_{10000U};
     unsigned stops_max_results_{8192U};
     unsigned stoptimes_max_results_{1024U};

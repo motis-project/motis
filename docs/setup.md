@@ -128,7 +128,7 @@ limits:
   plan_max_results: 256           # maximum number of plan results that can be requested via numItineraries parameter
   plan_max_search_window_minutes: 5760 # maximum (minutes) for searchWindow parameter (seconds), highest possible value: 21600 (15 days)
   reverse_geocode_max_results: 512 # maximum requestable results for /reverse-geocode
-  routing_max_timeout_seconds: 45 # maximum duration a routing query may take
+  routing_max_timeout_seconds: 90 # maximum duration a routing query may take
   stop_max_radius_meters: 10000   # upper bound for the /stop and /stoptimes radius API params, larger values are rejected
   stops_max_results: 8192         # maximum number of stops returned in /map/stops
   stoptimes_max_results: 1024     # maximum number of stoptimes results that can be requested
