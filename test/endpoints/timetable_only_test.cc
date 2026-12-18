@@ -23,6 +23,7 @@
 #include "motis/endpoints/one_to_many_post.h"
 #include "motis/endpoints/routing.h"
 #include "motis/import.h"
+#include "motis/timetable/transfer_time_settings.h"
 
 using namespace motis;
 namespace n = nigiri;
@@ -110,8 +111,6 @@ TEST(motis, plan_rejects_invalid_transfer_time_settings) {
                net::bad_request_exception);
   EXPECT_THROW(routing(fmt::format("{}&minTransferTime=-1", kPlan)),
                net::bad_request_exception);
-  EXPECT_THROW(routing(fmt::format("{}&transferTimeFactor=0.5", kPlan)),
-               net::bad_request_exception);
   EXPECT_NO_THROW(routing(kPlan));
 }
 
@@ -148,4 +147,21 @@ TEST(motis, plan_cancelled) {
       (std::map<std::string, std::string>{
           {"closed", "cancelled"}, {"default", "ok"}, {"timeout", "timeout"}}),
       results);
+}
+
+TEST(motis, transfer_time_factor_below_one_ignored_without_osm) {
+  auto& d = timetable_only();
+  auto const effective_factor = [&](double const factor) {
+    auto query = api::OneToManyIntermodalParams{};
+    query.transferTimeFactor_ = factor;
+    return get_transfer_time_settings(*d.tt_, query).factor_;
+  };
+  EXPECT_EQ(1.0F, effective_factor(0.5));
+  EXPECT_EQ(2.0F, effective_factor(2.0));
+
+  auto const routing = utl::init_from<ep::routing>(d).value();
+  EXPECT_EQ(1U, routing("?fromPlace=test_A&toPlace=test_B"
+                        "&time=2019-05-01T08:00Z&searchWindow=3600"
+                        "&transferTimeFactor=0.5")
+                    .itineraries_.size());
 }

@@ -127,7 +127,7 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
       .prf_idx_ = get_profile_idx(tt_, query),
       .allowed_claszes_ = to_clasz_mask(query.transitModes_),
       .required_filters_ = get_required_filters(query),
-      .transfer_time_settings_ = get_transfer_time_settings(query),
+      .transfer_time_settings_ = get_transfer_time_settings(tt_, query),
   };
 
   auto const state =

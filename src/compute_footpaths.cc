@@ -209,10 +209,12 @@ void compute_footpaths(
            utl::zip(transfers, default_estimates)) {
         auto bucket = walks.emplace_back();
         for (auto const fp : routed) {
-          bucket.push_back(fp);
+          bucket.push_back(n::footpath{
+              fp.target(), fp.duration() + kDefaultProfileWalkBuffer});
         }
         for (auto const fp : estimates) {
-          bucket.push_back(fp);
+          bucket.push_back(n::footpath{
+              fp.target(), fp.duration() + kDefaultProfileWalkBuffer});
         }
       }
     }

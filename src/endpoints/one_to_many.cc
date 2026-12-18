@@ -158,7 +158,7 @@ std::vector<api::ParetoSet> transit_durations(
       .prf_idx_ = get_profile_idx(ep.tt_, query),
       .allowed_claszes_ = to_clasz_mask(query.transitModes_),
       .required_filters_ = get_required_filters(query),
-      .transfer_time_settings_ = get_transfer_time_settings(query),
+      .transfer_time_settings_ = get_transfer_time_settings(ep.tt_, query),
   };
 
   // Compute and update durations using transits

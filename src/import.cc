@@ -56,6 +56,7 @@
 #include "motis/hashes.h"
 #include "motis/route_shapes.h"
 #include "motis/tag_lookup.h"
+#include "motis/timetable/transfer_time_settings.h"
 #include "motis/tt_location_rtree.h"
 
 namespace fs = std::filesystem;
@@ -419,6 +420,10 @@ void import(config const& c,
               nl::read_assistance(f.view()));
         }
 
+        auto lb_graph_footpath_factor =
+            n::loader::finalize_options{}.lb_graph_footpath_factor_;
+        lb_graph_footpath_factor[n::kFootProfile] = kMinFootTransferTimeFactor;
+
         auto shapes = std::unique_ptr<n::shapes_storage>{};
         if (t.with_shapes_) {
           shapes = std::make_unique<n::shapes_storage>(
@@ -473,7 +478,8 @@ void import(config const& c,
              .compute_walks_ = c.osr_footpath_
                                    ? decltype(n::loader::finalize_options::
                                                   compute_walks_){compute_walks}
-                                   : nullptr},
+                                   : nullptr,
+             .lb_graph_footpath_factor_ = lb_graph_footpath_factor},
             interval, assistance.get(), shapes.get(), false))};
 
         tt->write(data_path / "tt.bin");
