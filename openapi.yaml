@@ -3242,6 +3242,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/Mode'
+          explode: false
 
         - name: language
           in: query
