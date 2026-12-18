@@ -9,6 +9,11 @@
 #include <string>
 #include <utility>
 
+// utl/set_thread_name.h (via ctx) needs windows.h to be included first
+#ifdef _WIN32
+#include "windows.h"
+#endif
+
 #include "net/bad_request_exception.h"
 
 #include "utl/init_from.h"
