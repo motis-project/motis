@@ -30,8 +30,11 @@
 #include "motis/data.h"
 #include "motis/gbfs/data.h"
 #include "motis/gbfs/update.h"
+#include "motis/http_cache.h"
 #include "motis/import.h"
 #include "motis/metrics_registry.h"
+
+#include "./http_test_server.h"
 
 namespace fs = std::filesystem;
 namespace json = boost::json;
@@ -1436,4 +1439,403 @@ TEST(motis, gbfs_update_removed_provider_is_removed_from_rtree_and_cache) {
   EXPECT_FALSE(rtree_contains(*gbfs, station_pos, idx));
   EXPECT_FALSE(rtree_contains(*gbfs, vehicle_pos, idx));
   EXPECT_FALSE(gbfs->cache_.contains(idx));
+}
+
+// Discovery URLs are rewritten to absolute URLs.
+struct gbfs_http_server {
+  gbfs_http_server(boost::asio::io_context& ioc, fs::path dir)
+      : dir_{std::move(dir)},
+        srv_{ioc, [this](auto const& req) { return handle(req); }} {}
+
+  motis::test::http_test_server::response_t handle(
+      motis::test::http_test_server::request_t const& req) {
+    namespace http = boost::beast::http;
+    using motis::test::http_test_server;
+    if (fail_) {
+      return http_test_server::make_response(
+          req, http::status::internal_server_error, "down");
+    }
+    if (req.target() == "/token") {
+      token_requests_.push_back(req);
+      if (token_fail_) {
+        return http_test_server::make_response(
+            req, http::status::internal_server_error,
+            R"({"error":"server_error"})");
+      }
+      return http_test_server::make_response(
+          req, http::status::ok,
+          json::serialize(json::value{{"access_token", token_},
+                                      {"token_type", "Bearer"},
+                                      {"expires_in", 3600}}));
+    }
+    if (!token_.empty() &&
+        req[http::field::authorization] != fmt::format("Bearer {}", token_)) {
+      return http_test_server::make_response(req, http::status::unauthorized);
+    }
+    auto const name = std::string{req.target().substr(1)};
+    auto content = std::string{};
+    {
+      auto in = std::ifstream{dir_ / fmt::format("{}.json", name)};
+      if (!in) {
+        return http_test_server::make_response(req, http::status::not_found);
+      }
+      content.assign(std::istreambuf_iterator<char>{in}, {});
+    }
+    if (name == "gbfs") {
+      auto j = json::parse(content);
+      for (auto& feed : j.at("data").at("feeds").as_array()) {
+        auto& url = feed.as_object()["url"];
+        url = srv_.url(url.as_string());
+      }
+      content = json::serialize(j);
+    }
+    auto const etag = fmt::format("\"{}\"", std::hash<std::string>{}(content));
+    if (req[http::field::if_none_match] == etag) {
+      ++n_not_modified_;
+      return http_test_server::make_response(req, http::status::not_modified,
+                                             "", {{http::field::etag, etag}});
+    }
+    return http_test_server::make_response(req, http::status::ok, content,
+                                           {{http::field::etag, etag}});
+  }
+
+  std::size_t n_file_requests() const {
+    return srv_.requests_.size() - token_requests_.size();
+  }
+
+  fs::path dir_;
+  motis::test::http_test_server srv_;
+  bool fail_{false};
+  unsigned n_not_modified_{0U};
+  std::string token_{};  // if set, file requests require this bearer token
+  bool token_fail_{false};
+  std::vector<motis::test::http_test_server::request_t> token_requests_;
+};
+
+void run_http_update(boost::asio::io_context& ioc,
+                     config const& c,
+                     std::shared_ptr<gbfs_data>& gbfs,
+                     metrics_registry& metrics,
+                     http_cache* cache) {
+  auto& d = street_data();
+  boost::asio::co_spawn(
+      ioc,
+      [&]() -> boost::asio::awaitable<void> {
+        co_await update(c, *d.w_, *d.l_, gbfs, &metrics, cache);
+        ioc.stop();
+      },
+      boost::asio::detached);
+  ioc.run();
+  ioc.restart();
+}
+
+TEST(motis, gbfs_update_http_conditional_requests_and_stale_cache) {
+  auto const dir = make_temp_dir("http-cache-feed");
+  write_default_feed(dir);
+
+  auto ioc = boost::asio::io_context{};
+  auto server = gbfs_http_server{ioc, dir};
+  auto c = make_gbfs_config(dir);
+  c.gbfs_->feeds_.at("test").url_ = server.srv_.url("gbfs");
+
+  auto const check_provider = [](std::shared_ptr<gbfs_data> const& gbfs) {
+    ASSERT_NE(nullptr, gbfs);
+    ASSERT_TRUE(gbfs->provider_by_id_.contains("test"));
+    auto const& p = gbfs->providers_.at(gbfs->provider_by_id_.at("test"));
+    ASSERT_NE(nullptr, p);
+    EXPECT_EQ("Test Bikes", p->sys_info_.name_);
+    ASSERT_EQ(1U, p->stations_.size());
+    EXPECT_EQ(3U, p->stations_.at(std::string{kStation1})
+                      .status_.num_vehicles_available_);
+    ASSERT_EQ(1U, p->vehicle_status_.size());
+  };
+
+  auto const count = [](prometheus::Family<prometheus::Counter>& family,
+                        std::string const& file) {
+    return family.Add({{"provider_id", "test"}, {"file", file}}).Value();
+  };
+
+  auto cache = http_cache{};
+
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    check_provider(gbfs);
+    EXPECT_EQ(0U, server.n_not_modified_);
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_total_, "station_status"));
+    EXPECT_EQ(
+        0.0, count(metrics.gbfs_fetches_not_modified_total_, "station_status"));
+    EXPECT_TRUE(utl::all_of(server.srv_.requests_, [](auto const& req) {
+      return req[boost::beast::http::field::if_none_match].empty();
+    }));
+
+    // ttl=0: everything is refetched
+    auto const n_requests = server.srv_.requests_.size();
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    check_provider(gbfs);
+    EXPECT_EQ(n_requests, server.n_not_modified_);
+    EXPECT_EQ(2.0, count(metrics.gbfs_fetches_total_, "station_status"));
+    EXPECT_EQ(
+        1.0, count(metrics.gbfs_fetches_not_modified_total_, "station_status"));
+    EXPECT_EQ(0.0, count(metrics.gbfs_fetches_stale_total_, "station_status"));
+  }
+
+  // server down, no previous gbfs_data
+  server.fail_ = true;
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    check_provider(gbfs);
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_total_, "station_status"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_stale_total_, "station_status"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetch_errors_total_, "station_status"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_stale_total_, "gbfs"));
+    EXPECT_TRUE(has_last_attempted(metrics, "test"));
+    EXPECT_FALSE(has_last_successful(metrics, "test"));
+    EXPECT_EQ(0.0, last_update(metrics, "test").Value());
+  }
+
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, nullptr);
+    ASSERT_NE(nullptr, gbfs);
+    EXPECT_FALSE(gbfs->provider_by_id_.contains("test"));
+  }
+
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    auto c_no_stale = c;
+    c_no_stale.gbfs_->max_stale_age_ = 0U;
+    run_http_update(ioc, c_no_stale, gbfs, metrics, &cache);
+    ASSERT_NE(nullptr, gbfs);
+    EXPECT_FALSE(gbfs->provider_by_id_.contains("test"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_total_, "gbfs"));
+    EXPECT_EQ(0.0, count(metrics.gbfs_fetches_stale_total_, "gbfs"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetch_errors_total_, "gbfs"));
+  }
+
+  server.srv_.stop();
+  ioc.run();
+}
+
+TEST(motis, gbfs_update_http_stale_data_keeps_ttl) {
+  auto const dir = make_temp_dir("http-cache-stale-ttl");
+  write_default_feed(dir);
+
+  auto ioc = boost::asio::io_context{};
+  auto server = gbfs_http_server{ioc, dir};
+  auto c = make_gbfs_config(dir);
+  auto& feed = c.gbfs_->feeds_.at("test");
+  feed.url_ = server.srv_.url("gbfs");
+  for (auto& [_, ttl] : *feed.ttl_->overwrite_) {
+    ttl = 3600U;
+  }
+
+  auto cache = http_cache{};
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+  }
+
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  server.fail_ = true;
+  run_http_update(ioc, c, gbfs, metrics, &cache);
+  ASSERT_TRUE(gbfs->provider_by_id_.contains("test"));
+  EXPECT_FALSE(has_last_successful(metrics, "test"));
+
+  // no additional load on a failing upstream: retried only after the ttl
+  server.fail_ = false;
+  auto const n_requests = server.srv_.requests_.size();
+  run_http_update(ioc, c, gbfs, metrics, &cache);
+  EXPECT_EQ(n_requests, server.srv_.requests_.size());
+  ASSERT_TRUE(gbfs->provider_by_id_.contains("test"));
+
+  server.srv_.stop();
+  ioc.run();
+}
+
+config make_config_with_standalone_duplicate(fs::path const& agg_dir,
+                                             fs::path const& standalone_dir) {
+  auto c = make_gbfs_config(agg_dir, "agg");
+  c.gbfs_->feeds_.emplace(
+      "standalone", make_gbfs_config(standalone_dir).gbfs_->feeds_.at("test"));
+  return c;
+}
+
+bool has_provider(gbfs_data const& gbfs, std::string const& id) {
+  auto const it = gbfs.provider_by_id_.find(id);
+  return it != end(gbfs.provider_by_id_) &&
+         gbfs.providers_.at(it->second) != nullptr;
+}
+
+TEST(motis, gbfs_update_skips_manifest_entry_with_configured_upstream_url) {
+  auto const dir = make_temp_dir("upstream-dedup-manifest");
+  write_default_feed(dir / "provider-a");
+  write_default_feed(dir / "provider-b");
+  auto const standalone_url = (dir / "provider-b").string();
+  auto const manifest = json::serialize(json::value{
+      {"last_updated", 1},
+      {"ttl", 0},
+      {"version", "3.0"},
+      {"data",
+       {{"datasets",
+         {{{"system_id", "provider-a"},
+           {"versions", {{{"version", "2.3"}, {"url", "provider-a"}}}}},
+          {{"system_id", "provider-b"},
+           {"_upstream_url", standalone_url},
+           {"versions", {{{"version", "2.3"}, {"url", "provider-b"}}}}}}}}},
+  });
+  write_file(dir / "gbfs.json", manifest);
+  write_file(dir / "manifest.json", manifest);
+
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  run_update(make_config_with_standalone_duplicate(dir, standalone_url), gbfs);
+
+  EXPECT_TRUE(has_provider(*gbfs, "agg:provider-a"));
+  EXPECT_FALSE(has_provider(*gbfs, "agg:provider-b"));
+  EXPECT_TRUE(has_provider(*gbfs, "standalone"));
+}
+
+TEST(motis, gbfs_normalize_url) {
+  auto const same = [](std::string_view a, std::string_view b) {
+    return normalize_gbfs_url(a) == normalize_gbfs_url(b);
+  };
+
+  EXPECT_TRUE(same("https://example.com/customer/gbfs/v2/gbfs.json",
+                   "https://example.com/customer/gbfs/v3.0/"
+                   "gbfs.json"));
+  EXPECT_TRUE(same("https://example.com/api/public/gbfs/2/donkey_kiel/gbfs",
+                   "https://example.com/api/public/gbfs/3.0/donkey_kiel/"
+                   "gbfs.json"));
+  EXPECT_TRUE(
+      same("https://example.com/contracts/bruxelles/gbfs/gbfs.json",
+           "https://example.com/contracts/bruxelles/gbfs/v3/gbfs.json"));
+  EXPECT_TRUE(same("https://example.com/gbfs/gbfs.json",
+                   "https://example.com/gbfs/2-2/gbfs.json"));
+  EXPECT_TRUE(same("http://GBFS.example.com/gbfs/gbfs.json/",
+                   "https://gbfs.example.com/gbfs/2.3/gbfs.json"));
+  EXPECT_TRUE(same("/data/gbfs/provider/", "/data/gbfs/provider"));
+
+  EXPECT_FALSE(same("https://example.com/maps/gbfs/v2/nextbike_wr/gbfs.json",
+                    "https://example.com/maps/gbfs/v2/nextbike_bs/gbfs.json"));
+  EXPECT_FALSE(same("https://example.com/bz/2.1/gbfs.json",
+                    "https://example.com/me/2.1/gbfs.json"));
+  EXPECT_FALSE(same("https://example.com/customer/gbfs/v2/en/gbfs.json",
+                    "https://example.com/customer/gbfs/v2/fr/gbfs.json"));
+  EXPECT_FALSE(same("https://example.com/feeds/1/gbfs.json",
+                    "https://example.com/feeds/2/gbfs.json"));
+  EXPECT_FALSE(same("https://example.com/gbfs.json?system=a",
+                    "https://example.com/gbfs.json?system=b"));
+}
+
+config make_oauth_config(
+    fs::path const& dir,
+    gbfs_http_server const& server,
+    config::gbfs::oauth_settings::auth_method const auth_method) {
+  auto c = make_gbfs_config(dir);
+  auto& feed = c.gbfs_->feeds_.at("test");
+  feed.url_ = server.srv_.url("gbfs");
+  feed.oauth_ =
+      config::gbfs::oauth_settings{.token_url_ = server.srv_.url("token"),
+                                   .client_id_ = "client",
+                                   .client_secret_ = "s3cr3t",
+                                   .auth_method_ = auth_method,
+                                   .expires_in_ = std::nullopt};
+  return c;
+}
+
+TEST(motis, gbfs_update_http_oauth) {
+  namespace http = boost::beast::http;
+  using auth_method = config::gbfs::oauth_settings::auth_method;
+
+  for (auto const method :
+       {auth_method::client_secret_basic, auth_method::client_secret_post}) {
+    auto const dir =
+        make_temp_dir(fmt::format("http-oauth-{}", static_cast<int>(method)));
+    write_default_feed(dir);
+
+    auto ioc = boost::asio::io_context{};
+    auto server = gbfs_http_server{ioc, dir};
+    server.token_ = "t0k3n";
+    auto const c = make_oauth_config(dir, server, method);
+
+    auto cache = http_cache{};
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    ASSERT_NE(nullptr, gbfs);
+    EXPECT_TRUE(has_provider(*gbfs, "test"));
+
+    ASSERT_EQ(1U, server.token_requests_.size());
+    auto const& token_req = server.token_requests_.front();
+    EXPECT_EQ(http::verb::post, token_req.method());
+    if (method == auth_method::client_secret_basic) {
+      EXPECT_EQ("Basic Y2xpZW50OnMzY3IzdA==",
+                token_req[http::field::authorization]);
+      EXPECT_EQ("grant_type=client_credentials", token_req.body());
+    } else {
+      EXPECT_TRUE(token_req[http::field::authorization].empty());
+      EXPECT_EQ(
+          "grant_type=client_credentials&client_id=client&client_secret="
+          "s3cr3t",
+          token_req.body());
+    }
+    EXPECT_GT(server.n_file_requests(), 0U);
+    EXPECT_TRUE(utl::all_of(server.srv_.requests_, [](auto const& req) {
+      return req.target() == "/token" ||
+             req[http::field::authorization] == "Bearer t0k3n";
+    }));
+
+    server.srv_.stop();
+    ioc.run();
+  }
+}
+
+TEST(motis, gbfs_update_http_oauth_token_error_uses_stale) {
+  auto const dir = make_temp_dir("http-oauth-stale");
+  write_default_feed(dir);
+
+  auto ioc = boost::asio::io_context{};
+  auto server = gbfs_http_server{ioc, dir};
+  server.token_ = "t0k3n";
+  auto const c = make_oauth_config(
+      dir, server,
+      config::gbfs::oauth_settings::auth_method::client_secret_basic);
+
+  auto cache = http_cache{};
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    ASSERT_TRUE(has_provider(*gbfs, "test"));
+  }
+
+  // fresh feed state -> new token required, token endpoint fails
+  server.token_fail_ = true;
+  auto const n_file_requests = server.n_file_requests();
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    EXPECT_TRUE(has_provider(*gbfs, "test"));
+    EXPECT_EQ(n_file_requests, server.n_file_requests());
+    EXPECT_EQ(1.0, metrics.gbfs_fetches_stale_total_
+                       .Add({{"provider_id", "test"}, {"file", "gbfs"}})
+                       .Value());
+  }
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, nullptr);
+    EXPECT_FALSE(has_provider(*gbfs, "test"));
+  }
+
+  server.srv_.stop();
+  ioc.run();
 }
