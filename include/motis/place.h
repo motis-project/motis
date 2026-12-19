@@ -89,4 +89,8 @@ api::Place bwd_compat_lvl_adjust(api::Place&& pl, unsigned api_version);
 
 api::Place bwd_compat_lvl_adjust(api::Place const& pl, unsigned api_version);
 
+void apply_start_dest_names_ids(api::Itinerary&,
+                                api::Place const& from,
+                                api::Place const& to);
+
 }  // namespace motis

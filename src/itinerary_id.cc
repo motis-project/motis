@@ -1163,6 +1163,11 @@ api::Itinerary reconstruct_itinerary(
       std::max(std::int64_t{0}, static_cast<std::int64_t>(pt_count) - 1);
   itinerary.id_ = id_buf;
 
+  if (reverse_geocode_locations) {
+    routing.reverse_geocode(itinerary.legs_.front().from_);
+    routing.reverse_geocode(itinerary.legs_.back().to_);
+  }
+
   return itinerary;
 }
 

@@ -887,6 +887,10 @@ api::plan_response routing::route(api::plan_params const& query,
   if (to_p.vertexType_ == api::VertexTypeEnum::NORMAL) {
     to_p.name_ = "END";
   }
+  if (query.reverseGeocodeLocations_) {
+    reverse_geocode(from_p);
+    reverse_geocode(to_p);
+  }
 
   auto const& start = query.arriveBy_ ? to : from;
   auto const& dest = query.arriveBy_ ? from : to;
@@ -1290,7 +1294,7 @@ api::plan_response routing::route(api::plan_params const& query,
     auto fares_time = std::chrono::nanoseconds{0};
     auto itineraries = utl::to_vec(
         journeys, [&, cache = street_routing_cache_t{}](auto&& j) mutable {
-          return journey_to_response(
+          auto itinerary = journey_to_response(
               w_, l_, pl_, *tt_, *tags_, fa_, e, annotation_rtt, matches_,
               elevations_, shapes_, gbfs_rd, ae_, tz_, j, start, dest, cache,
               blocked.get(),
@@ -1309,6 +1313,10 @@ api::plan_response routing::route(api::plan_params const& query,
                         q_for_alts, num_leg_alternatives, query.arriveBy_}}
                   : alternatives_context{},
               &fares_time, one_to_many_view{&otm_searches});
+          if (query.reverseGeocodeLocations_) {
+            apply_start_dest_names_ids(itinerary, from_p, to_p);
+          }
+          return itinerary;
         });
 
     return {
@@ -1328,8 +1336,8 @@ api::plan_response routing::route(api::plan_params const& query,
   }
 
   return {
-      .from_ = to_place(tt_, tags_, w_, pl_, matches_, ae_, tz_, lang, from),
-      .to_ = to_place(tt_, tags_, w_, pl_, matches_, ae_, tz_, lang, to),
+      .from_ = std::move(from_p),
+      .to_ = std::move(to_p),
       .direct_ = std::move(direct),
       .itineraries_ = {}};
 }
