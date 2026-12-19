@@ -48,9 +48,13 @@
 #include "nigiri/routing/gpu/raptor.h"
 #endif
 
+#include "adr/guess_context.h"
+#include "adr/reverse.h"
+
 #include "motis/config.h"
 #include "motis/constants.h"
 #include "motis/direct_filter.h"
+#include "motis/endpoints/adr/suggestions_to_response.h"
 #include "motis/endpoints/routing.h"
 #include "motis/flex/flex.h"
 #include "motis/flex/flex_output.h"
@@ -607,6 +611,21 @@ std::pair<n::routing::query, std::optional<n::unixtime_t>> get_start_time(
              .extend_interval_later_ = !query.arriveBy_},
             t};
   }
+}
+
+void routing::reverse_geocode(api::Place& p) const {
+  if (p.vertexType_ != api::VertexTypeEnum::NORMAL || r_ == nullptr ||
+      t_ == nullptr || f_ == nullptr) {
+    return;
+  }
+  auto const suggestions = r_->lookup(*t_, {.lat_ = p.lat_, .lng_ = p.lon_}, 1U);
+  if (suggestions.empty()) {
+    return;
+  }
+  auto matches = suggestions_to_response(*t_, *f_, ae_, tt_, tags_, w_, pl_,
+                                         matches_, {}, {}, suggestions);
+  p.name_ = std::move(matches.front().name_);
+  p.stopId_ = std::move(matches.front().id_);
 }
 
 std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(

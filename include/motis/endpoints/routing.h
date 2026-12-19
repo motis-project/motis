@@ -63,6 +63,8 @@ struct routing {
                            unsigned api_version,
                            api::PlanPostBody const* post_body) const;
 
+  void reverse_geocode(api::Place&) const;
+
   bool is_osr_loaded() const {
     return w_ && l_ && pl_ && tt_ && loc_tree_ && matches_;
   }
