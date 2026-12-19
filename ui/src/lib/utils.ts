@@ -7,6 +7,7 @@ import { trip, type TimestampReason } from '@motis-project/motis-client';
 import { joinInterlinedLegs } from './preprocessItinerary';
 import { language } from './i18n/translation';
 import { tick } from 'svelte';
+import { isSpecDefault } from './defaults';
 
 export const isRealtime = (state: TimestampReason | undefined, fallback: boolean): boolean =>
 	state === undefined ? fallback : state !== 'NO_RT_DATA' && state !== 'INCONSISTENT_RT';
@@ -52,7 +53,11 @@ export const pushStateWithQueryString = async (
 	preserveFromUrl(queryParams, 'light');
 	preserveFromUrl(queryParams, 'motis');
 	preserveFromUrl(queryParams, 'language');
-	const params = new URLSearchParams(queryParams);
+	const params = new URLSearchParams(
+		Object.entries(queryParams).filter(
+			([key, value]) => value !== undefined && !isSpecDefault(key, value)
+		)
+	);
 	const updateState = replace ? replaceState : pushState;
 	try {
 		updateState('?' + params.toString(), newState);
