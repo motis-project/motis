@@ -6,6 +6,7 @@
 #include "utl/equal_ranges_linear.h"
 #include "utl/parallel_for.h"
 #include "utl/raii.h"
+#include "utl/to_vec.h"
 
 #include "osr/routing/parameters.h"
 #include "osr/routing/route.h"
@@ -16,6 +17,7 @@
 #include "motis/get_loc.h"
 #include "motis/get_stops_with_traffic.h"
 #include "motis/osr/max_distance.h"
+#include "motis/td_offsets.h"
 
 namespace n = nigiri;
 using namespace std::chrono_literals;
@@ -139,6 +141,8 @@ std::vector<n::td_footpath> get_td_footpaths(
 
   utl::sort(fps);
 
+  auto fifo = std::vector<n::td_footpath>{};
+  fifo.reserve(fps.size());
   utl::equal_ranges_linear(
       fps, [](auto const& a, auto const& b) { return a.target_ == b.target_; },
       [&](std::vector<n::td_footpath>::iterator& lb,
@@ -150,9 +154,17 @@ std::vector<n::td_footpath> get_td_footpaths(
             it->valid_from_ -= (it - 1)->duration_ - n::duration_t{1U};
           }
         }
+        auto offsets = utl::to_vec(lb, ub, [](n::td_footpath const& fp) {
+          return n::routing::td_offset{fp.valid_from_, fp.duration_};
+        });
+        normalize_td_offsets(offsets);
+        for (auto const& o : offsets) {
+          fifo.push_back(
+              n::td_footpath{lb->target_, o.valid_from_, o.duration_});
+        }
       });
 
-  return fps;
+  return fifo;
 }
 
 void update_rtt_td_footpaths(osr::ways const& w,

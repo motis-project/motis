@@ -45,15 +45,15 @@ struct gpu_search_pool {
     gpu_search_pool& pool_;
     unsigned slot_;
     nigiri::routing::gpu::gpu_raptor_state& state_;
-    bool mc_;  // state_ holds a device mcraptor state (bmrap_profile gpu_mc)
+    bool mc_;  // a BM-RAPTOR state (bmrap_search), see gpu_search_pool()
   };
 
-  gpu_search_pool(nigiri::routing::gpu::gpu_timetable const&, unsigned n);
+  // The last n_mc slots are BM-RAPTOR states (fewer if the device runs out:
+  // those slots stay pong/raptor only and BM-RAPTOR runs on the CPU).
+  gpu_search_pool(nigiri::routing::gpu::gpu_timetable const&,
+                  unsigned n,
+                  unsigned n_mc);
   ~gpu_search_pool();
-
-  // Device mcraptor states for the first n slots (fewer if the device runs
-  // out: those slots run the multicriteria phases on the CPU).
-  void add_mc_states(unsigned n);
 
   // mc: prefers a free slot with a device mcraptor state, else one without.
   lease acquire(bool mc = false);

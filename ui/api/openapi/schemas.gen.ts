@@ -2452,6 +2452,7 @@ Departure time ($arriveBy=false) / arrival date ($arriveBy=true),
             description: `The maximum travel time in minutes.
 If not provided, the routing uses the value
 hardcoded in the server which is usually quite high.
+Larger values are capped to this hardcoded value.
 
 *Warning*: Use with care. Setting this too low can lead to
 optimal (e.g. the least transfers) journeys not being found.
@@ -2486,6 +2487,7 @@ send an empty \`transitModes\` parameter instead.
 
 If not provided, the routing uses the server-side default value
 which is hardcoded and very high to cover all use cases.
+Larger values are capped to this hardcoded value.
 
 *Warning*: Use with care. Setting this too low can lead to
 optimal (e.g. the fastest) journeys not being found.
@@ -2514,7 +2516,7 @@ Additional transfer time reserved for each transfer in minutes.
             description: `Optional. Default is 1.0
 
 Factor to multiply minimum required transfer times with.
-Values smaller than 1.0 are not supported.
+For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
 `,
             type: 'number',
             default: 1

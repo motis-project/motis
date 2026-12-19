@@ -32,6 +32,7 @@
 #include "nigiri/timetable.h"
 
 #if defined(NIGIRI_CUDA)
+#include "nigiri/routing/gpu/mcraptor.h"
 #include "nigiri/routing/gpu/raptor.h"
 #endif
 
@@ -69,12 +70,34 @@ gpu_search_pool::lease::~lease() {
 }
 
 gpu_search_pool::gpu_search_pool(n::routing::gpu::gpu_timetable const& gtt,
-                                 unsigned const n) {
-  for (auto i = 0U; i != n; ++i) {
-    try {
+                                 unsigned const n,
+                                 unsigned const n_mc) {
+  // the plain slots first: they get the memory if the device runs out
+  auto const add = [&](bool const mc) {
+    if (mc) {
+      states_.push_back(std::make_unique<n::routing::gpu::gpu_raptor_state>(
+          gtt, n::routing::gpu::gpu_mcraptor_limits{}));
+    } else {
       states_.push_back(
           std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
+    }
+    mc_.push_back(mc);
+  };
+  for (auto i = 0U; i != n; ++i) {
+    auto const mc = i >= n - std::min(n, n_mc);
+    try {
+      add(mc);
     } catch (std::exception const& e) {
+      if (mc) {
+        n::log(n::log_lvl::error, "motis.gpu",
+               "gpu state {}: no BM-RAPTOR state ({}), pong/raptor only", i,
+               e.what());
+        try {
+          add(false);
+          continue;
+        } catch (std::exception const&) {
+        }
+      }
       if (states_.empty()) {
         throw;
       }
@@ -84,27 +107,12 @@ gpu_search_pool::gpu_search_pool(n::routing::gpu::gpu_timetable const& gtt,
       break;
     }
   }
-  mc_.resize(states_.size(), false);
   for (auto i = 0U; i != states_.size(); ++i) {
     free_.push_back(i);
   }
 }
 
 gpu_search_pool::~gpu_search_pool() = default;
-
-void gpu_search_pool::add_mc_states(unsigned const n) {
-  auto const l = std::scoped_lock{mutex_};
-  for (auto i = 0U; i != std::min<std::size_t>(n, states_.size()); ++i) {
-    mc_[i] = states_[i]->try_mc_state() != nullptr;  // logs a failure
-  }
-  auto const n_mc =
-      static_cast<unsigned>(std::count(begin(mc_), end(mc_), true));
-  if (n_mc != n) {
-    n::log(n::log_lvl::error, "motis.gpu",
-           "only {}/{} gpu mc states allocated (gpu_states={})", n_mc, n,
-           states_.size());
-  }
-}
 
 gpu_search_pool::lease gpu_search_pool::acquire(bool const mc) {
   auto l = std::unique_lock{mutex_};
@@ -335,10 +343,8 @@ data::data(std::filesystem::path p, config const& c)
   if (c.timetable_) {
     gpu_tt_ = std::make_unique<n::routing::gpu::gpu_timetable>(*tt_);
     gpu_pool_ = std::make_unique<gpu_search_pool>(
-        *gpu_tt_, c.server_ ? c.server_->gpu_states_ : 2U);
-    // after the rt timetable upload (finalize_rtt above): rt searches need it
-    // on the device, the mc phases can fall back to the CPU
-    gpu_pool_->add_mc_states(c.server_ ? c.server_->gpu_mc_states_ : 0U);
+        *gpu_tt_, c.server_ ? c.server_->gpu_states_ : 2U,
+        c.server_ ? c.server_->gpu_mc_states_ : 0U);
   }
 #endif
 }

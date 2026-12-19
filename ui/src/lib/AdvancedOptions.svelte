@@ -184,7 +184,7 @@
 	let allowStreetRouting = $derived(serverConfig?.hasStreetRouting);
 	let allowRoutedTransfers = $derived(serverConfig?.hasRoutedTransfers);
 	$effect(() => {
-		transferTimeFactor = Math.max(1, defaultQuery.pedestrianSpeed / pedestrianSpeed);
+		transferTimeFactor = useRoutedTransfers ? defaultQuery.pedestrianSpeed / pedestrianSpeed : 1;
 	});
 	let showHgvOptions = $derived(
 		preTransitModes.includes('HGV') ||
@@ -456,6 +456,11 @@
 				step={0.1}
 				max={pedestrianProfile == 'FOOT' ? 3 : 1.6}
 				bind:value={pedestrianSpeed}
+				onValueChange={(speed) => {
+					if (speed != defaultQuery.pedestrianSpeed && allowRoutedTransfers) {
+						useRoutedTransfers = true;
+					}
+				}}
 			/>
 			<div>{(pedestrianSpeed * 3.6).toFixed(1)} km/h</div>
 			<span>{t.routingSegments.cyclingSpeed}</span>

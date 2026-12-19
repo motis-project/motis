@@ -32,6 +32,10 @@ using namespace date;
 namespace n = nigiri;
 
 constexpr auto const kGTFS = R"(
+# feed_info.txt
+feed_publisher_name,feed_publisher_url,feed_lang
+Test,https://example.com,en
+
 # agency.txt
 agency_id,agency_name,agency_url,agency_timezone,ticketing_deep_link_id
 DB,Deutsche Bahn,https://deutschebahn.com,Europe/Berlin,link-1
@@ -540,6 +544,19 @@ TEST(motis, leg_alerts) {
   };
   set_period(0, 8, 0, 5min);
   set_period(1, 8, 22, 1h);  // also active during the T2 leg
+  auto const add_image = [&](std::string const& url, std::string const& lang) {
+    auto const i = msg.mutable_entity(2)
+                       ->mutable_alert()
+                       ->mutable_image()
+                       ->add_localized_image();
+    i->set_url(url);
+    i->set_media_type("image/png");
+    if (!lang.empty()) {
+      i->set_language(lang);
+    }
+  };
+  add_image("de.png", "de");
+  add_image("default.png", "");
   test::gtfsrt_update(d, msg);
 
   auto const routing_ep = utl::init_from<ep::routing>(d).value();
@@ -562,6 +579,16 @@ TEST(motis, leg_alerts) {
   EXPECT_EQ(
       std::vector<std::string>{"T2"},
       leg_alerts("?fromPlace=test_S6&toPlace=test_S7&time=2019-05-01T08:45Z"));
+
+  // the image in the requested language, else the untagged one
+  auto const t2_image = [&](std::string const& lang) {
+    auto const res = routing_ep(
+        "?fromPlace=test_S6&toPlace=test_S7&time=2019-05-01T08:45Z" + lang);
+    return res.itineraries_.front().legs_.front().alerts_->front().imageUrl_;
+  };
+  EXPECT_EQ("default.png", t2_image(""));
+  EXPECT_EQ("de.png", t2_image("&language=de"));
+  EXPECT_EQ("default.png", t2_image("&language=it"));
 }
 
 constexpr auto kNetex = R"(
@@ -945,7 +972,7 @@ TEST(motis, trip_notice_translations) {
         <Ankunftszeit>2024-12-15T04:57:00</Ankunftszeit>
         <IstAnkunftPrognose>2024-12-15T05:03:00</IstAnkunftPrognose>
       </IstHalt>
-      <LinienText>NET</LinienText>
+      <LinienText>2336</LinienText>
       <ProduktID>NET</ProduktID>
       <RichtungsText>Netex Demo</RichtungsText>
       <Zusatzfahrt>false</Zusatzfahrt>

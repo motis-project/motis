@@ -25,7 +25,7 @@ namespace {
 //   S0 -> S9  rail + bus at S1, 11:00 | bus + bus at S2, 11:10
 //   M0 -> M9  air 10:30 | coach 10:40 | rail 10:50
 // BMRAPP keeps a journey if it arrives within its anchor's travel time T plus
-// clamp(T / 2, 20 min, 180 min) (relax_arr(), bmrap_bounds.h): for air's 30
+// clamp(T / 2, 20 min, 180 min) (slacked_travel(), bmrap_slack.h): for air's 30
 // minutes 50, so all of these. W1 and W2 are 220 m apart, the other stops
 // kilometres: the only footpath is W1 -> W2.
 constexpr auto const kGTFS = R"(

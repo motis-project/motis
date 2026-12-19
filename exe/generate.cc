@@ -21,6 +21,7 @@
 #include "nigiri/common/interval.h"
 #include "nigiri/flex.h"
 #include "nigiri/location_routes.h"
+#include "nigiri/routing/dijkstra.h"
 #include "nigiri/routing/raptor/debug.h"
 #include "nigiri/routing/search.h"
 #include "nigiri/special_stations.h"
@@ -870,8 +871,7 @@ int generate(int ac, char** av) {
   struct state {
     api::plan_params p_{};
     std::vector<n::location_idx_t> stops_;
-    n::routing::search_state ss_;
-    n::routing::raptor_state rs_;
+    std::vector<std::uint16_t> travel_time_lower_bounds_;
     hash_map<n::location_idx_t, double> geo_distance_;
   };
   auto n_rejected = std::atomic_uint{0U};
@@ -943,17 +943,15 @@ int generate(int ac, char** av) {
         }
 
         if (lb_rank && rank_stop != n::location_idx_t::invalid()) {
-          auto const search = n::routing::search<
-              n::direction::kBackward,
-              n::routing::raptor<n::direction::kBackward, false, 0,
-                                 n::routing::search_mode::kOneToAll>>{
-              *d.tt_, nullptr, s.ss_, s.rs_,
-              nigiri::routing::query{
+          n::routing::dijkstra(
+              *d.tt_, nullptr,
+              n::routing::query{
                   .start_time_ = d.tt_->date_range_.from_,
-                  .destination_ = {{rank_stop, n::duration_t{0U}, 0}}}};
+                  .destination_ = {{rank_stop, n::duration_t{0U}, 0}}},
+              n::direction::kBackward, s.travel_time_lower_bounds_);
           utl::sort(s.stops_, [&](auto const& a, auto const& b) {
-            return s.ss_.travel_time_lower_bound_[to_idx(a)] <
-                   s.ss_.travel_time_lower_bound_[to_idx(b)];
+            return s.travel_time_lower_bounds_[to_idx(a)] <
+                   s.travel_time_lower_bounds_[to_idx(b)];
           });
           to_place = event_weighted
                          ? get_place(weighted_pick_in_range(
