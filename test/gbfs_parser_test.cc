@@ -207,6 +207,39 @@ TEST(motis, gbfs_parser_skips_bad_entries_and_accepts_lenient_values) {
   EXPECT_EQ(2U, provider.skipped_station_infos_);
 }
 
+TEST(motis, gbfs_parser_drops_station_names_that_are_coordinates) {
+  auto provider = gbfs_provider{.id_ = "provider"};
+
+  load_station_information(provider, json::parse(R"({
+    "data": {
+      "stations": [
+        {"station_id": "lat-lon", "name": "51.51733,7.46158",
+         "lat": 51.517334, "lon": 7.461583},
+        {"station_id": "spaces", "name": " -34.6037 , -58.3816 ",
+         "lat": -34.6037, "lon": -58.3816},
+        {"station_id": "brackets", "name": "[4.907036,45.805705]",
+         "lat": 45.805705, "lon": 4.907036},
+        {"station_id": "single", "name": "46.052103",
+         "lat": 46.052103, "lon": 14.5273},
+        {"station_id": "number", "name": "27210",
+         "lat": 54.35, "lon": 18.65},
+        {"station_id": "letters", "name": "Hbf Ost 1.2",
+         "lat": 51.517334, "lon": 7.461583},
+        {"station_id": "non-ascii", "name": "\u4e2d\u592e 1.2",
+         "lat": 35.68, "lon": 139.76}
+      ]
+    }
+  })"));
+
+  EXPECT_EQ("", provider.stations_.at("lat-lon").info_.name_);
+  EXPECT_EQ("", provider.stations_.at("spaces").info_.name_);
+  EXPECT_EQ("", provider.stations_.at("brackets").info_.name_);
+  EXPECT_EQ("", provider.stations_.at("single").info_.name_);
+  EXPECT_EQ("27210", provider.stations_.at("number").info_.name_);
+  EXPECT_EQ("Hbf Ost 1.2", provider.stations_.at("letters").info_.name_);
+  EXPECT_EQ("\u4e2d\u592e 1.2", provider.stations_.at("non-ascii").info_.name_);
+}
+
 TEST(motis, gbfs_parser_accepts_lenient_status_counts_and_booleans) {
   auto provider = gbfs_provider{.id_ = "provider"};
 
@@ -611,6 +644,15 @@ TEST(motis, gbfs_return_allowed_in_returning_station_area) {
   EXPECT_TRUE(allows_return_at(provider, product, geo::latlng{48.15, 11.15}));
   EXPECT_FALSE(allows_return_at(provider, product, geo::latlng{48.55, 11.55}));
   EXPECT_FALSE(allows_return_at(provider, product, geo::latlng{48.3, 11.3}));
+
+  auto const* st =
+      find_returning_station_at(provider, product, geo::latlng{48.15, 11.15});
+  ASSERT_NE(nullptr, st);
+  EXPECT_EQ("returning", st->info_.id_);
+  EXPECT_EQ(nullptr, find_returning_station_at(provider, product,
+                                               geo::latlng{48.55, 11.55}));
+  EXPECT_EQ(nullptr, find_returning_station_at(provider, product,
+                                               geo::latlng{48.3, 11.3}));
 }
 
 TEST(motis, gbfs_parser_geofencing_skips_bad_parts_and_unknown_type_rules) {
