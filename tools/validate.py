@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 
 import argparse
+import array
 import atexit
 import datetime
+import itertools
 import json
+import mmap
 import os
 import random
 import re
@@ -28,9 +31,18 @@ SANITIZER_MARKERS = ("AddressSanitizer", "UndefinedBehaviorSanitizer",
                      "COMPUTE-SANITIZER")
 
 # Routing errors the server recovers from silently (PONG falls back to RAPTOR,
-# a journey whose reconstruction fails is dropped). The comparison can still
-# pass, so the batch output is checked for them.
-ROUTING_ERROR_MARKERS = ("PONG EXCEPTION", "reconstruct failed")
+# BMRAPP to PONG, the GPU to the CPU, a journey whose reconstruction or
+# realization fails is dropped). The comparison can still pass, so the batch
+# output is checked for them.
+ROUTING_ERROR_MARKERS = ("PONG EXCEPTION", "BMRAPP EXCEPTION", "GPU EXCEPTION",
+                         "reconstruct failed")
+
+# BM-RAPTOR cases (label suffix, query): arrival only, + walking, every
+# criterion, and a fixed time (on-trip)
+BMRAP_VARIANTS = (("", ""), ("-walk", "&minimizeNonTransit=true"),
+                  ("-all", "&minimizeNonTransit=true&minimizeModeSwitches=true"
+                           "&minimizeWithout=BUS"),
+                  ("-ontrip", "&minimizeNonTransit=true&timetableView=false"))
 
 def run(cmd, cwd=None):
     # Both streams are kept and echoed on failure: for a sanitizer build the
@@ -205,6 +217,57 @@ def dummy_legs(lines, routed_q=()):
     return out
 
 
+def iso_unix(t):
+    return datetime.datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp()
+
+
+def searched(r):
+    # the searched window (departures; arriveBy: arrivals) from the page
+    # cursors, None without them (a fixed time cannot be paged)
+    e, l = r.get("previousPageCursor") or "", r.get("nextPageCursor") or ""
+    if not e.startswith("EARLIER|") or not l.startswith("LATER|"):
+        return None
+    return int(e.split("|")[1]), int(l.split("|")[1])
+
+
+def missing_in(a_line, b_line, arrive_by, criteria):
+    # the itineraries of a inside both searched windows that b lacks
+    try:
+        a, b = json.loads(a_line), json.loads(b_line)
+    except ValueError:
+        return []
+    wa, wb = searched(a), searched(b)
+    if wa is None or wb is None:
+        return []
+    lo, hi = max(wa[0], wb[0]), min(wa[1], wb[1])
+    key = lambda it: (it["startTime"], it["endTime"], it["transfers"],
+                      json.dumps(it.get("criteria") or {}, sort_keys=True)
+                      if criteria else "")
+    have = {key(it) for it in b.get("itineraries") or []}
+    return [key(it) for it in a.get("itineraries") or []
+            if lo <= iso_unix(it["endTime" if arrive_by else "startTime"]) < hi
+            and key(it) not in have]
+
+
+def page_cursors(line, arrive_by):
+    # (verdict suffix, page cursor) of the two pages overlapping this one, both
+    # through motis' paging: the paging direction from the first journey on
+    # (arriveBy: up to the last arrival), and the opposite one up to the last
+    # journey (arriveBy: from the first arrival on)
+    try:
+        its = json.loads(line).get("itineraries") or []
+    except ValueError:
+        return []
+    if not its:
+        return []
+    ts = [int(iso_unix(it["endTime" if arrive_by else "startTime"]))
+          for it in its]
+    later, earlier = "LATER%%7C%d" % min(ts), "EARLIER%%7C%d" % (max(ts) + 60)
+    if arrive_by:
+        later, earlier = earlier, later
+    return [("-paging", later), ("-paging-opposed", earlier)]
+
+
 def exec_times(lines):
     # per-query routing time (ms) from debugOutput.execute_time
     out = []
@@ -232,6 +295,50 @@ def bin_labels(bins):
     return labels
 
 
+class Lines:
+    # The lines of a response file, decoded on access (slices are views): the
+    # responses of a big batch (Germany at n=1000 plus its pages) do not fit
+    # into memory as strings.
+    def __init__(self, path, lo=0, hi=None, data=None, starts=None):
+        if data is None:
+            with open(path, "rb") as f:
+                size = os.fstat(f.fileno()).st_size
+                data = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) \
+                    if size else b""
+            starts = array.array("Q", [0])
+            pos = data.find(b"\n")
+            while pos != -1:
+                starts.append(pos + 1)
+                pos = data.find(b"\n", pos + 1)
+            # each line ends one before the next start: after a trailing
+            # newline that start is the end of the data, else one past it
+            if data and starts[-1] != len(data):
+                starts.append(len(data) + 1)
+        self._data, self._starts = data, starts
+        self._lo = lo
+        self._hi = len(starts) - 1 if hi is None else hi
+
+    def __len__(self):
+        return self._hi - self._lo
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            lo, hi, step = i.indices(len(self))
+            assert step == 1
+            return Lines(None, self._lo + lo, self._lo + max(lo, hi),
+                         self._data, self._starts)
+        if i < 0:
+            i += len(self)
+        if not 0 <= i < len(self):
+            raise IndexError(i)
+        j = self._lo + i
+        return self._data[self._starts[j]:self._starts[j + 1] - 1] \
+            .decode("utf-8")
+
+    def __iter__(self):
+        return (self[i] for i in range(len(self)))
+
+
 def compare(motis, qlines, responses, work, label):
     # Write queries.
     qf = os.path.join(work, label + ".q")
@@ -243,7 +350,8 @@ def compare(motis, qlines, responses, work, label):
     for i, resp in enumerate(responses):
         rf = "%s.%d.json" % (qf, i)
         with open(rf, "w") as f:
-            f.write("\n".join(resp) + "\n")
+            for ln in resp:
+                f.write(ln + "\n")
         files.append(rf)
 
     # Run compare for reference vs all.
@@ -291,7 +399,7 @@ def suffix(case):
     if case["tts"]:
         # non-default transfer time settings: additional + max(min, dur*factor)
         s += "&minTransferTime=10&transferTimeFactor=1.5&additionalTransferTime=3"
-    return s
+    return s + case["extra"]
 
 
 def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
@@ -305,11 +413,20 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
 
     def add(label, base, algorithm="PONG", arrive_by=False, clasz=None,
             routed=False, wheelchair=False, bike=False, car=False,
-            tts=False, rental=False):
+            tts=False, rental=False, extra="", peer=None):
         cases.append(dict(label=label + sfx, base=base, algorithm=algorithm,
                           arrive_by=arrive_by, clasz=clasz, rt=rt,
                           routed=routed, wheelchair=wheelchair, bike=bike,
-                          car=car, tts=tts, rental=rental))
+                          car=car, tts=tts, rental=rental, extra=extra,
+                          peer=peer + sfx if peer else None))
+
+    # BMRAPP next to its PONG peer (`label` with -pong-), which it must contain
+    def add_bmrap(label, base, variants=BMRAP_VARIANTS, **kw):
+        for d, arrive_by in (("fwd", False), ("bwd", True)):
+            for v, extra in variants:
+                add(label % ("bmrapp", d) + v, base, algorithm="BMRAPP",
+                    arrive_by=arrive_by, extra=extra,
+                    peer=label % ("pong", d), **kw)
 
     for qt in bases:
         if qt == "flex":
@@ -317,6 +434,7 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
                 add("flex-%s-fwd" % algo.lower(), qt, algorithm=algo)
                 add("flex-%s-bwd" % algo.lower(), qt, algorithm=algo,
                     arrive_by=True)
+            add_bmrap("flex-%s-%s", qt, variants=BMRAP_VARIANTS[1:2])
             continue
         if qt == "rental":
             for algo in ("PONG", "RAPTOR"):
@@ -324,10 +442,13 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
                     rental=True)
                 add("rental-%s-bwd" % algo.lower(), qt, algorithm=algo,
                     arrive_by=True, rental=True)
+            add_bmrap("rental-%s-%s", qt, variants=BMRAP_VARIANTS[1:2],
+                      rental=True)
             continue
         for algo in ("PONG", "RAPTOR"):
             add("%s-%s-fwd" % (qt, algo.lower()), qt, algorithm=algo)
             add("%s-%s-bwd" % (qt, algo.lower()), qt, algorithm=algo, arrive_by=True)
+        add_bmrap(qt + "-%s-%s", qt)
         if restricted:
             add("%s-pong-fwd-clasz" % qt, qt, clasz=restricted)
             add("%s-pong-bwd-clasz" % qt, qt, arrive_by=True, clasz=restricted)
@@ -338,6 +459,8 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
         if wheelchair:
             add("%s-pong-fwd-wheelchair" % qt, qt, wheelchair=True)
             add("%s-pong-bwd-wheelchair" % qt, qt, arrive_by=True, wheelchair=True)
+            add_bmrap(qt + "-%s-%s-wheelchair", qt,
+                      variants=BMRAP_VARIANTS[:2], wheelchair=True)
         if bike:
             add("%s-pong-fwd-bike" % qt, qt, bike=True)
             add("%s-pong-bwd-bike" % qt, qt, arrive_by=True, bike=True)
@@ -405,7 +528,9 @@ def main():
                          "comma-separated strings. Labels are "
                          "<type>-<algorithm>-<direction>[-<variant>][-rt] "
                          "with type station, intermodal, flex or rental, "
-                         "algorithm pong or raptor and direction fwd or bwd. "
+                         "algorithm pong, raptor or bmrapp and direction fwd "
+                         "or bwd. bmrapp adds -walk, -all and -ontrip "
+                         "(minimize criteria, a fixed time). "
                          "Only station and intermodal have variants: clasz, "
                          "wheelchair and car with pong, routed, bike and tts "
                          "with pong and raptor-fwd.")
@@ -533,8 +658,7 @@ def main():
             wall[i] += t
             print("[rt=%d rental=%d]   %s done in %.0fs" %
                   (rt, rental, labels[i], wall[i]))
-            with open(o) as f:
-                outs.append(f.read().splitlines())
+            outs.append(Lines(o))
 
             # Check GPU -> CPU fallbacks
             # CUDA code throws error, e.g. cudaMalloc failed
@@ -578,14 +702,15 @@ def main():
         # route on profiles that ignore transfers.txt.
         rule_violations = {}  # (binary, case label) -> violations
         if checker is not None:
-            lines, owner = [], []
+            views, owner = [], []
             for i, o in enumerate(outs):
                 for c, (label, _, start, count) in zip(group, spans):
                     if c["routed"] or c["wheelchair"] or c["tts"]:
                         continue
-                    lines += o[start:start + count]
+                    views.append(o[start:start + count])
                     owner += [(i, label, q) for q in range(count)]
-            summary, violations = checker.check(lines)
+            summary, violations = checker.check(
+                itertools.chain.from_iterable(views))
             print("[rt=%d rental=%d] transfer rules: %s, %d violation(s)"
                   % (rt, rental, summary, len(violations)))
             for v in violations:
@@ -594,8 +719,19 @@ def main():
                     (q,) + tuple(v[1:]))
 
         # COMPARE REF VS ALL (print each verdict as it completes)
+        case_of = {c["label"]: c for c in group}
+        span_of = {label: start for label, _, start, _ in spans}
         for label, qlines, start, count in spans:
             responses = [o[start:start + count] for o in outs]
+            # BMRAPP keeps every PONG journey (its anchors) of both windows
+            c, lacks = case_of[label], None
+            if c["peer"] in span_of and "timetableView=false" not in c["extra"]:
+                peer = span_of[c["peer"]]
+                lacks = next(((i, q, m) for i, o in enumerate(outs)
+                              for q in range(count)
+                              for m in [missing_in(o[peer + q], o[start + q],
+                                                   c["arrive_by"], False)]
+                              if m), None)
             lat.append((label, [exec_times(r) for r in responses]))
             gpu = max(sum(1 for ln in r if '"gpu_used":1' in ln) for r in responses)
             fell_back = next(((i, sum(1 for ln in r if '"gpu_used":0' in ln))
@@ -606,6 +742,10 @@ def main():
                              if (i, label) in rule_violations), None)
             if not compare(bins[0], qlines, responses, work, label):
                 ok, detail = False, "mismatch (motis compare)"
+            elif lacks is not None:
+                i, q, m = lacks
+                ok, detail = False, ("%s: lacks %d PONG journey(s) of query %d, "
+                                     "first: %s" % (labels[i], len(m), q, m[0]))
             elif violated is not None:
                 i, vs = violated
                 ok, detail = False, ("%s: %d transfer rule violation(s), first: %s"
@@ -619,6 +759,66 @@ def main():
             results.append((label, ok, detail))
             fails += 0 if ok else 1
             print("%s %-34s %s" % ("PASS" if ok else "FAIL", label, detail))
+
+        # PAGING: the page from the first journey on (arriveBy: up to the last
+        # arrival) overlaps this one; both must agree inside both windows
+        page = []  # (verdict label, case label, response line, query)
+        for c, (label, qlines, start, count) in zip(group, spans):
+            if (c["algorithm"] in ("PONG", "BMRAPP")
+                    and "timetableView=false" not in c["extra"]):
+                for q in range(count):
+                    for kind, cursor in page_cursors(outs[0][start + q],
+                                                     c["arrive_by"]):
+                        page.append((label + kind, label, start + q,
+                                     qlines[q] + "&pageCursor=" + cursor))
+        if page:
+            pf = os.path.join(work, "rt%d_rental%d.page.q" % (rt, rental))
+            with open(pf, "w") as f:
+                f.write("\n".join(q for _, _, _, q in page) + "\n")
+            n_queries += len(page)
+            differ = {}  # label -> (binary, response line, first difference)
+            for i, b in enumerate(bins):
+                o = "%s.%d" % (pf, i)
+                print("[rt=%d rental=%d] paging %d queries on %s..." %
+                      (rt, rental, len(page), labels[i]))
+                t, output = batch(b, data, pf, o, rt_dir if rt else None,
+                                  gbfs_dir if rental else None, a.n_threads,
+                                  launcher)
+                wall[i] += t
+                errors = routing_errors(output)
+                if errors:
+                    sys.exit("validate: %s reported %d routing error(s) while "
+                             "paging, first: %s" % (labels[i], len(errors),
+                                                    errors[0]))
+                again = Lines(o)
+                for (verdict, label, line, pq), r2 in zip(page, again):
+                    r1, arrive_by = outs[i][line], case_of[label]["arrive_by"]
+                    lost = missing_in(r1, r2, arrive_by, True)
+                    new = missing_in(r2, r1, arrive_by, True)
+                    if (lost or new) and verdict not in differ:
+                        side = (("the page lacks", lost[0]) if lost else
+                                ("the response lacks", new[0]))
+                        differ[verdict] = (i, line) + side
+                        # both responses and the page query, for a rerun
+                        dump = "%s.paging-diff.json" % verdict
+                        windows = [searched(json.loads(x)) for x in (r1, r2)]
+                        with open(dump, "w") as df:
+                            json.dump({"query": pq.rsplit("&pageCursor=", 1)[0],
+                                       "page_query": pq,
+                                       "windows": windows,
+                                       "response": json.loads(r1),
+                                       "page": json.loads(r2)}, df)
+            for verdict in dict.fromkeys(v for v, _, _, _ in page):
+                ok = verdict not in differ
+                detail = ("consistent" if ok else
+                          "%s: response %d, %s %s (windows and responses: "
+                          "%s.paging-diff.json)"
+                          % ((labels[differ[verdict][0]],) +
+                             differ[verdict][1:] + (verdict,)))
+                results.append((verdict, ok, detail))
+                fails += 0 if ok else 1
+                print("%s %-34s %s" % ("PASS" if ok else "FAIL", verdict,
+                                       detail))
 
     if not results:
         sys.exit("validate: no cases ran -- nothing validated")

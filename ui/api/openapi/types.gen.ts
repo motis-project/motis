@@ -2994,15 +2994,17 @@ export type PlanResponse = ({
     /**
      * Use the cursor to get the previous page of results. Insert the cursor into the request and post it to get the previous page.
      * The previous page is a set of itineraries departing BEFORE the first itinerary in the result for a depart after search. When using the default sort order the previous set of itineraries is inserted before the current result.
+     * Not set for a fixed departure / arrival time (`timetableView=false`): it cannot be paged.
      *
      */
-    previousPageCursor: string;
+    previousPageCursor?: string;
     /**
      * Use the cursor to get the next page of results. Insert the cursor into the request and post it to get the next page.
      * The next page is a set of itineraries departing AFTER the last itinerary in this result.
+     * Not set for a fixed departure / arrival time (`timetableView=false`): it cannot be paged.
      *
      */
-    nextPageCursor: string;
+    nextPageCursor?: string;
 });
 
 export type PlanError = (Error);
@@ -3040,15 +3042,17 @@ export type PlanPostResponse = ({
     /**
      * Use the cursor to get the previous page of results. Insert the cursor into the request and post it to get the previous page.
      * The previous page is a set of itineraries departing BEFORE the first itinerary in the result for a depart after search. When using the default sort order the previous set of itineraries is inserted before the current result.
+     * Not set for a fixed departure / arrival time (`timetableView=false`): it cannot be paged.
      *
      */
-    previousPageCursor: string;
+    previousPageCursor?: string;
     /**
      * Use the cursor to get the next page of results. Insert the cursor into the request and post it to get the next page.
      * The next page is a set of itineraries departing AFTER the last itinerary in this result.
+     * Not set for a fixed departure / arrival time (`timetableView=false`): it cannot be paged.
      *
      */
-    nextPageCursor: string;
+    nextPageCursor?: string;
 });
 
 export type PlanPostError = (Error);

@@ -3,11 +3,11 @@
 #include <atomic>
 #include <cstdio>
 #include <fstream>
-#include <optional>
 #include <iostream>
 #include <limits>
 #include <mutex>
 #include <numeric>
+#include <optional>
 #include <ranges>
 
 #include "conf/configuration.h"
@@ -267,7 +267,6 @@ int generate(int ac, char** av) {
         geo::box{geo::latlng{std::min(v[0], v[2]), std::min(v[1], v[3])},
                  geo::latlng{std::max(v[0], v[2]), std::max(v[1], v[3])}};
   };
-
 
   auto const parse_time_of_day = [&](std::uint32_t const h) {
     time_of_day = h % 24U;
@@ -546,7 +545,8 @@ int generate(int ac, char** av) {
       }
       auto const pos = d.tt_->locations_.coordinates_[l];
 
-      if (!in_bounds(pos) || (use_odm_bounds && !d.odm_bounds_->contains(pos)) ||
+      if (!in_bounds(pos) ||
+          (use_odm_bounds && !d.odm_bounds_->contains(pos)) ||
           (bbox_filter.has_value() && !bbox_filter->contains(pos))) {
         continue;
       }

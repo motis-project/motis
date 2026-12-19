@@ -139,7 +139,7 @@ int batch(int ac, char** av) {
   auto desc = po::options_description{"Options"};
   desc.add_options()  //
       ("help", "Prints this help message")  //
-      ("threads,j", po::value(&n_threads)->default_value(n_threads),
+      ("n_threads,j", po::value(&n_threads)->default_value(n_threads),
        "worker threads (0 = all cores); fewer bound the memory of the "
        "per-thread search states and of the responses buffered behind a slow "
        "query")  //

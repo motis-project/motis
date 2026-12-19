@@ -1256,6 +1256,7 @@ api::plan_response routing::route(api::plan_params const& query,
           throw;
         } catch (std::exception const& e) {
           std::cout << "BMRAPP EXCEPTION: " << e.what() << "\n";
+          metrics_->routing_bmrapp_fallbacks_.Increment();
           mc_applicable = false;
           algorithm = mc_fallback;
 #if defined(NIGIRI_CUDA)
@@ -1393,6 +1394,9 @@ api::plan_response routing::route(api::plan_params const& query,
       }
     }
 
+    // a fixed time (on-trip) cannot be paged
+    auto const pageable = std::holds_alternative<n::interval<n::unixtime_t>>(
+        start_time.start_time_);
     return {
         .debugOutput_ = join_meta(
             std::move(prepare_stats), std::move(query_stats), algo_stats,
@@ -1403,9 +1407,13 @@ api::plan_response routing::route(api::plan_params const& query,
         .direct_ = std::move(direct),
         .itineraries_ = std::move(itineraries),
         .previousPageCursor_ =
-            fmt::format("EARLIER|{}", to_seconds(search_interval.from_)),
+            pageable ? std::optional{fmt::format(
+                           "EARLIER|{}", to_seconds(search_interval.from_))}
+                     : std::nullopt,
         .nextPageCursor_ =
-            fmt::format("LATER|{}", to_seconds(search_interval.to_)),
+            pageable ? std::optional{fmt::format(
+                           "LATER|{}", to_seconds(search_interval.to_))}
+                     : std::nullopt,
     };
   }
 

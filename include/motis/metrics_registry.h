@@ -32,6 +32,7 @@ struct metrics_registry {
   prometheus::Counter& routing_requests_;
   prometheus::Counter& one_to_many_requests_;
   prometheus::Counter& routing_journeys_found_;
+  prometheus::Counter& routing_bmrapp_fallbacks_;
   prometheus::Family<prometheus::Histogram>& routing_odm_journeys_found_;
   prometheus::Histogram& routing_odm_journeys_found_blacklist_;
   prometheus::Histogram& routing_odm_journeys_found_whitelist_;
