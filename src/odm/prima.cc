@@ -48,8 +48,8 @@ prima::prima(std::string const& prima_url,
                   : 0U),
           .bikes_ =
               static_cast<std::uint8_t>(query.requireBikeTransport_ ? 1 : 0),
-          .passengers_ = query.passengers_.value_or(1U),
-          .luggage_ = query.luggage_.value_or(0U)} {}
+          .passengers_ = query.passengers_,
+          .luggage_ = query.luggage_} {}
 
 n::duration_t init_direct(std::vector<direct_ride>& rides,
                           ep::routing const& r,

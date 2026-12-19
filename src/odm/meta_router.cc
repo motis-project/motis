@@ -171,9 +171,7 @@ n::routing::query meta_router::get_base_query(
           .dest_match_mode_ =
               r_.is_osr_loaded() ? n::routing::location_match_mode::kIntermodal
                                  : n::routing::location_match_mode::kEquivalent,
-          .max_transfers_ = static_cast<std::uint8_t>(
-              query_.maxTransfers_.has_value() ? *query_.maxTransfers_
-                                               : n::routing::kMaxTransfers),
+          .max_transfers_ = static_cast<std::uint8_t>(query_.maxTransfers_),
           .max_travel_time_ = query_.maxTravelTime_
                                   .transform([](std::int64_t const dur) {
                                     return n::duration_t{dur};
