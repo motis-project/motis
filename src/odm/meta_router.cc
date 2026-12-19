@@ -199,14 +199,11 @@ std::vector<meta_router::routing_result> meta_router::search_interval(
     std::vector<n::routing::query> const& sub_queries) const {
   auto const tasks = utl::to_vec(sub_queries, [&](n::routing::query const& q) {
     auto fn = [&, q = std::move(q)]() mutable {
-      auto const timeout = std::chrono::seconds{query_.timeout_.value_or(
-          r_.config_.get_limits().routing_max_timeout_seconds_)};
       auto search_state = n::routing::search_state{};
       auto raptor_state = n::routing::raptor_state{};
       return routing_result{raptor_search(
           *tt_, rtt_, search_state, raptor_state, std::move(q),
-          query_.arriveBy_ ? n::direction::kBackward : n::direction::kForward,
-          timeout)};
+          query_.arriveBy_ ? n::direction::kBackward : n::direction::kForward)};
     };
     return ctx_call(ctx_data{}, std::move(fn));
   });

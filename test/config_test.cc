@@ -111,7 +111,7 @@ limits:
   plan_max_results: 256
   plan_max_search_window_minutes: 5760
   reverse_geocode_max_results: 512
-  routing_max_timeout_seconds: 45
+  routing_max_timeout_seconds: 90
   stop_max_radius_meters: 10000
   stops_max_results: 8192
   stoptimes_max_results: 1024

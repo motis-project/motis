@@ -883,7 +883,10 @@ paths:
         - name: timeout
           in: query
           required: false
-          description: Optional. Query timeout in seconds.
+          description: |
+            Optional. Query timeout in seconds. Exceeding it fails the request with
+            the error `timeout` (no partial results). Is limited by server config
+            variable `routing_max_timeout_seconds`.
           schema:
             type: integer
             minimum: 0

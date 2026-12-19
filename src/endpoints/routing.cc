@@ -12,6 +12,8 @@
 
 #include "boost/thread/tss.hpp"
 
+#include "ctx/cancel.h"
+
 #include "net/bad_request_exception.h"
 #include "net/too_many_exception.h"
 
@@ -298,6 +300,7 @@ std::vector<n::routing::offset> get_offsets(
   auto ignore_walk = false;
 
   auto const handle_mode = [&](api::ModeEnum const m) {
+    ctx::throw_if_cancelled();
     UTL_START_TIMING(timer);
 
     auto profile = to_profile(m, pedestrian_profile, elevation_costs);
@@ -411,6 +414,7 @@ std::vector<n::routing::offset> get_offsets(
       }
 
       for (auto const& pi : providers) {
+        ctx::throw_if_cancelled();
         UTL_START_TIMING(provider_timer);
 
         auto const& provider = gbfs_rd.data_->providers_.at(pi);
@@ -663,12 +667,14 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
   };
 
   for (auto const& m : modes) {
+    ctx::throw_if_cancelled();
     if (m == api::ModeEnum::FLEX) {
       utl::verify(tt_ && tags_ && fa_, "FLEX requires timetable");
       auto const routings = flex::get_flex_routings(
           *tt_, *loc_tree_, time, get_location(from).pos_,
           osr::direction::kForward, max, osr_params);
       for (auto const& [_, ids] : routings) {
+        ctx::throw_if_cancelled();
         // No one-to-many search to reconstruct from here: this owns the
         // routing data for as long as the routing runs.
         auto frd = flex::flex_routing_data{};
@@ -708,6 +714,7 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
       }
       auto routed = 0U;
       for (auto const& pi : providers) {
+        ctx::throw_if_cancelled();
         auto const& provider = gbfs_rd.data_->providers_.at(pi);
         if (!include_rental_provider(rental_providers, rental_provider_groups,
                                      provider.get())) {
@@ -923,6 +930,10 @@ api::plan_response routing::route(api::plan_params const& query,
       query.detailedTransfers_.value_or(query.detailedLegs_);
 
   auto const [start_time, t] = get_start_time(query, tt_);
+
+  if (query.timeout_.has_value()) {
+    ctx::set_timeout(std::chrono::seconds{*query.timeout_});
+  }
 
   UTL_START_TIMING(direct);
   auto [direct, fastest_direct] =
@@ -1150,14 +1161,13 @@ api::plan_response routing::route(api::plan_params const& query,
         auto const lease = gpu_pool_->acquire();
         auto const dir =
             query.arriveBy_ ? n::direction::kBackward : n::direction::kForward;
-        auto const timeout = query.timeout_.has_value()
-                                 ? std::chrono::seconds{*query.timeout_}
-                                 : max_timeout;
         r = use_pong ? n::routing::pong_search(*tt_, rtt, search_state,
-                                               lease.state_, q, dir, timeout)
+                                               lease.state_, q, dir)
                      : n::routing::raptor_search(*tt_, rtt, search_state,
-                                                 lease.state_, q, dir, timeout);
+                                                 lease.state_, q, dir);
         return true;
+      } catch (ctx::cancelled_exception const&) {
+        throw;
       } catch (std::exception const& e) {
         std::cout << "GPU EXCEPTION: " << e.what() << "\n";
         utl::verify(!use_gpu_cpu_comparison_, "GPU search failed");
@@ -1190,12 +1200,11 @@ api::plan_response routing::route(api::plan_params const& query,
       if (algorithm == api::algorithmEnum::PONG && pong_applicable) {
         try {
           auto raptor_state = n::routing::raptor_state{};
-          r = n::routing::pong_search(
-              *tt_, rtt, search_state, raptor_state, q,
-              query.arriveBy_ ? n::direction::kBackward
-                              : n::direction::kForward,
-              query.timeout_.has_value() ? std::chrono::seconds{*query.timeout_}
-                                         : max_timeout);
+          r = n::routing::pong_search(*tt_, rtt, search_state, raptor_state, q,
+                                      query.arriveBy_ ? n::direction::kBackward
+                                                      : n::direction::kForward);
+        } catch (ctx::cancelled_exception const&) {
+          throw;
         } catch (std::exception const& e) {
           std::cout << "PONG EXCEPTION: " << e.what() << "\n";
           algorithm = api::algorithmEnum::RAPTOR;
@@ -1211,9 +1220,7 @@ api::plan_response routing::route(api::plan_params const& query,
         auto raptor_state = n::routing::raptor_state{};
         r = n::routing::raptor_search(
             *tt_, rtt, search_state, raptor_state, q,
-            query.arriveBy_ ? n::direction::kBackward : n::direction::kForward,
-            query.timeout_.has_value() ? std::chrono::seconds{*query.timeout_}
-                                       : max_timeout);
+            query.arriveBy_ ? n::direction::kBackward : n::direction::kForward);
       } else {
         auto tb_state = n::routing::tb::query_state{*tt_, *tbd_};
         r = n::routing::tb::tb_search(*tt_, search_state, tb_state, q);

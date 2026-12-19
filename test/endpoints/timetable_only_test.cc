@@ -1,15 +1,32 @@
 #include "gtest/gtest.h"
 
 #include <chrono>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <utility>
+
+// utl/set_thread_name.h (via ctx) needs windows.h to be included first
+#ifdef _WIN32
+#include "windows.h"
+#endif
 
 #include "net/bad_request_exception.h"
 
 #include "utl/init_from.h"
+#include "utl/raii.h"
+
+#include "ctx/cancel.h"
+#include "ctx/ctx.h"
 
 #include "nigiri/common/parse_time.h"
 
 #include "motis-api/motis-api.h"
 #include "motis/config.h"
+#include "motis/ctx_data.h"
 #include "motis/data.h"
 #include "motis/endpoints/map/stops.h"
 #include "motis/endpoints/one_to_many_post.h"
@@ -104,6 +121,82 @@ TEST(motis, plan_rejects_invalid_transfer_time_settings) {
   EXPECT_THROW(routing(fmt::format("{}&minTransferTime=-1", kPlan)),
                net::bad_request_exception);
   EXPECT_NO_THROW(routing(kPlan));
+}
+
+// A request deadline or a closed connection aborts the search.
+TEST(motis, plan_cancelled) {
+  auto& d = timetable_only();
+  auto const routing = utl::init_from<ep::routing>(d).value();
+  constexpr auto const kPlan =
+      "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z";
+
+  auto results = std::map<std::string, std::string>{};
+  auto sched = ctx::scheduler<ctx_data>{};
+  auto const plan = [&](std::string const& name, std::string const& url,
+                        std::function<bool()> is_closed) {
+    sched.post_void_io(
+        ctx_data{},
+        [&, name, url, is_closed]() {
+          ctx::cancel_when(is_closed);
+          try {
+            routing(url);
+            results[name] = "ok";
+          } catch (ctx::cancelled_exception const& e) {
+            results[name] = e.what();
+          }
+        },
+        CTX_LOCATION);
+  };
+  plan("timeout", fmt::format("{}&timeout=0", kPlan), nullptr);
+  plan("closed", kPlan, []() { return true; });
+  plan("default", kPlan, nullptr);
+  sched.run(1);
+
+  EXPECT_EQ(
+      (std::map<std::string, std::string>{
+          {"closed", "cancelled"}, {"default", "ok"}, {"timeout", "timeout"}}),
+      results);
+}
+
+// PONG must not catch a cancellation and fall back to RAPTOR.
+TEST(motis, plan_pong_passes_cancellation_through) {
+  auto& d = timetable_only();
+  auto const routing = utl::init_from<ep::routing>(d).value();
+  constexpr auto const kPlan =
+      "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z&algorithm=PONG";
+
+  auto out = std::stringstream{};
+  auto const cout_buf = std::cout.rdbuf(out.rdbuf());
+  auto const restore_cout =
+      utl::make_finally([&]() { std::cout.rdbuf(cout_buf); });
+
+  auto results = std::map<std::string, std::string>{};
+  auto sched = ctx::scheduler<ctx_data>{};
+  auto const plan = [&](std::string const& name, std::string const& url,
+                        std::function<bool()> is_closed) {
+    sched.post_void_io(
+        ctx_data{},
+        [&, name, url, is_closed]() {
+          ctx::cancel_when(is_closed);
+          try {
+            routing(url);
+            results[name] = "ok";
+          } catch (ctx::cancelled_exception const& e) {
+            results[name] = e.what();
+          }
+        },
+        CTX_LOCATION);
+  };
+  plan("timeout", fmt::format("{}&timeout=0", kPlan), nullptr);
+  plan("closed_once", kPlan, [closed = std::make_shared<bool>(true)]() {
+    return std::exchange(*closed, false);
+  });
+  sched.run(1);
+
+  EXPECT_EQ((std::map<std::string, std::string>{{"closed_once", "cancelled"},
+                                                {"timeout", "timeout"}}),
+            results);
+  EXPECT_FALSE(out.str().contains("PONG EXCEPTION")) << out.str();
 }
 
 TEST(motis, transfer_time_factor_below_one_ignored_without_osm) {

@@ -29,8 +29,11 @@ namespace motis {
 
 int server(data d, config const& c, std::string_view const motis_version) {
   auto scheduler = ctx::scheduler<ctx_data>{};
-  auto m = motis_instance{ctx_exec{scheduler.runner_.ios(), scheduler}, d, c,
-                          motis_version};
+  auto m = motis_instance{
+      ctx_exec{
+          scheduler.runner_.ios(), scheduler,
+          std::chrono::seconds{c.get_limits().routing_max_timeout_seconds_}},
+      d, c, motis_version};
 
   auto lbs = std::vector<net::lb>{};
   if (c.server_.value_or(config::server{}).lbs_) {
