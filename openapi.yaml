@@ -960,6 +960,18 @@ paths:
             type: boolean
             default: false
 
+        - name: reverseGeocodeLocations
+          in: query
+          required: false
+          description: |
+            Optional. Default is `false`.
+
+            If the origin or destination is not a transit stop,
+            sets its `name` and `stopId` to the closest reverse geocoding match.
+          schema:
+            type: boolean
+            default: false
+
         - name: realtimeMode
           in: query
           required: false
@@ -2531,6 +2543,15 @@ paths:
         - name: withScheduledSkippedStops
           in: query
           required: false
+          schema:
+            type: boolean
+            default: false
+        - name: reverseGeocodeLocations
+          in: query
+          required: false
+          description: |
+            If the itinerary starts or ends at a place that is not a transit stop,
+            sets its `name` and `stopId` to the closest reverse geocoding match.
           schema:
             type: boolean
             default: false

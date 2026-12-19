@@ -687,7 +687,8 @@ api::Itinerary reconstruct_itinerary(
     n::routing::clasz_mask_t const allowed_claszes,
     n::routing::filter_mask_t const required_filters,
     n::profile_idx_t const prf_idx,
-    first_last_mile_options const& flm) {
+    first_last_mile_options const& flm,
+    bool const reverse_geocode_locations) {
   struct leg {
     leg_hint input_;
 
