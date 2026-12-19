@@ -236,18 +236,12 @@ json::object plan_tool(routing const& r,
   }
 
   auto const res = r(url);
-  auto o = json::object{
-      {"from", from.name_},
-      {"to", to.name_},
-      {"itineraries",
-       utl::transform_to<json::array>(res.itineraries_, strip_itinerary)}};
-  if (res.previousPageCursor_.has_value()) {  // none for a fixed time
-    o["previousPageCursor"] = *res.previousPageCursor_;
-  }
-  if (res.nextPageCursor_.has_value()) {
-    o["nextPageCursor"] = *res.nextPageCursor_;
-  }
-  return o;
+  return {{"from", from.name_},
+          {"to", to.name_},
+          {"itineraries",
+           utl::transform_to<json::array>(res.itineraries_, strip_itinerary)},
+          {"previousPageCursor", res.previousPageCursor_},
+          {"nextPageCursor", res.nextPageCursor_}};
 }
 
 json::object tool_text_result(std::string text) {

@@ -1991,8 +1991,7 @@ export type OneToManyIntermodalParams = {
      * If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
      * send an empty `transitModes` parameter instead.
      *
-     * If not provided, the routing uses the server-side default value
-     * which is hardcoded and very high to cover all use cases.
+     * If not provided, the routing uses the default of 14.
      * Larger values are capped to this hardcoded value.
      *
      * *Warning*: Use with care. Setting this too low can lead to
@@ -2558,8 +2557,7 @@ export type PlanData = {
          * If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
          * send an empty `transitModes` parameter instead.
          *
-         * If not provided, the routing uses the server-side default value
-         * which is hardcoded and very high to cover all use cases.
+         * If not provided, the routing uses the default of 14.
          *
          * *Warning*: Use with care. Setting this too low can lead to
          * optimal (e.g. the fastest) journeys not being found.
@@ -2994,17 +2992,17 @@ export type PlanResponse = ({
     /**
      * Use the cursor to get the previous page of results. Insert the cursor into the request and post it to get the previous page.
      * The previous page is a set of itineraries departing BEFORE the first itinerary in the result for a depart after search. When using the default sort order the previous set of itineraries is inserted before the current result.
-     * Not set for a fixed departure / arrival time (`timetableView=false`): it cannot be paged.
+     * Empty for `timetableView=false`: it cannot be paged.
      *
      */
-    previousPageCursor?: string;
+    previousPageCursor: string;
     /**
      * Use the cursor to get the next page of results. Insert the cursor into the request and post it to get the next page.
      * The next page is a set of itineraries departing AFTER the last itinerary in this result.
-     * Not set for a fixed departure / arrival time (`timetableView=false`): it cannot be paged.
+     * Empty for `timetableView=false`: it cannot be paged.
      *
      */
-    nextPageCursor?: string;
+    nextPageCursor: string;
 });
 
 export type PlanError = (Error);
@@ -3042,17 +3040,17 @@ export type PlanPostResponse = ({
     /**
      * Use the cursor to get the previous page of results. Insert the cursor into the request and post it to get the previous page.
      * The previous page is a set of itineraries departing BEFORE the first itinerary in the result for a depart after search. When using the default sort order the previous set of itineraries is inserted before the current result.
-     * Not set for a fixed departure / arrival time (`timetableView=false`): it cannot be paged.
+     * Empty for `timetableView=false`: it cannot be paged.
      *
      */
-    previousPageCursor?: string;
+    previousPageCursor: string;
     /**
      * Use the cursor to get the next page of results. Insert the cursor into the request and post it to get the next page.
      * The next page is a set of itineraries departing AFTER the last itinerary in this result.
-     * Not set for a fixed departure / arrival time (`timetableView=false`): it cannot be paged.
+     * Empty for `timetableView=false`: it cannot be paged.
      *
      */
-    nextPageCursor?: string;
+    nextPageCursor: string;
 });
 
 export type PlanPostError = (Error);
@@ -3242,8 +3240,7 @@ export type OneToManyIntermodalData = {
          * If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
          * send an empty `transitModes` parameter instead.
          *
-         * If not provided, the routing uses the server-side default value
-         * which is hardcoded and very high to cover all use cases.
+         * If not provided, the routing uses the default of 14.
          * Larger values are capped to this hardcoded value.
          *
          * *Warning*: Use with care. Setting this too low can lead to
@@ -3466,8 +3463,7 @@ export type OneToAllData = {
          * If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
          * send an empty `transitModes` parameter instead.
          *
-         * If not provided, the routing uses the server-side default value
-         * which is hardcoded and very high to cover all use cases.
+         * If not provided, the routing uses the default of 14.
          *
          * *Warning*: Use with care. Setting this too low can lead to
          * optimal (e.g. the fastest) journeys not being found.

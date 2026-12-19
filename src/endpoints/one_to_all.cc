@@ -46,15 +46,11 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
       "this limit in config.yml with 'onetoall_max_travel_minutes'. "
       "See documentation for details.",
       query.maxTravelTime_, max_travel_minutes);
-  if (query.maxTransfers_.has_value()) {
-    utl::verify<net::bad_request_exception>(query.maxTransfers_ >= 0U,
-                                            "maxTransfers < 0: {}",
-                                            *query.maxTransfers_);
-    utl::verify<net::too_many_exception>(
-        query.maxTransfers_ <= n::routing::kMaxTransfers,
-        "maxTransfers > {}: {}", n::routing::kMaxTransfers,
-        *query.maxTransfers_);
-  }
+  utl::verify<net::bad_request_exception>(
+      query.maxTransfers_ >= 0, "maxTransfers < 0: {}", query.maxTransfers_);
+  utl::verify<net::too_many_exception>(
+      query.maxTransfers_ <= n::routing::kMaxTransfers, "maxTransfers > {}: {}",
+      n::routing::kMaxTransfers, query.maxTransfers_);
 
   auto const unreachable = query.arriveBy_
                                ? n::kInvalidDelta<n::direction::kBackward>
@@ -117,8 +113,7 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
           rtt, e, one, one_dir, one_modes, osr_params, query.pedestrianProfile_,
           query.elevationCosts_, max_matching_distance, one_max_time, time,
           prepare_stats),
-      .max_transfers_ = static_cast<std::uint8_t>(
-          query.maxTransfers_.value_or(n::routing::kMaxTransfers)),
+      .max_transfers_ = static_cast<std::uint8_t>(query.maxTransfers_),
       .max_travel_time_ = max_travel_time,
       .prf_idx_ = get_profile_idx(tt_, query),
       .allowed_claszes_ = to_clasz_mask(query.transitModes_),

@@ -74,7 +74,7 @@
 		prePostModesToModes,
 		type PrePostDirectMode
 	} from '$lib/Modes';
-	import { defaultQuery, omitDefaults } from '$lib/defaults';
+	import { defaultQuery } from '$lib/defaults';
 	import { LEVEL_MIN_ZOOM } from '$lib/constants';
 	import StopGeoJSON from '$lib/map/stops/StopsGeoJSON.svelte';
 	import RailViz from '$lib/RailViz.svelte';
@@ -192,17 +192,13 @@
 		applyPageStateFromURL();
 	});
 
-	// Drops undefined values so they don't end up as the string "undefined" in the URL.
-	const definedOnly = <T extends Record<string, unknown>>(obj: T): T =>
-		Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
-
 	// Navigate to the connection detail of an itinerary. Reflects the itinerary ID
 	// and all parameters used to reconstruct (refresh) it in the URL query string
 	// so that the view can be restored / shared via the URL.
 	const onSelectItinerary = (itinerary: Itinerary, replace: boolean = false) => {
 		pushStateWithQueryString(
 			itinerary.id
-				? definedOnly({
+				? {
 						itineraryId: itinerary.id,
 						fromName: from.label || undefined,
 						toName: to.label || undefined,
@@ -215,7 +211,7 @@
 						numLegAlternatives: 3,
 						language: [language],
 						...refreshLegAlternativeParams
-					})
+					}
 				: {},
 			{
 				selectedItinerary: itinerary,
@@ -240,7 +236,7 @@
 			return a.length ? a : undefined; // absent = undefined
 		};
 		const transitModesUrl = getUrlArray('transitModes');
-		const query = definedOnly({
+		const query = {
 			itineraryId,
 			requireDisplayNameMatch: boolParam('requireDisplayNameMatch'),
 			joinInterlinedLegs: boolParam('joinInterlinedLegs'),
@@ -279,7 +275,7 @@
 			maxPreTransitTime: parseIntOr(urlParams?.get('maxPreTransitTime'), undefined),
 			maxPostTransitTime: parseIntOr(urlParams?.get('maxPostTransitTime'), undefined),
 			maxDirectTime: parseIntOr(urlParams?.get('maxDirectTime'), undefined)
-		});
+		};
 
 		const { data: itinerary, error } = await refreshItinerary({ query });
 		if (error) {
@@ -317,13 +313,13 @@
 		}
 
 		pushStateWithQueryString(
-			definedOnly({
+			{
 				...query,
 				fromName: from.label || undefined,
 				toName: to.label || undefined,
 				fromPos: toPosString(from),
 				toPos: toPosString(to)
-			}),
+			},
 			{
 				selectedItinerary: itinerary,
 				selectedStop: replace ? undefined : page.state.selectedStop,
@@ -456,8 +452,8 @@
 	let requireBikeTransport = $state(urlParams?.get('requireBikeTransport') == 'true');
 	let requireCarTransport = $state(urlParams?.get('requireCarTransport') == 'true');
 	let noCompulsoryReservation = $state(urlParams?.get('noCompulsoryReservation') == 'true');
-	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') != 'false');
-	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') != 'false');
+	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') == 'true');
+	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') == 'true');
 	let minimizeWithout = $state<Mode[]>(getUrlArray('minimizeWithout') as Mode[]);
 	let transitModes = $state<Mode[]>(
 		getUrlArray('transitModes', defaultQuery.transitModes) as Mode[]
@@ -615,7 +611,7 @@
 	let baseQuery = $derived(
 		from.match && to.match && !advancedOptionsOpen
 			? ({
-					query: omitDefaults({
+					query: {
 						time: time.toISOString(),
 						fromPlace: toPlaceString(from),
 						toPlace: toPlaceString(to),
@@ -684,7 +680,7 @@
 						algorithm,
 						via: via ? via.map((v) => v.match?.id) : undefined,
 						viaMinimumStay
-					} as PlanData['query'])
+					} as PlanData['query']
 				} as PlanData)
 			: undefined
 	);
@@ -838,7 +834,8 @@
 				...q,
 				...(q.fromPlace == from.label ? {} : { fromName: from.label }),
 				...(q.toPlace == to.label ? {} : { toName: to.label }),
-				...definedOnly({ fromPos: toPosString(from), toPos: toPosString(to) }),
+				fromPos: toPosString(from),
+				toPos: toPosString(to),
 				...viaLabels
 			},
 			{ activeTab: 'connections' },
@@ -904,7 +901,7 @@
 					{
 						...q,
 						...(q.one == one.label ? {} : { oneName: one.label }),
-						...definedOnly({ onePos: toPosString(one) }),
+						onePos: toPosString(one),
 						maxTravelTime: q.maxTravelTime * 60,
 						isochronesOpacity
 					},
