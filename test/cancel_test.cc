@@ -132,7 +132,10 @@ TEST(cancel, conditions_follow_operation_across_threads) {
     return [&, is_cancelled]() {
       ctx::cancel_when([is_cancelled]() { return is_cancelled; });
       for (auto i = 0; i != 200; ++i) {
-        ctx_call(ctx_data{}, []() { return 0; })->val();  // suspends
+        ctx_call(ctx_data{}, []() {
+          std::this_thread::sleep_for(50us);  // lets other threads resume us
+          return 0;
+        })->val();
         {
           auto const lock = std::scoped_lock{mutex};
           threads.insert(std::this_thread::get_id());
