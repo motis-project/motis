@@ -1336,7 +1336,10 @@ api::plan_response routing_post::operator()(
                          .tz_ = tz_,
                          .odm_bounds_ = odm_bounds_,
                          .ride_sharing_bounds_ = ride_sharing_bounds_,
-                         .metrics_ = metrics_
+                         .metrics_ = metrics_,
+                         .t_ = t_,
+                         .f_ = f_,
+                         .r_ = r_
 #if defined(NIGIRI_CUDA)
                          ,
                          .gpu_pool_ = gpu_pool_

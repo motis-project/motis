@@ -142,6 +142,9 @@ struct routing {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
+  adr::typeahead const* t_;
+  adr::formatter const* f_;
+  adr::reverse const* r_;
 #if defined(NIGIRI_CUDA)
   gpu_search_pool* gpu_pool_{nullptr};
 #endif
@@ -171,6 +174,9 @@ struct routing_post {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
+  adr::typeahead const* t_;
+  adr::formatter const* f_;
+  adr::reverse const* r_;
 #if defined(NIGIRI_CUDA)
   gpu_search_pool* gpu_pool_{nullptr};
 #endif
