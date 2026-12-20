@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Bug, X, LoaderCircle } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { t } from '$lib/i18n/translation';
 	import GeoJSON from '$lib/map/GeoJSON.svelte';
 	import Layer from '$lib/map/Layer.svelte';
 	import {
@@ -172,6 +173,8 @@
 <Button
 	size="icon"
 	variant={debug ? 'default' : 'outline'}
+	aria-label={t.debugModeTitle}
+	title={t.debugModeTitle}
 	onclick={() => {
 		debug = !debug;
 	}}

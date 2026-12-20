@@ -199,6 +199,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Réinitialiser vers le nord',
 	showMyLocation: 'Afficher ma position',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Afficher / masquer le dénivelé',
 	routes: (n: number) => {
 		switch (n) {

@@ -1360,7 +1360,8 @@
 				<Button
 					size="icon"
 					variant={showRoutes ? 'default' : 'outline'}
-					aria-label="Toggle routes overlay"
+					aria-label={t.routesOverlayTitle}
+					title={t.routesOverlayTitle}
 					onclick={() => {
 						showRoutes = !showRoutes;
 					}}
