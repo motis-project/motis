@@ -26,6 +26,8 @@
 #include "utl/to_vec.h"
 #include "utl/visit.h"
 
+#include "geo/latlng.h"
+
 #include "osr/lookup.h"
 #include "osr/platforms.h"
 #include "osr/routing/profile.h"
@@ -37,6 +39,7 @@
 #include "nigiri/constants.h"
 #include "nigiri/for_each_meta.h"
 #include "nigiri/location_match_mode.h"
+#include "nigiri/routing/get_fastest_direct.h"
 #include "nigiri/routing/limits.h"
 #include "nigiri/routing/pareto_set.h"
 #include "nigiri/routing/query.h"
@@ -756,7 +759,8 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
 }
 
 void remove_slower_than_fastest_direct(n::routing::query& q) {
-  if (!q.fastest_direct_) {
+  if (!q.fastest_direct_ ||
+      *q.fastest_direct_ == n::routing::kUnreachableDirect) {
     return;
   }
 
@@ -794,6 +798,22 @@ void remove_slower_than_fastest_direct(n::routing::query& q) {
   for (auto& [k, v] : q.td_dest_) {
     utl::erase_if(v, worse_than_fastest_direct(min_start));
   }
+}
+
+constexpr auto const kMaxEstimatedDirectDistance = 500.0;
+
+std::optional<n::duration_t> fastest_direct_bound(
+    n::duration_t const fastest_direct,
+    api::Place const& from,
+    api::Place const& to) {
+  if (fastest_direct != kInfinityDuration) {
+    return fastest_direct;
+  }
+  if (geo::distance({from.lat_, from.lon_}, {to.lat_, to.lon_}) >
+      kMaxEstimatedDirectDistance) {
+    return n::routing::kUnreachableDirect;
+  }
+  return std::nullopt;
 }
 
 std::vector<n::routing::via_stop> get_via_stops(
@@ -1136,9 +1156,7 @@ api::plan_response routing::route(api::plan_params const& query,
         .transfer_time_settings_ = get_transfer_time_settings(*tt_, query),
         .via_stops_ = get_via_stops(*tt_, *tags_, query.via_,
                                     query.viaMinimumStay_, query.arriveBy_),
-        .fastest_direct_ = fastest_direct == kInfinityDuration
-                               ? std::nullopt
-                               : std::optional{fastest_direct},
+        .fastest_direct_ = fastest_direct_bound(fastest_direct, from_p, to_p),
         .fastest_direct_factor_ = query.fastestDirectFactor_,
         .slow_direct_ = query.slowDirect_,
         .fastest_slow_direct_factor_ = query.fastestSlowDirectFactor_};

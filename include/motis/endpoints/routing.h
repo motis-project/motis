@@ -54,6 +54,11 @@ std::vector<api::ModeEnum> deduplicate(std::vector<api::ModeEnum>);
 
 void remove_slower_than_fastest_direct(nigiri::routing::query&);
 
+std::optional<nigiri::duration_t> fastest_direct_bound(
+    nigiri::duration_t fastest_direct,
+    api::Place const& from,
+    api::Place const& to);
+
 struct routing {
   static inline bool use_gpu_cpu_comparison_{false};  // for tests
 
