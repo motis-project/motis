@@ -24,7 +24,6 @@ def update_timetable_config(path):
     with open(path, 'r') as file:
         config = yaml.safe_load(file)
 
-    # config['timetable']['tb'] = True
     config['timetable']['first_day'] = '2025-10-04'
 
     with open(path, 'w') as file:

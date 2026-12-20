@@ -2305,7 +2305,7 @@ export type PlanData = {
         /**
          * algorithm to use
          */
-        algorithm?: 'RAPTOR' | 'PONG' | 'TB' | 'BMRAPP';
+        algorithm?: 'RAPTOR' | 'PONG' | 'BMRAPP';
         /**
          * Optional. Default is `false`.
          *

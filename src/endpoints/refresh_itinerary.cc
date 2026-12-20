@@ -33,7 +33,6 @@ ep::routing make_routing(Endpoint const& ep) {
                      .pl_ = ep.pl_,
                      .elevations_ = ep.elevations_,
                      .tt_ = &ep.tt_,
-                     .tbd_ = ep.tbd_,
                      .tags_ = &ep.tags_,
                      .loc_tree_ = &ep.loc_tree_,
                      .fa_ = ep.fa_,

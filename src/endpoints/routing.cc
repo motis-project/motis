@@ -48,9 +48,6 @@
 #include "nigiri/routing/raptor/pong.h"
 #include "nigiri/routing/raptor/raptor_state.h"
 #include "nigiri/routing/raptor_search.h"
-#include "nigiri/routing/tb/query_engine.h"
-#include "nigiri/routing/tb/tb_data.h"
-#include "nigiri/routing/tb/tb_search.h"
 #if defined(NIGIRI_CUDA)
 #include "nigiri/routing/gpu/raptor.h"
 #endif
@@ -1233,8 +1230,7 @@ api::plan_response routing::route(api::plan_params const& query,
     }
     while (true) {
 #if defined(NIGIRI_CUDA)
-      if (algorithm != api::algorithmEnum::TB && !mc_applicable &&
-          gpu_supported && gpu_pool_ != nullptr &&
+      if (!mc_applicable && gpu_supported && gpu_pool_ != nullptr &&
           run_on_gpu(/*use_pong=*/pong_applicable &&
                      algorithm == api::algorithmEnum::PONG)) {
         gpu_used = true;
@@ -1296,20 +1292,11 @@ api::plan_response routing::route(api::plan_params const& query,
           algorithm = api::algorithmEnum::RAPTOR;
           continue;
         }
-      } else if (algorithm == api::algorithmEnum::RAPTOR || tbd_ == nullptr ||
-                 (rtt != nullptr && rtt->n_rt_transports() != 0U) ||
-                 query.arriveBy_ || q.prf_idx_ != tbd_->prf_idx_ ||
-                 q.allowed_claszes_ != n::routing::all_clasz_allowed() ||
-                 !q.td_start_.empty() || !q.td_dest_.empty() ||
-                 !q.transfer_time_settings_.default_ || !q.via_stops_.empty() ||
-                 q.required_filters_ != 0U) {
+      } else {
         auto raptor_state = n::routing::raptor_state{};
         r = n::routing::raptor_search(
             *tt_, rtt, search_state, raptor_state, q,
             query.arriveBy_ ? n::direction::kBackward : n::direction::kForward);
-      } else {
-        auto tb_state = n::routing::tb::query_state{*tt_, *tbd_};
-        r = n::routing::tb::tb_search(*tt_, search_state, tb_state, q);
       }
       break;
     }
@@ -1446,7 +1433,6 @@ api::plan_response routing_post::operator()(
                          .pl_ = pl_,
                          .elevations_ = elevations_,
                          .tt_ = tt_,
-                         .tbd_ = tbd_,
                          .tags_ = tags_,
                          .loc_tree_ = loc_tree_,
                          .fa_ = fa_,
