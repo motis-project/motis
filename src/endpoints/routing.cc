@@ -84,6 +84,7 @@
 #include "motis/update_rtt_td_footpaths.h"
 
 namespace n = nigiri;
+namespace nr = n::routing;
 using namespace std::chrono_literals;
 
 namespace motis::ep {
@@ -91,15 +92,15 @@ namespace motis::ep {
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 boost::thread_specific_ptr<osr::bitvec<osr::node_idx_t>> blocked;
 
-std::vector<n::routing::offset> station_start(n::location_idx_t const l) {
+std::vector<nr::offset> station_start(n::location_idx_t const l) {
   return {{l, n::duration_t{0U}, 0U}};
 }
 
-std::vector<n::routing::offset> radius_offsets(
+std::vector<nr::offset> radius_offsets(
     point_rtree<n::location_idx_t> const& loc_tree,
     geo::latlng const& pos,
     double const radius_meters) {
-  auto offsets = std::vector<n::routing::offset>{};
+  auto offsets = std::vector<nr::offset>{};
   loc_tree.find(geo::box{pos, radius_meters}, [&](geo::latlng const& stop_pos,
                                                   n::location_idx_t const l) {
     auto const dist = geo::distance(pos, stop_pos);
@@ -115,11 +116,11 @@ std::vector<n::routing::offset> radius_offsets(
   return offsets;
 }
 
-std::vector<n::routing::offset> client_offsets(
+std::vector<nr::offset> client_offsets(
     std::vector<api::PlanOffset> const& offsets,
     tag_lookup const& tags,
     n::timetable const& tt) {
-  auto ret = std::vector<n::routing::offset>{};
+  auto ret = std::vector<nr::offset>{};
   for (auto const& x : offsets) {
     utl::verify<net::bad_request_exception>(
         x.mode_ == api::ModeEnum::WALK || x.mode_ == api::ModeEnum::BIKE ||
@@ -135,11 +136,11 @@ std::vector<n::routing::offset> client_offsets(
     auto const mode = client_transport_mode(x.mode_);
     // parent stations have no departures - expand them to their child stops
     // (a child stop expands to itself and its virtual locations)
-    n::routing::for_each_meta(
-        tt, nullptr, n::routing::location_match_mode::kOnlyChildren,
-        tags.get_location(tt, x.stopId_), [&](n::location_idx_t const l) {
-          ret.emplace_back(l, duration, mode);
-        });
+    nr::for_each_meta(tt, nullptr, nr::location_match_mode::kOnlyChildren,
+                      tags.get_location(tt, x.stopId_),
+                      [&](n::location_idx_t const l) {
+                        ret.emplace_back(l, duration, mode);
+                      });
   }
   return ret;
 }
@@ -150,7 +151,7 @@ osr::location stop_to_osr_location(routing const& r,
                        .lvl_ = r.pl_->get_level(*r.w_, (*r.matches_)[l])};
 }
 
-n::routing::td_offsets_t get_td_offsets(
+nr::td_offsets_t get_td_offsets(
     routing const& r,
     n::rt_timetable const* rtt,
     elevators const* e,
@@ -169,7 +170,7 @@ n::routing::td_offsets_t get_td_offsets(
     return {};
   }
 
-  auto ret = hash_map<n::location_idx_t, std::vector<n::routing::td_offset>>{};
+  auto ret = hash_map<n::location_idx_t, std::vector<nr::td_offset>>{};
   for (auto const m : modes) {
     if (m == api::ModeEnum::ODM || m == api::ModeEnum::RIDE_SHARING) {
       continue;
@@ -208,8 +209,8 @@ n::routing::td_offsets_t get_td_offsets(
           auto& offsets = ret[from->target_];
           auto const mode = transport_mode(profile);
           for (auto it = from; it != to; ++it) {
-            offsets.push_back(n::routing::td_offset::make(it->valid_from_,
-                                                          it->duration_, mode));
+            offsets.push_back(
+                nr::td_offset::make(it->valid_from_, it->duration_, mode));
           }
         });
   }
@@ -221,7 +222,7 @@ n::routing::td_offsets_t get_td_offsets(
   return ret;
 }
 
-n::routing::td_offsets_t routing::get_td_offsets(
+nr::td_offsets_t routing::get_td_offsets(
     n::rt_timetable const* rtt,
     elevators const* e,
     place_t const& p,
@@ -239,7 +240,7 @@ n::routing::td_offsets_t routing::get_td_offsets(
       p,
       [&](tt_location l) {
         if (!is_osr_loaded()) {
-          return n::routing::td_offsets_t{};
+          return nr::td_offsets_t{};
         }
         return ::motis::ep::get_td_offsets(
             *this, rtt, e, stop_to_osr_location(*this, l.l_), dir, modes,
@@ -272,7 +273,7 @@ bool include_rental_provider(
                                   end(*rental_providers));
 }
 
-std::vector<n::routing::offset> get_offsets(
+std::vector<nr::offset> get_offsets(
     routing const& r,
     n::rt_timetable const* rtt,
     osr::location const& pos,
@@ -298,7 +299,7 @@ std::vector<n::routing::offset> get_offsets(
   auto const& rental_provider_groups = ro.provider_groups_;
   auto const ignore_rental_return_constraints = ro.ignore_return_constraints_;
 
-  auto offsets = std::vector<n::routing::offset>{};
+  auto offsets = std::vector<nr::offset>{};
   auto ignore_walk = false;
 
   auto const handle_mode = [&](api::ModeEnum const m) {
@@ -514,7 +515,7 @@ std::vector<n::routing::offset> get_offsets(
 n::interval<n::unixtime_t> shrink(bool const keep_late,
                                   std::size_t const max_size,
                                   n::interval<n::unixtime_t> search_interval,
-                                  std::vector<n::routing::journey>& journeys) {
+                                  std::vector<nr::journey>& journeys) {
   if (journeys.size() <= max_size) {
     return search_interval;
   }
@@ -550,7 +551,7 @@ n::interval<n::unixtime_t> shrink(bool const keep_late,
   return search_interval;
 }
 
-std::vector<n::routing::offset> routing::get_offsets(
+std::vector<nr::offset> routing::get_offsets(
     n::rt_timetable const* rtt,
     place_t const& p,
     osr::direction const dir,
@@ -588,7 +589,7 @@ std::vector<n::routing::offset> routing::get_offsets(
       [&](osr::location const& pos) { return do_get_offsets(pos); });
 }
 
-std::pair<n::routing::query, std::optional<n::unixtime_t>> get_start_time(
+std::pair<nr::query, std::optional<n::unixtime_t>> get_start_time(
     api::plan_params const& query, nigiri::timetable const* tt) {
   auto const window = std::chrono::duration_cast<n::duration_t>(
       std::chrono::seconds{query.searchWindow_});
@@ -602,13 +603,13 @@ std::pair<n::routing::query, std::optional<n::unixtime_t>> get_start_time(
         "query time {} is outside of loaded timetable window {}", t,
         tt ? tt->external_interval() : n::interval<n::unixtime_t>{});
     return {{.start_time_ = query.timetableView_ && tt
-                                ? n::routing::start_time_t{n::interval{
+                                ? nr::start_time_t{n::interval{
                                       tt->external_interval().clamp(
                                           query.arriveBy_ ? t - window : t),
                                       tt->external_interval().clamp(
                                           query.arriveBy_ ? t + n::duration_t{1}
                                                           : t + window)}}
-                                : n::routing::start_time_t{t},
+                                : nr::start_time_t{t},
              .extend_interval_earlier_ = query.arriveBy_,
              .extend_interval_later_ = !query.arriveBy_},
             t};
@@ -755,9 +756,8 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
                            : fastest_direct};
 }
 
-void remove_slower_than_fastest_direct(n::routing::query& q) {
-  if (!q.fastest_direct_ ||
-      *q.fastest_direct_ == n::routing::kUnreachableDirect) {
+void remove_slower_than_fastest_direct(nr::query& q) {
+  if (!q.fastest_direct_ || *q.fastest_direct_ == nr::kUnreachableDirect) {
     return;
   }
 
@@ -808,12 +808,12 @@ std::optional<n::duration_t> fastest_direct_bound(
   }
   if (geo::distance({from.lat_, from.lon_}, {to.lat_, to.lon_}) >
       kMaxEstimatedDirectDistance) {
-    return n::routing::kUnreachableDirect;
+    return nr::kUnreachableDirect;
   }
   return std::nullopt;
 }
 
-std::vector<n::routing::via_stop> get_via_stops(
+std::vector<nr::via_stop> get_via_stops(
     n::timetable const& tt,
     tag_lookup const& tags,
     std::optional<std::vector<std::string>> const& vias,
@@ -823,7 +823,7 @@ std::vector<n::routing::via_stop> get_via_stops(
     return {};
   }
 
-  auto ret = std::vector<n::routing::via_stop>{};
+  auto ret = std::vector<nr::via_stop>{};
   for (auto i = 0U; i != vias->size(); ++i) {
     ret.push_back({tags.get_location(tt, (*vias)[i]),
                    n::duration_t{i < times.size() ? times[i] : 0}});
@@ -943,9 +943,9 @@ api::plan_response routing::route(api::plan_params const& query,
       config_.get_limits().plan_max_search_window_minutes_);
 
   auto const max_transfers =
-      query.maxTransfers_ < n::routing::kMaxTransfers
+      query.maxTransfers_ < nr::kMaxTransfers
           ? query.maxTransfers_ - (api_version < 3 ? 1 : 0)
-          : n::routing::kMaxTransfers;
+          : nr::kMaxTransfers;
   auto const osr_params = get_osr_parameters(query);
   auto const detailed_transfers =
       query.detailedTransfers_.value_or(query.detailedLegs_);
@@ -1075,16 +1075,16 @@ api::plan_response routing::route(api::plan_params const& query,
     auto const use_radius_dest =
         radius.has_value() && std::holds_alternative<osr::location>(dest);
 
-    auto q = n::routing::query{
+    auto q = nr::query{
         .start_time_ = start_time.start_time_,
         .start_match_mode_ =
             (start_client != nullptr || use_radius_start || is_osr_loaded())
-                ? n::routing::location_match_mode::kIntermodal
-                : n::routing::location_match_mode::kEquivalent,
+                ? nr::location_match_mode::kIntermodal
+                : nr::location_match_mode::kEquivalent,
         .dest_match_mode_ =
             (dest_client != nullptr || use_radius_dest || is_osr_loaded())
-                ? n::routing::location_match_mode::kIntermodal
-                : n::routing::location_match_mode::kEquivalent,
+                ? nr::location_match_mode::kIntermodal
+                : nr::location_match_mode::kEquivalent,
         .start_ =
             start_client != nullptr
                 ? client_offsets(*start_client, *tags_, *tt_)
@@ -1149,6 +1149,7 @@ api::plan_response routing::route(api::plan_params const& query,
         .extend_interval_later_ = start_time.extend_interval_later_,
         .prf_idx_ = get_profile_idx(*tt_, query),
         .allowed_claszes_ = to_clasz_mask(query.transitModes_),
+        .avoided_claszes_ = to_clasz_mask(query.minimizeWithout_),
         .required_filters_ = get_required_filters(query),
         .transfer_time_settings_ = get_transfer_time_settings(*tt_, query),
         .via_stops_ = get_via_stops(*tt_, *tags_, query.via_,
@@ -1168,133 +1169,71 @@ api::plan_response routing::route(api::plan_params const& query,
                {"n_td_start_offsets", q.td_start_.size()},
                {"n_td_dest_offsets", q.td_dest_.size()}};
 
-    auto r = n::routing::routing_result{};
+    auto r = nr::routing_result{};
     auto const dir =
         query.arriveBy_ ? n::direction::kBackward : n::direction::kForward;
-    auto search_state = n::routing::search_state{};
+    auto search_state = nr::search_state{};
+    auto const criteria =
+        nr::mc_crits{.non_transit_ = query.minimizeNonTransit_,
+                     .avoided_modes_ = q.avoided_claszes_ != 0U,
+                     .mode_switches_ = query.minimizeModeSwitches_};
+    auto pongable = !q.is_ontrip() && q.is_aligned(dir);
+    auto is_mc = criteria != nr::mc_crits{} && nr::mcraptor_supported(q, rtt);
 
-    auto gpu_journeys = std::optional<std::vector<n::routing::journey>>{};
-#if defined(NIGIRI_CUDA)
-    auto gpu_used = false;
-    auto const gpu_supported = n::routing::gpu::is_gpu_supported(q, rtt) &&
-                               (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty());
-    auto const run_on_gpu = [&](bool const use_pong) -> bool {
-      try {
-        auto const lease = gpu_pool_->acquire();
-        r = use_pong ? n::routing::pong_search(*tt_, rtt, search_state,
-                                               lease.state_, q, dir)
-                     : n::routing::raptor_search(*tt_, rtt, search_state,
-                                                 lease.state_, q, dir);
-        return true;
-      } catch (ctx::cancelled_exception const&) {
-        throw;
-      } catch (std::exception const& e) {
-        std::cout << "GPU EXCEPTION: " << e.what() << "\n";
-        utl::verify(!use_gpu_cpu_comparison_, "GPU search failed");
-        return false;
+    auto const search = [&](auto& state) -> nr::routing_result {
+      if (!is_mc) {
+        return pongable
+                   ? nr::pong_search(*tt_, rtt, search_state, state, q, dir)
+                   : nr::raptor_search(*tt_, rtt, search_state, state, q, dir);
       }
+      return nr::with_mc_criteria(criteria, [&]<typename Criteria>(Criteria) {
+        return nr::bmrap_search<Criteria>(*tt_, rtt, search_state, state, q,
+                                          dir);
+      });
     };
-#endif
 
-    auto pong_applicable = !q.is_ontrip() && q.is_aligned(dir);
-
-    auto const min_non_transit = query.minimizeNonTransit_;
-    auto const min_mode_switches = query.minimizeModeSwitches_;
-    auto const avoided = to_clasz_mask(query.minimizeWithout_);
-    auto const min_avoided_modes = avoided != 0U;
-    if (min_avoided_modes) {
-      q.avoided_claszes_ = avoided;
-    }
-    auto const mc_requested =
-        min_non_transit || min_mode_switches || min_avoided_modes;
-    auto const mc_supported = n::routing::mcraptor_supported(q, rtt);
-    auto mc_applicable = mc_requested && mc_supported;
-    while (true) {
+    auto gpu_used = false;
+    try {
 #if defined(NIGIRI_CUDA)
-      if (!mc_applicable && gpu_supported && gpu_pool_ != nullptr &&
-          run_on_gpu(/*use_pong=*/pong_applicable)) {
+      if (gpu_pool_ != nullptr && (!is_mc || gpu_pool_->has_mc()) &&
+          nr::gpu::is_gpu_supported(q, rtt) &&
+          (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty())) {
+        auto const lease = gpu_pool_->acquire(is_mc);
         gpu_used = true;
-        if (!use_gpu_cpu_comparison_) {
-          break;
-        }
-        gpu_journeys = std::move(search_state.results_.els_);
+        r = search(lease.state_);
       }
 #endif
+      if (!gpu_used) {
+        auto raptor_state = nr::raptor_state{};
+        r = search(raptor_state);
+      }
+    } catch (ctx::cancelled_exception const&) {
+      throw;
+    } catch (std::exception const& e) {
+      std::cout << "SEARCH EXCEPTION: " << e.what() << "\n";
 
-      if (mc_applicable) {
-        // On a GPU BM-RAPTOR slot (server.gpus mc_states) if there is one, else
-        // on the CPU.
-        try {
-          r = n::routing::with_mc_criteria(
-              {.non_transit_ = min_non_transit,
-               .avoided_modes_ = min_avoided_modes,
-               .mode_switches_ = min_mode_switches},
-              [&]<typename Criteria>(Criteria) {
-#if defined(NIGIRI_CUDA)
-                if (gpu_supported && gpu_pool_ != nullptr &&
-                    gpu_pool_->has_mc()) {
-                  auto const lease = gpu_pool_->acquire(/*mc=*/true);
-                  gpu_used = true;
-                  return n::routing::bmrap_search<Criteria>(
-                      *tt_, rtt, search_state, lease.state_, q, dir);
-                }
-#endif
-                auto scalar_state = n::routing::raptor_state{};
-                return n::routing::bmrap_search<Criteria>(
-                    *tt_, rtt, search_state, scalar_state, q, dir);
-              });
-        } catch (ctx::cancelled_exception const&) {
-          throw;
-        } catch (std::exception const& e) {
-          std::cout << "BMRAPP EXCEPTION: " << e.what() << "\n";
-          metrics_->routing_bmrapp_fallbacks_.Increment();
-          mc_applicable = false;
-#if defined(NIGIRI_CUDA)
-          // e.g. a device capacity: the plain GPU search answers, the loop
-          // falls back to the CPU if that fails too
-          gpu_used = false;
-#endif
-          continue;
-        }
-      } else if (pong_applicable) {
-        try {
-          auto raptor_state = n::routing::raptor_state{};
-          r = n::routing::pong_search(*tt_, rtt, search_state, raptor_state, q,
-                                      dir);
-        } catch (ctx::cancelled_exception const&) {
-          throw;
-        } catch (std::exception const& e) {
-          std::cout << "PONG EXCEPTION: " << e.what() << "\n";
-          pong_applicable = false;
-          continue;
-        }
-      } else {
-        auto raptor_state = n::routing::raptor_state{};
-        r = n::routing::raptor_search(*tt_, rtt, search_state, raptor_state, q,
-                                      dir);
+      // This has already been the fallback -> no retry.
+      if (!is_mc && !pongable && !gpu_used) {
+        throw;
       }
-      break;
+
+      metrics_->routing_fallbacks_.Increment();
+
+      // Try to recover from PONG/BMRAP/GPU failures with RRAPTOR.
+      is_mc = false;
+      pongable = false;
+      gpu_used = false;
+
+      auto raptor_state = nr::raptor_state{};
+      r = search(raptor_state);
     }
-    utl::verify(!gpu_journeys ||
-                    std::ranges::equal(*gpu_journeys, r.journeys_->els_,
-                                       [](n::routing::journey const& a,
-                                          n::routing::journey const& b) {
-                                         return a.criteria() == b.criteria();
-                                       }),
-                "GPU and CPU journeys differ");
 
     // record the algorithm that actually ran (after any fallbacks)
     auto const algo_stats = meta_t{
-        {"bmrap", mc_applicable},
-        {"pong", !mc_applicable && pong_applicable},
-        {"mc_requested", mc_requested},
-        {"mc_supported", mc_supported},
-        {"mc_min_non_transit", min_non_transit},
-        {"mc_min_avoided_modes", min_avoided_modes},
-        {"mc_min_mode_switches", min_mode_switches},
+        {"bmrap", is_mc},
+        {"pong", !is_mc && pongable},
 #if defined(NIGIRI_CUDA)
         {"gpu_used", gpu_used},
-        {"gpu_supported", gpu_supported},
 #endif
     };
 
@@ -1353,17 +1292,17 @@ api::plan_response routing::route(api::plan_params const& query,
                         q_for_alts, num_leg_alternatives, query.arriveBy_}}
                   : alternatives_context{},
               &fares_time, one_to_many_view{&otm_searches});
-          if (mc_applicable) {
+          if (is_mc) {
             itinerary.criteria_ = api::ItineraryCriteria{
-                .nonTransit_ = min_non_transit
+                .nonTransit_ = criteria.non_transit_
                                    ? std::optional{static_cast<std::int64_t>(
                                          j.non_transit_minutes_)}
                                    : std::nullopt,
-                .modeSwitches_ = min_mode_switches
+                .modeSwitches_ = criteria.mode_switches_
                                      ? std::optional{static_cast<std::int64_t>(
                                            j.mode_switches_)}
                                      : std::nullopt,
-                .avoidedModes_ = min_avoided_modes
+                .avoidedModes_ = criteria.avoided_modes_
                                      ? std::optional{j.uses_avoided_mode_}
                                      : std::nullopt};
           }

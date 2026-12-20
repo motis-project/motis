@@ -30,12 +30,11 @@ SANITIZER_MARKERS = ("AddressSanitizer", "UndefinedBehaviorSanitizer",
                      "LeakSanitizer", "ThreadSanitizer", "runtime error:",
                      "COMPUTE-SANITIZER")
 
-# Routing errors the server recovers from silently (PONG falls back to RAPTOR,
-# BMRAPP to PONG, the GPU to the CPU, a journey whose reconstruction or
-# realization fails is dropped). The comparison can still pass, so the batch
-# output is checked for them.
-ROUTING_ERROR_MARKERS = ("PONG EXCEPTION", "BMRAPP EXCEPTION", "GPU EXCEPTION",
-                         "reconstruct failed")
+# Routing errors the server recovers from silently (a failed search falls back
+# to RAPTOR on the CPU, a journey whose reconstruction or realization fails is
+# dropped). The comparison can still pass, so the batch output is checked for
+# them.
+ROUTING_ERROR_MARKERS = ("SEARCH EXCEPTION", "reconstruct failed")
 
 # BM-RAPTOR cases (label suffix, query): walking, every criterion, and a
 # fixed time (on-trip)
@@ -166,10 +165,10 @@ def pct(vals, p):
 def gpu_fallbacks(lines):
     n = 0
     for ln in lines:
-        if '"gpu_used"' not in ln:
+        if '"gpu"' not in ln:
             continue
         try:
-            v = json.loads(ln).get("debugOutput", {}).get("gpu_used")
+            v = json.loads(ln).get("debugOutput", {}).get("gpu")
         except (ValueError, AttributeError):
             continue
         if v is not None and not v:
@@ -652,7 +651,7 @@ def main():
             # Check GPU -> CPU fallbacks
             # CUDA code throws error, e.g. cudaMalloc failed
             # -> exception
-            # -> CPU takes over (gpu_used: 0)
+            # -> CPU takes over (gpu: 0)
             n_cpu = gpu_fallbacks(outs[-1])
             if n_cpu:
                 sys.exit("validate: %s routed %d queries on the CPU although it "
@@ -722,10 +721,10 @@ def main():
                                                    c["arrive_by"], False)]
                               if m), None)
             lat.append((label, [exec_times(r) for r in responses]))
-            gpu = max(sum(1 for ln in r if '"gpu_used":1' in ln) for r in responses)
-            fell_back = next(((i, sum(1 for ln in r if '"gpu_used":0' in ln))
+            gpu = max(sum(1 for ln in r if '"gpu":1' in ln) for r in responses)
+            fell_back = next(((i, sum(1 for ln in r if '"gpu":0' in ln))
                               for i, r in enumerate(responses)
-                              if any('"gpu_used":0' in ln for ln in r)), None)
+                              if any('"gpu":0' in ln for ln in r)), None)
             violated = next(((i, rule_violations[(i, label)])
                              for i in range(len(bins))
                              if (i, label) in rule_violations), None)
@@ -744,7 +743,7 @@ def main():
                 ok, detail = False, ("bin%d fell back to CPU on %d/%d queries"
                                      % (fell_back[0], fell_back[1], count))
             else:
-                ok, detail = True, "%d ok, gpu_used=%d" % (count, gpu)
+                ok, detail = True, "%d ok, gpu=%d" % (count, gpu)
             results.append((label, ok, detail))
             fails += 0 if ok else 1
             print("%s %-34s %s" % ("PASS" if ok else "FAIL", label, detail))

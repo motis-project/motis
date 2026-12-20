@@ -196,7 +196,7 @@ TEST(motis, plan_pong_passes_cancellation_through) {
   EXPECT_EQ((std::map<std::string, std::string>{{"closed_once", "cancelled"},
                                                 {"timeout", "timeout"}}),
             results);
-  EXPECT_FALSE(out.str().contains("PONG EXCEPTION")) << out.str();
+  EXPECT_FALSE(out.str().contains("SEARCH EXCEPTION")) << out.str();
 }
 
 TEST(motis, transfer_time_factor_below_one_ignored_without_osm) {

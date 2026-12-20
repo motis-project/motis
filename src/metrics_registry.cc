@@ -30,10 +30,10 @@ metrics_registry::metrics_registry(
                                   .Help("Number of journey results")
                                   .Register(registry_)
                                   .Add({})},
-      routing_bmrapp_fallbacks_{
+      routing_fallbacks_{
           prometheus::BuildCounter()
-              .Name("motis_routing_bmrapp_fallbacks_total")
-              .Help("BMRAPP searches that threw, answered by the fallback")
+              .Name("motis_routing_fallbacks_total")
+              .Help("Searches that threw, answered by the CPU RAPTOR fallback")
               .Register(registry_)
               .Add({})},
       routing_odm_journeys_found_{
