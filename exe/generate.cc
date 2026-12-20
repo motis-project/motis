@@ -9,6 +9,7 @@
 #include <numeric>
 #include <optional>
 #include <ranges>
+#include <span>
 
 #include "conf/configuration.h"
 
@@ -102,6 +103,27 @@ n::location_idx_t random_stop(n::timetable const& tt,
     s = rand_in(stops);
   } while (!n::any_route_at(tt, s));
   return s;
+}
+
+// picks a stop from stops with probability proportional to its
+// weight, falling back to a uniform pick if all weights are zero.
+n::location_idx_t weighted_pick(std::span<n::location_idx_t const> stops,
+                                std::vector<std::uint64_t> const& weight) {
+  auto total = std::uint64_t{0U};
+  for (auto const l : stops) {
+    total += weight[to_idx(l)];
+  }
+  if (total == 0U) {
+    return rand_in(stops);
+  }
+  auto x = rand_in(std::uint64_t{0U}, total);
+  for (auto const l : stops) {
+    if (x < weight[to_idx(l)]) {
+      return l;
+    }
+    x -= weight[to_idx(l)];
+  }
+  return stops.back();
 }
 
 n::interval<date::sys_days> busiest_window(n::timetable const& tt,
@@ -323,6 +345,9 @@ int generate(int ac, char** av) {
   utl::verify(c.timetable_.has_value(), "timetable required");
   utl::verify(!modes || c.use_street_routing(),
               "intermodal requires street routing");
+  utl::verify(!use_flex || !event_weighted,
+              "--event_weighted is not supported with FLEX (from_place is a "
+              "flex seed)");
 
   auto d = data{data_path, c};
   utl::verify(d.tt_, "timetable required");
@@ -350,6 +375,9 @@ int generate(int ac, char** av) {
                d.tt_->external_interval());
 
   auto const in_bounds = [&](auto const& pos) {
+    if (bbox_filter.has_value() && !bbox_filter->contains(pos)) {
+      return false;
+    }
     if (bounds == nullptr) {
       return true;
     }
@@ -407,8 +435,7 @@ int generate(int ac, char** av) {
     };
 
     auto const in_odm_bounds = [&](auto const& pos) {
-      return (!use_odm_bounds || d.odm_bounds_->contains(pos)) &&
-             (!bbox_filter.has_value() || bbox_filter->contains(pos));
+      return !use_odm_bounds || d.odm_bounds_->contains(pos);
     };
 
     for (auto i = osr::node_idx_t{0U}; i < d.w_->n_nodes(); ++i) {
@@ -448,8 +475,7 @@ int generate(int ac, char** av) {
       auto const pos = d.tt_->locations_.coordinates_[l];
 
       if (!in_bounds(pos) ||
-          (use_odm_bounds && !d.odm_bounds_->contains(pos)) ||
-          (bbox_filter.has_value() && !bbox_filter->contains(pos))) {
+          (use_odm_bounds && !d.odm_bounds_->contains(pos))) {
         continue;
       }
       if (d.tt_->locations_.is_virt(l)) {
@@ -460,7 +486,7 @@ int generate(int ac, char** av) {
     return v;
   }();
 
-  if (bounds != nullptr || src_filter) {
+  if (bounds != nullptr || bbox_filter.has_value() || src_filter) {
     fmt::println("eligible: {}/{} stops", master_stops.size(),
                  d.tt_->n_locations());
   }
@@ -509,22 +535,6 @@ int generate(int ac, char** av) {
       }
     }
   }
-
-  // cumulative departure weight over master_stops, used to sample from_place
-  // in O(log n) via binary search (master_stops itself is never reordered).
-  auto const dep_cum = [&] {
-    auto v = std::vector<std::uint64_t>{};
-    if (!event_weighted) {
-      return v;
-    }
-    v.reserve(master_stops.size());
-    auto acc = std::uint64_t{0U};
-    for (auto const l : master_stops) {
-      acc += dep_weight[to_idx(l)];
-      v.push_back(acc);
-    }
-    return v;
-  }();
 
   struct flex_seed {
     geo::latlng from_;
@@ -593,47 +603,6 @@ int generate(int ac, char** av) {
     to_desc += fmt::format(", {} within the rank bucket (2^(n-1), 2^n]",
                            event_desc("arrival"));
   }
-  // picks a stop from master_stops with probability proportional to its
-  // departure weight (dep_cum_ is a cumulative sum over master_stops).
-  auto const weighted_from_stop =
-      [&](std::vector<n::location_idx_t> const& stops) -> n::location_idx_t {
-    if (dep_cum.empty() || dep_cum.back() == 0U) {
-      return random_stop(*d.tt_, stops);
-    }
-    auto const x = rand_in(std::uint64_t{0U}, dep_cum.back());
-    auto const it = std::upper_bound(dep_cum.begin(), dep_cum.end(), x);
-    auto const idx =
-        std::min(static_cast<std::size_t>(std::distance(dep_cum.begin(), it)),
-                 master_stops.size() - 1U);
-    return master_stops[idx];
-  };
-
-  // picks a stop from stops[lo, hi) with probability proportional to its
-  // weight, falling back to a uniform pick within the range if all weights
-  // in range are zero.
-  auto const weighted_pick_in_range =
-      [&](std::vector<n::location_idx_t> const& stops,
-          std::vector<std::uint64_t> const& weight, std::size_t lo,
-          std::size_t hi) -> n::location_idx_t {
-    hi = std::min(hi, stops.size());
-    lo = std::min(lo, hi > 0U ? hi - 1U : 0U);
-    auto total = std::uint64_t{0U};
-    for (auto k = lo; k != hi; ++k) {
-      total += weight[to_idx(stops[k])];
-    }
-    if (total == 0U) {
-      return stops[lo + rand_in(0U, static_cast<std::uint32_t>(hi - lo))];
-    }
-    auto const x = rand_in(std::uint64_t{0U}, total);
-    auto acc = std::uint64_t{0U};
-    for (auto k = lo; k != hi; ++k) {
-      acc += weight[to_idx(stops[k])];
-      if (x < acc) {
-        return stops[k];
-      }
-    }
-    return stops[hi - 1U];
-  };
   fmt::println("from: {}", from_desc);
   fmt::println("to:   {}", to_desc);
 
@@ -648,7 +617,6 @@ int generate(int ac, char** av) {
     api::plan_params p_{};
     std::vector<n::location_idx_t> stops_;
     std::vector<std::uint16_t> travel_time_lower_bounds_;
-    hash_map<n::location_idx_t, double> geo_distance_;
   };
   auto n_rejected = std::atomic_uint{0U};
   utl::parallel_for_run_threadlocal<state>(ranks.size(), [&](state& s,
@@ -656,7 +624,6 @@ int generate(int ac, char** av) {
     auto const r = ranks[i];
     s.p_ = master_params;
     s.stops_ = master_stops;
-    s.geo_distance_.reserve(master_stops.size());
 
     auto const get_place =
         [&](n::location_idx_t const l,
@@ -691,6 +658,14 @@ int generate(int ac, char** av) {
       return p.has_value() && p->duration_ <= max;
     };
 
+    auto const pick_by_rank = [&](std::size_t const idx) {
+      return event_weighted
+                 ? weighted_pick(std::span{s.stops_}.first(idx + 1U).subspan(
+                                     idx / 2U + 1U),
+                                 arr_weight)
+                 : s.stops_[idx];
+    };
+
     auto const random_from_to = [&] {
       auto from_place = std::optional<std::string>{};
       auto to_place = std::optional<std::string>{};
@@ -708,7 +683,7 @@ int generate(int ac, char** av) {
           from_place = fmt::format("{},{}", seed.from_.lat_, seed.from_.lng_);
           rank_stop = seed.rank_stop_;
         } else {
-          rank_stop = event_weighted ? weighted_from_stop(s.stops_)
+          rank_stop = event_weighted ? weighted_pick(s.stops_, dep_weight)
                                      : random_stop(*d.tt_, s.stops_);
           from_place = get_place(rank_stop, from_pos);
           if (!from_place) {
@@ -727,36 +702,24 @@ int generate(int ac, char** av) {
             return s.travel_time_lower_bounds_[to_idx(a)] <
                    s.travel_time_lower_bounds_[to_idx(b)];
           });
-          to_place =
-              event_weighted
-                  ? get_place(weighted_pick_in_range(s.stops_, arr_weight,
-                                                     r / 2U + 1U, r + 1U),
-                              to_pos)
-                  : get_place(s.stops_[r], to_pos);
+          to_place = get_place(pick_by_rank(r), to_pos);
         } else if (geo_rank && rank_stop != n::location_idx_t::invalid()) {
           auto const& rank_stop_pos = d.tt_->locations_.coordinates_[rank_stop];
           auto const lng_degrees =
               geo::approx_distance_lng_degrees(rank_stop_pos);
-          for (auto const l : s.stops_) {
-            s.geo_distance_[l] = geo::approx_squared_distance(
+          auto const distance = [&](n::location_idx_t const l) {
+            return geo::approx_squared_distance(
                 rank_stop_pos, d.tt_->locations_.coordinates_[l], lng_degrees);
-          }
+          };
           utl::sort(s.stops_, [&](auto const& a, auto const& b) {
-            return s.geo_distance_[a] < s.geo_distance_[b];
+            return distance(a) < distance(b);
           });
-          to_place =
-              event_weighted
-                  ? get_place(weighted_pick_in_range(s.stops_, arr_weight,
-                                                     geo_rank_index / 2UL + 1UL,
-                                                     geo_rank_index + 1UL),
-                              to_pos)
-                  : get_place(s.stops_[geo_rank_index], to_pos);
-        } else if (event_weighted) {
-          to_place = get_place(
-              weighted_pick_in_range(s.stops_, arr_weight, 0U, s.stops_.size()),
-              to_pos);
+          to_place = get_place(pick_by_rank(geo_rank_index), to_pos);
         } else {
-          to_place = get_place(random_stop(*d.tt_, s.stops_), to_pos);
+          to_place =
+              get_place(event_weighted ? weighted_pick(s.stops_, arr_weight)
+                                       : random_stop(*d.tt_, s.stops_),
+                        to_pos);
         }
         if (to_place && !has_short_direct(from_pos, to_pos)) {
           break;
@@ -796,7 +759,7 @@ int generate(int ac, char** av) {
   if (n_rejected != 0U) {
     std::cerr << fmt::format(
         "{} of {} queries not written: every pair drawn (1000 per query) was "
-        "rejected, check --max_direct, --src, --bounds\n",
+        "rejected, check --max_direct, --src, --bounds, --bbox\n",
         n_rejected.load(), ranks.size());
     return 1;
   }
