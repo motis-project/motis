@@ -199,7 +199,7 @@ add_library(motis-generated INTERFACE)
 target_include_directories(motis-generated INTERFACE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 configure_file(
         ${CMAKE_CURRENT_SOURCE_DIR}/test/test_dir.h.in
-        ${CMAKE_CURRENT_BINARY_DIR}/generated/test_dir.h
+        ${CMAKE_CURRENT_BINARY_DIR}/generated/motis_test_dir.h
 )
 file(GLOB_RECURSE motis-test-files test/*.cc)
 add_executable(motis-test ${motis-test-files})

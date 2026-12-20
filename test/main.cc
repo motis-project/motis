@@ -6,7 +6,7 @@
 #include "utl/progress_tracker.h"
 
 #include "motis/endpoints/routing.h"
-#include "test_dir.h"
+#include "motis_test_dir.h"
 
 #ifdef PROTOBUF_LINKED
 #include "google/protobuf/stubs/common.h"
