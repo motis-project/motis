@@ -194,7 +194,9 @@ const translations: Translations = {
 		route: 'Fahrplan: Linienfarben',
 		mode: 'Fahrplan: Verkehrsmittel'
 	},
-	resetToNorth: 'Reset to north',
+	resetToNorth: 'Nach Norden ausrichten',
+	debugModeTitle: 'Debug-Modus ein/aus',
+	routesOverlayTitle: 'Routenansicht ein/aus',
 	showMyLocation: 'Meinen Standort anzeigen',
 	toggleHillshades: 'Schummerung ein/aus',
 	routes: (n: number) => {

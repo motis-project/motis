@@ -1360,7 +1360,9 @@
 				<Button
 					size="icon"
 					variant={showRoutes ? 'default' : 'outline'}
-					aria-label="Toggle routes overlay"
+					aria-label={t.routesOverlayTitle}
+					aria-pressed={showRoutes}
+					title={t.routesOverlayTitle}
 					onclick={() => {
 						showRoutes = !showRoutes;
 					}}
@@ -1436,6 +1438,7 @@
 					<Button
 						size="icon"
 						title={t.toggleHillshades}
+						aria-pressed={withHillshades}
 						variant={withHillshades ? 'default' : 'outline'}
 						onclick={() => (withHillshades = !withHillshades)}
 					>

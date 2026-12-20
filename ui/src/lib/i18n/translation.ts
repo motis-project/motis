@@ -194,6 +194,8 @@ export type Translations = {
 		route: string;
 		mode: string;
 	};
+	debugModeTitle: string;
+	routesOverlayTitle: string;
 	resetToNorth: string;
 	showMyLocation: string;
 	toggleHillshades: string;

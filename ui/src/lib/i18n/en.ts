@@ -197,6 +197,8 @@ const translations: Translations = {
 		route: 'Timetable: Line Colors',
 		mode: 'Timetable: Transport Modes'
 	},
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
 	toggleHillshades: 'Toggle hillshades overlay',
