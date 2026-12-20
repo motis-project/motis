@@ -1169,8 +1169,10 @@ api::plan_response routing::route(api::plan_params const& query,
                {"n_td_dest_offsets", q.td_dest_.size()}};
 
     auto r = n::routing::routing_result{};
-    auto algorithm = query.algorithm_;
+    auto const dir =
+        query.arriveBy_ ? n::direction::kBackward : n::direction::kForward;
     auto search_state = n::routing::search_state{};
+
     auto gpu_journeys = std::optional<std::vector<n::routing::journey>>{};
 #if defined(NIGIRI_CUDA)
     auto gpu_used = false;
@@ -1179,8 +1181,6 @@ api::plan_response routing::route(api::plan_params const& query,
     auto const run_on_gpu = [&](bool const use_pong) -> bool {
       try {
         auto const lease = gpu_pool_->acquire();
-        auto const dir =
-            query.arriveBy_ ? n::direction::kBackward : n::direction::kForward;
         r = use_pong ? n::routing::pong_search(*tt_, rtt, search_state,
                                                lease.state_, q, dir)
                      : n::routing::raptor_search(*tt_, rtt, search_state,
@@ -1195,21 +1195,9 @@ api::plan_response routing::route(api::plan_params const& query,
       }
     };
 #endif
-    // arriveBy |  extend_later | PONG applicable
-    // ---------+---------------+---------------------
-    // FALSE    |  FALSE        | FALSE    => rRAPTOR
-    // FALSE    |  TRUE         | TRUE     => PONG
-    // TRUE     |  FALSE        | TRUE     => PONG
-    // TRUE     |  TRUE         | FALSE    => rRAPTOR
-    auto const pong_applicable =
-        query.timetableView_ &&
-        query.arriveBy_ != start_time.extend_interval_later_;
-    // The minimize* criteria (extra Pareto dimensions, freely combined) and an
-    // explicit algorithm=BMRAPP (arrival only) run BM-RAPTOR on the
-    // multicriteria engine; minimizeWithout is one binary criterion for the
-    // union of its modes. Queries the engine does not cover
-    // (mcraptor_supported()) and failed searches fall back to the requested
-    // algorithm, PONG for BMRAPP (rRAPTOR where PONG does not apply).
+
+    auto pong_applicable = !q.is_ontrip() && q.is_aligned(dir);
+
     auto const min_non_transit = query.minimizeNonTransit_;
     auto const min_mode_switches = query.minimizeModeSwitches_;
     auto const avoided = to_clasz_mask(query.minimizeWithout_);
@@ -1217,22 +1205,14 @@ api::plan_response routing::route(api::plan_params const& query,
     if (min_avoided_modes) {
       q.avoided_claszes_ = avoided;
     }
-    auto const mc_requested = algorithm == api::algorithmEnum::BMRAPP ||
-                              min_non_transit || min_mode_switches ||
-                              min_avoided_modes;
+    auto const mc_requested =
+        min_non_transit || min_mode_switches || min_avoided_modes;
     auto const mc_supported = n::routing::mcraptor_supported(q, rtt);
     auto mc_applicable = mc_requested && mc_supported;
-    auto const mc_fallback = algorithm == api::algorithmEnum::BMRAPP
-                                 ? api::algorithmEnum::PONG
-                                 : algorithm;
-    if (mc_requested) {  // report the algorithm that runs
-      algorithm = mc_applicable ? api::algorithmEnum::BMRAPP : mc_fallback;
-    }
     while (true) {
 #if defined(NIGIRI_CUDA)
       if (!mc_applicable && gpu_supported && gpu_pool_ != nullptr &&
-          run_on_gpu(/*use_pong=*/pong_applicable &&
-                     algorithm == api::algorithmEnum::PONG)) {
+          run_on_gpu(/*use_pong=*/pong_applicable)) {
         gpu_used = true;
         if (!use_gpu_cpu_comparison_) {
           break;
@@ -1242,8 +1222,6 @@ api::plan_response routing::route(api::plan_params const& query,
 #endif
 
       if (mc_applicable) {
-        auto const dir =
-            query.arriveBy_ ? n::direction::kBackward : n::direction::kForward;
         // On a GPU BM-RAPTOR slot (server.gpus mc_states) if there is one, else
         // on the CPU.
         try {
@@ -1271,7 +1249,6 @@ api::plan_response routing::route(api::plan_params const& query,
           std::cout << "BMRAPP EXCEPTION: " << e.what() << "\n";
           metrics_->routing_bmrapp_fallbacks_.Increment();
           mc_applicable = false;
-          algorithm = mc_fallback;
 #if defined(NIGIRI_CUDA)
           // e.g. a device capacity: the plain GPU search answers, the loop
           // falls back to the CPU if that fails too
@@ -1279,24 +1256,22 @@ api::plan_response routing::route(api::plan_params const& query,
 #endif
           continue;
         }
-      } else if (algorithm == api::algorithmEnum::PONG && pong_applicable) {
+      } else if (pong_applicable) {
         try {
           auto raptor_state = n::routing::raptor_state{};
           r = n::routing::pong_search(*tt_, rtt, search_state, raptor_state, q,
-                                      query.arriveBy_ ? n::direction::kBackward
-                                                      : n::direction::kForward);
+                                      dir);
         } catch (ctx::cancelled_exception const&) {
           throw;
         } catch (std::exception const& e) {
           std::cout << "PONG EXCEPTION: " << e.what() << "\n";
-          algorithm = api::algorithmEnum::RAPTOR;
+          pong_applicable = false;
           continue;
         }
       } else {
         auto raptor_state = n::routing::raptor_state{};
-        r = n::routing::raptor_search(
-            *tt_, rtt, search_state, raptor_state, q,
-            query.arriveBy_ ? n::direction::kBackward : n::direction::kForward);
+        r = n::routing::raptor_search(*tt_, rtt, search_state, raptor_state, q,
+                                      dir);
       }
       break;
     }
@@ -1310,7 +1285,8 @@ api::plan_response routing::route(api::plan_params const& query,
 
     // record the algorithm that actually ran (after any fallbacks)
     auto const algo_stats = meta_t{
-        {"algorithm", static_cast<std::uint64_t>(algorithm)},
+        {"bmrap", mc_applicable},
+        {"pong", !mc_applicable && pong_applicable},
         {"mc_requested", mc_requested},
         {"mc_supported", mc_supported},
         {"mc_min_non_transit", min_non_transit},
@@ -1358,7 +1334,7 @@ api::plan_response routing::route(api::plan_params const& query,
     auto fares_time = std::chrono::nanoseconds{0};
     auto itineraries = utl::to_vec(
         journeys, [&, cache = street_routing_cache_t{}](auto&& j) mutable {
-          return journey_to_response(
+          auto itinerary = journey_to_response(
               w_, l_, pl_, *tt_, *tags_, fa_, e, annotation_rtt, matches_,
               elevations_, shapes_, gbfs_rd, ae_, tz_, j, start, dest, cache,
               blocked.get(),
@@ -1377,26 +1353,22 @@ api::plan_response routing::route(api::plan_params const& query,
                         q_for_alts, num_leg_alternatives, query.arriveBy_}}
                   : alternatives_context{},
               &fares_time, one_to_many_view{&otm_searches});
+          if (mc_applicable) {
+            itinerary.criteria_ = api::ItineraryCriteria{
+                .nonTransit_ = min_non_transit
+                                   ? std::optional{static_cast<std::int64_t>(
+                                         j.non_transit_minutes_)}
+                                   : std::nullopt,
+                .modeSwitches_ = min_mode_switches
+                                     ? std::optional{static_cast<std::int64_t>(
+                                           j.mode_switches_)}
+                                     : std::nullopt,
+                .avoidedModes_ = min_avoided_modes
+                                     ? std::optional{j.uses_avoided_mode_}
+                                     : std::nullopt};
+          }
+          return itinerary;
         });
-
-    // the multicriteria engine's criterion values, for comparing engines
-    if (mc_applicable) {
-      for (auto i = 0U; i != itineraries.size(); ++i) {
-        auto const& j = journeys[i];
-        itineraries[i].criteria_ = api::ItineraryCriteria{
-            .nonTransit_ = min_non_transit
-                               ? std::optional{static_cast<std::int64_t>(
-                                     j.non_transit_minutes_)}
-                               : std::nullopt,
-            .modeSwitches_ =
-                min_mode_switches
-                    ? std::optional{static_cast<std::int64_t>(j.mode_switches_)}
-                    : std::nullopt,
-            .avoidedModes_ = min_avoided_modes
-                                 ? std::optional{j.uses_avoided_mode_}
-                                 : std::nullopt};
-      }
-    }
 
     auto const pageable = !std::holds_alternative<n::unixtime_t>(q.start_time_);
     return {

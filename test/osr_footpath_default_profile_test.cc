@@ -216,24 +216,21 @@ TEST(motis, transfer_time_factor_clamped_per_profile) {
 TEST(motis, transfer_time_factor_below_one_not_pruned_by_lower_bounds) {
   auto d = import_with(true, "factor_below_one", kTransferOrDirectGTFS);
   auto const routing = utl::init_from<ep::routing>(d).value();
-  for (auto const algorithm : {"RAPTOR", "PONG"}) {
-    SCOPED_TRACE(algorithm);
-    auto const arrivals = [&](std::string const& params) {
-      auto const res = routing(
-          "?fromPlace=test_LANGEN&toPlace=test_FFM_HAUPT_S"
-          "&time=2019-05-01T08:05:00Z&algorithm=" +
-          std::string{algorithm} + params);
-      return utl::to_vec(res.itineraries_, [](api::Itinerary const& i) {
-        return date::format("%H:%M", *i.endTime_);
-      });
-    };
-    auto const via_s3 = "08:37";
-    auto const direct_x = "08:38";
-    EXPECT_THAT(arrivals(""), ElementsAre(direct_x));
-    EXPECT_THAT(arrivals("&useRoutedTransfers=true"), ElementsAre(direct_x));
-    EXPECT_THAT(arrivals("&transferTimeFactor=0.5"),
-                UnorderedElementsAre(via_s3, direct_x));
-    EXPECT_THAT(arrivals("&transferTimeFactor=0.1"),
-                UnorderedElementsAre(via_s3, direct_x));
-  }
+  auto const arrivals = [&](std::string const& params) {
+    auto const res = routing(
+        "?fromPlace=test_LANGEN&toPlace=test_FFM_HAUPT_S"
+        "&time=2019-05-01T08:05:00Z" +
+        params);
+    return utl::to_vec(res.itineraries_, [](api::Itinerary const& i) {
+      return date::format("%H:%M", *i.endTime_);
+    });
+  };
+  auto const via_s3 = "08:37";
+  auto const direct_x = "08:38";
+  EXPECT_THAT(arrivals(""), ElementsAre(direct_x));
+  EXPECT_THAT(arrivals("&useRoutedTransfers=true"), ElementsAre(direct_x));
+  EXPECT_THAT(arrivals("&transferTimeFactor=0.5"),
+              UnorderedElementsAre(via_s3, direct_x));
+  EXPECT_THAT(arrivals("&transferTimeFactor=0.1"),
+              UnorderedElementsAre(via_s3, direct_x));
 }

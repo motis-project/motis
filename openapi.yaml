@@ -1018,18 +1018,6 @@ paths:
               type: string
           explode: false
 
-        - name: algorithm
-          in: query
-          required: false
-          description: algorithm to use
-          schema:
-            type: string
-            enum:
-              - RAPTOR
-              - PONG
-              - BMRAPP
-            default: PONG
-
         - name: minimizeNonTransit
           in: query
           required: false
@@ -1039,7 +1027,7 @@ paths:
             journeys that trade a little arrival time for less walking.
 
             Setting this (or any other `minimize*` parameter) switches routing to
-            the multicriteria engine, overriding `algorithm` if it was `PONG`.
+            the multicriteria engine.
           schema:
             type: boolean
             default: false
@@ -1053,7 +1041,7 @@ paths:
             does not), rewarding journeys that stay within one mode.
 
             Setting this (or any other `minimize*` parameter) switches routing to
-            the multicriteria engine, overriding `algorithm` if it was `PONG`.
+            the multicriteria engine.
           schema:
             type: boolean
             default: false
@@ -1069,7 +1057,7 @@ paths:
             none of them, not one trade-off per mode. Street modes are ignored.
 
             Setting this (or any other `minimize*` parameter) switches routing to
-            the multicriteria engine, overriding `algorithm` if it was `PONG`.
+            the multicriteria engine.
           schema:
             type: array
             items:
@@ -5981,7 +5969,7 @@ components:
     ItineraryCriteria:
       description: |
         Experimental. Debug output: the values of the extra Pareto criteria the
-        multicriteria engine (algorithm BMRAPP) optimized for
+        multicriteria engine (BM-RAPTOR) optimized for
         this itinerary. Only present if that engine ran; each value only if its
         criterion was requested.
       type: object

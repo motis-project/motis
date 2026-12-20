@@ -2209,7 +2209,7 @@ computation.
 
 export const ItineraryCriteriaSchema = {
     description: `Experimental. Debug output: the values of the extra Pareto criteria the
-multicriteria engine (algorithm BMRAPP) optimized for
+multicriteria engine (BM-RAPTOR) optimized for
 this itinerary. Only present if that engine ran; each value only if its
 criterion was requested.
 `,

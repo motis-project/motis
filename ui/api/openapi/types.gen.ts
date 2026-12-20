@@ -1754,7 +1754,7 @@ export type PlanPostBody = {
 
 /**
  * Experimental. Debug output: the values of the extra Pareto criteria the
- * multicriteria engine (algorithm BMRAPP) optimized for
+ * multicriteria engine (BM-RAPTOR) optimized for
  * this itinerary. Only present if that engine ran; each value only if its
  * criterion was requested.
  *
@@ -2303,10 +2303,6 @@ export type PlanData = {
          */
         additionalTransferTime?: number;
         /**
-         * algorithm to use
-         */
-        algorithm?: 'RAPTOR' | 'PONG' | 'BMRAPP';
-        /**
          * Optional. Default is `false`.
          *
          * - `arriveBy=true`: the parameters `date` and `time` refer to the arrival time
@@ -2587,7 +2583,7 @@ export type PlanData = {
          * does not), rewarding journeys that stay within one mode.
          *
          * Setting this (or any other `minimize*` parameter) switches routing to
-         * the multicriteria engine, overriding `algorithm` if it was `PONG`.
+         * the multicriteria engine.
          *
          */
         minimizeModeSwitches?: boolean;
@@ -2597,7 +2593,7 @@ export type PlanData = {
          * journeys that trade a little arrival time for less walking.
          *
          * Setting this (or any other `minimize*` parameter) switches routing to
-         * the multicriteria engine, overriding `algorithm` if it was `PONG`.
+         * the multicriteria engine.
          *
          */
         minimizeNonTransit?: boolean;
@@ -2609,7 +2605,7 @@ export type PlanData = {
          * none of them, not one trade-off per mode. Street modes are ignored.
          *
          * Setting this (or any other `minimize*` parameter) switches routing to
-         * the multicriteria engine, overriding `algorithm` if it was `PONG`.
+         * the multicriteria engine.
          *
          */
         minimizeWithout?: Array<Mode>;

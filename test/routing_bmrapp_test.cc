@@ -138,12 +138,10 @@ std::vector<std::string> rows(api::plan_response const& res) {
   return v;
 }
 
-std::uint64_t algorithm(api::plan_response const& res) {
-  return res.debugOutput_.at("algorithm");
+// whether the engine ("bmrap", "pong") answered, after any fallbacks
+bool ran(api::plan_response const& res, char const* engine) {
+  return res.debugOutput_.at(engine) != 0U;
 }
-
-constexpr auto const kBmrapp =
-    static_cast<std::uint64_t>(api::algorithmEnum::BMRAPP);
 
 // Departing from 09:55 or arriving until 11:45: every journey of the fixture
 // is in the window.
@@ -162,21 +160,6 @@ struct plan {
 
 }  // namespace
 
-TEST(motis, bmrapp_without_criteria_matches_pong) {
-  auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
-  for (auto const arrive_by : {false, true}) {
-    auto const p = plan{routing, arrive_by};
-    auto const pong = p("W0", "W9", "&algorithm=PONG");
-    EXPECT_EQ((std::vector<std::string>{"60 t1"}), rows(pong)) << arrive_by;
-
-    // the criteria are there, each one unset
-    auto const bmrapp = p("W0", "W9", "&algorithm=BMRAPP");
-    EXPECT_EQ(kBmrapp, algorithm(bmrapp)) << arrive_by;
-    EXPECT_EQ((std::vector<std::string>{"60 t1 nt=- ms=- av=-"}), rows(bmrapp))
-        << arrive_by;
-  }
-}
-
 // A minimize* parameter runs BMRAPP instead of the default PONG and reports
 // its own criterion only.
 TEST(motis, bmrapp_minimize_non_transit) {
@@ -184,7 +167,7 @@ TEST(motis, bmrapp_minimize_non_transit) {
   for (auto const arrive_by : {false, true}) {
     auto const res =
         plan{routing, arrive_by}("W0", "W9", "&minimizeNonTransit=true");
-    EXPECT_EQ(kBmrapp, algorithm(res)) << arrive_by;
+    EXPECT_TRUE(ran(res, "bmrap")) << arrive_by;
     EXPECT_EQ((std::vector<std::string>{"60 t1 nt=10 ms=- av=-",
                                         "70 t1 nt=0 ms=- av=-"}),
               rows(res))
@@ -197,7 +180,7 @@ TEST(motis, bmrapp_minimize_mode_switches) {
   for (auto const arrive_by : {false, true}) {
     auto const res =
         plan{routing, arrive_by}("S0", "S9", "&minimizeModeSwitches=true");
-    EXPECT_EQ(kBmrapp, algorithm(res)) << arrive_by;
+    EXPECT_TRUE(ran(res, "bmrap")) << arrive_by;
     EXPECT_EQ((std::vector<std::string>{"60 t1 nt=- ms=1 av=-",
                                         "70 t1 nt=- ms=0 av=-"}),
               rows(res))
@@ -232,9 +215,8 @@ TEST(motis, bmrapp_minimize_without) {
         << arrive_by;
 
     auto const walk = p("M0", "M9", "&minimizeWithout=WALK");
-    EXPECT_EQ(static_cast<std::uint64_t>(api::algorithmEnum::PONG),
-              algorithm(walk))
-        << arrive_by;
+    EXPECT_FALSE(ran(walk, "bmrap")) << arrive_by;
+    EXPECT_TRUE(ran(walk, "pong")) << arrive_by;
     EXPECT_EQ((std::vector<std::string>{"30 t0"}), rows(walk)) << arrive_by;
   }
 }
@@ -245,24 +227,19 @@ TEST(motis, bmrapp_criteria_combine) {
       plan{routing, false}("W0", "W9",
                            "&minimizeNonTransit=true&minimizeModeSwitches=true"
                            "&minimizeWithout=AIRPLANE");
-  EXPECT_EQ(kBmrapp, algorithm(res));
+  EXPECT_TRUE(ran(res, "bmrap"));
   EXPECT_EQ((std::vector<std::string>{"60 t1 nt=10 ms=0 av=false",
                                       "70 t1 nt=0 ms=0 av=false"}),
             rows(res));
 }
 
-// Via stops are beyond the multicriteria engine: the requested algorithm
-// answers (PONG by default and for BMRAPP), without criteria.
-TEST(motis, bmrapp_falls_back_to_requested_algorithm) {
+// Via stops are beyond the multicriteria engine: PONG answers (an aligned
+// interval query), without criteria.
+TEST(motis, bmrapp_falls_back_to_pong) {
   auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
-  for (auto const& [params, expected] :
-       {std::pair{"&minimizeNonTransit=true", api::algorithmEnum::PONG},
-        std::pair{"&algorithm=BMRAPP", api::algorithmEnum::PONG},
-        std::pair{"&algorithm=RAPTOR&minimizeNonTransit=true",
-                  api::algorithmEnum::RAPTOR}}) {
-    auto const res =
-        plan{routing, false}("W0", "W9", fmt::format("{}&via=test_W3", params));
-    EXPECT_EQ(static_cast<std::uint64_t>(expected), algorithm(res)) << params;
-    EXPECT_EQ((std::vector<std::string>{"70 t1"}), rows(res)) << params;
-  }
+  auto const res =
+      plan{routing, false}("W0", "W9", "&minimizeNonTransit=true&via=test_W3");
+  EXPECT_FALSE(ran(res, "bmrap"));
+  EXPECT_TRUE(ran(res, "pong"));
+  EXPECT_EQ((std::vector<std::string>{"70 t1"}), rows(res));
 }

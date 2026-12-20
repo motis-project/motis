@@ -37,9 +37,9 @@ SANITIZER_MARKERS = ("AddressSanitizer", "UndefinedBehaviorSanitizer",
 ROUTING_ERROR_MARKERS = ("PONG EXCEPTION", "BMRAPP EXCEPTION", "GPU EXCEPTION",
                          "reconstruct failed")
 
-# BM-RAPTOR cases (label suffix, query): arrival only, + walking, every
-# criterion, and a fixed time (on-trip)
-BMRAP_VARIANTS = (("", ""), ("-walk", "&minimizeNonTransit=true"),
+# BM-RAPTOR cases (label suffix, query): walking, every criterion, and a
+# fixed time (on-trip)
+BMRAP_VARIANTS = (("-walk", "&minimizeNonTransit=true"),
                   ("-all", "&minimizeNonTransit=true&minimizeModeSwitches=true"
                            "&minimizeWithout=BUS"),
                   ("-ontrip", "&minimizeNonTransit=true&timetableView=false"))
@@ -372,8 +372,7 @@ def compare(motis, qlines, responses, work, label):
 
 
 def suffix(case):
-    s = ("&joinInterlinedLegs=false&maxDirectTime=0&algorithm="
-         + case["algorithm"])
+    s = "&joinInterlinedLegs=false&maxDirectTime=0"
     if case["arrive_by"]:
         s += "&arriveBy=true"
     if case["clasz"]:
@@ -411,10 +410,10 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
     # Rt=false raptor instantiation stays covered by the runs without --rt-dir.
     sfx = "-rt" if rt else ""
 
-    def add(label, base, algorithm="PONG", arrive_by=False, clasz=None,
+    def add(label, base, arrive_by=False, clasz=None,
             routed=False, wheelchair=False, bike=False, car=False,
             tts=False, rental=False, extra="", peer=None):
-        cases.append(dict(label=label + sfx, base=base, algorithm=algorithm,
+        cases.append(dict(label=label + sfx, base=base,
                           arrive_by=arrive_by, clasz=clasz, rt=rt,
                           routed=routed, wheelchair=wheelchair, bike=bike,
                           car=car, tts=tts, rental=rental, extra=extra,
@@ -424,30 +423,24 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
     def add_bmrap(label, base, variants=BMRAP_VARIANTS, **kw):
         for d, arrive_by in (("fwd", False), ("bwd", True)):
             for v, extra in variants:
-                add(label % ("bmrapp", d) + v, base, algorithm="BMRAPP",
+                add(label % ("bmrapp", d) + v, base,
                     arrive_by=arrive_by, extra=extra,
                     peer=label % ("pong", d), **kw)
 
     for qt in bases:
         if qt == "flex":
-            for algo in ("PONG", "RAPTOR"):
-                add("flex-%s-fwd" % algo.lower(), qt, algorithm=algo)
-                add("flex-%s-bwd" % algo.lower(), qt, algorithm=algo,
-                    arrive_by=True)
-            add_bmrap("flex-%s-%s", qt, variants=BMRAP_VARIANTS[1:2])
+            add("flex-pong-fwd", qt)
+            add("flex-pong-bwd", qt, arrive_by=True)
+            add_bmrap("flex-%s-%s", qt, variants=BMRAP_VARIANTS[:1])
             continue
         if qt == "rental":
-            for algo in ("PONG", "RAPTOR"):
-                add("rental-%s-fwd" % algo.lower(), qt, algorithm=algo,
-                    rental=True)
-                add("rental-%s-bwd" % algo.lower(), qt, algorithm=algo,
-                    arrive_by=True, rental=True)
-            add_bmrap("rental-%s-%s", qt, variants=BMRAP_VARIANTS[1:2],
+            add("rental-pong-fwd", qt, rental=True)
+            add("rental-pong-bwd", qt, arrive_by=True, rental=True)
+            add_bmrap("rental-%s-%s", qt, variants=BMRAP_VARIANTS[:1],
                       rental=True)
             continue
-        for algo in ("PONG", "RAPTOR"):
-            add("%s-%s-fwd" % (qt, algo.lower()), qt, algorithm=algo)
-            add("%s-%s-bwd" % (qt, algo.lower()), qt, algorithm=algo, arrive_by=True)
+        add("%s-pong-fwd" % qt, qt)
+        add("%s-pong-bwd" % qt, qt, arrive_by=True)
         add_bmrap(qt + "-%s-%s", qt)
         if restricted:
             add("%s-pong-fwd-clasz" % qt, qt, clasz=restricted)
@@ -455,23 +448,20 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
         if routed:
             add("%s-pong-fwd-routed" % qt, qt, routed=True)
             add("%s-pong-bwd-routed" % qt, qt, arrive_by=True, routed=True)
-            add("%s-raptor-fwd-routed" % qt, qt, algorithm="RAPTOR", routed=True)
         if wheelchair:
             add("%s-pong-fwd-wheelchair" % qt, qt, wheelchair=True)
             add("%s-pong-bwd-wheelchair" % qt, qt, arrive_by=True, wheelchair=True)
             add_bmrap(qt + "-%s-%s-wheelchair", qt,
-                      variants=BMRAP_VARIANTS[:2], wheelchair=True)
+                      variants=BMRAP_VARIANTS[:1], wheelchair=True)
         if bike:
             add("%s-pong-fwd-bike" % qt, qt, bike=True)
             add("%s-pong-bwd-bike" % qt, qt, arrive_by=True, bike=True)
-            add("%s-raptor-fwd-bike" % qt, qt, algorithm="RAPTOR", bike=True)
         if car:
             add("%s-pong-fwd-car" % qt, qt, car=True)
             add("%s-pong-bwd-car" % qt, qt, arrive_by=True, car=True)
         if tts:
             add("%s-pong-fwd-tts" % qt, qt, tts=True)
             add("%s-pong-bwd-tts" % qt, qt, arrive_by=True, tts=True)
-            add("%s-raptor-fwd-tts" % qt, qt, algorithm="RAPTOR", tts=True)
     return cases
 
 
@@ -528,12 +518,11 @@ def main():
                          "comma-separated strings. Labels are "
                          "<type>-<algorithm>-<direction>[-<variant>][-rt] "
                          "with type station, intermodal, flex or rental, "
-                         "algorithm pong, raptor or bmrapp and direction fwd "
-                         "or bwd. bmrapp adds -walk, -all and -ontrip "
+                         "algorithm pong or bmrapp and direction fwd "
+                         "or bwd. bmrapp adds -walk, -all or -ontrip "
                          "(minimize criteria, a fixed time). "
                          "Only station and intermodal have variants: clasz, "
-                         "wheelchair and car with pong, routed, bike and tts "
-                         "with pong and raptor-fwd.")
+                         "wheelchair, car, routed, bike and tts with pong.")
     ap.add_argument("--elevators",
                     help="FaSta elevator snapshot: adds random maintenance "
                          "windows on --date and routes with these elevators "
@@ -764,8 +753,7 @@ def main():
         # arrival) overlaps this one; both must agree inside both windows
         page = []  # (verdict label, case label, response line, query)
         for c, (label, qlines, start, count) in zip(group, spans):
-            if (c["algorithm"] in ("PONG", "BMRAPP")
-                    and "timetableView=false" not in c["extra"]):
+            if "timetableView=false" not in c["extra"]:
                 for q in range(count):
                     for kind, cursor in page_cursors(outs[0][start + q],
                                                      c["arrive_by"]):

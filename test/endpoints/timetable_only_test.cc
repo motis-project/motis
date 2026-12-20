@@ -163,7 +163,7 @@ TEST(motis, plan_pong_passes_cancellation_through) {
   auto& d = timetable_only();
   auto const routing = utl::init_from<ep::routing>(d).value();
   constexpr auto const kPlan =
-      "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z&algorithm=PONG";
+      "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z";
 
   auto out = std::stringstream{};
   auto const cout_buf = std::cout.rdbuf(out.rdbuf());

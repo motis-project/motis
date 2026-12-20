@@ -60,7 +60,6 @@ export const planDefaults = {
 	"numLegAlternatives": 0,
 	"withScheduledSkippedStops": false,
 	"realtimeMode": "REALTIME",
-	"algorithm": "PONG",
 	"minimizeNonTransit": false,
 	"minimizeModeSwitches": false,
 	"minimizeWithout": []
