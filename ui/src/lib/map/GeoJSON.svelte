@@ -1,12 +1,12 @@
 <script lang="ts">
 	import type * as maplibregl from 'maplibre-gl';
 	import type { GeoJSONSourceSpecification } from 'maplibre-gl';
-	import GeoJSON from 'geojson';
+	import type { GeoJSON } from 'geojson';
 	import { getContext, onDestroy, setContext, type Snippet } from 'svelte';
 
 	class Props {
 		id!: string;
-		data!: GeoJSON.GeoJSON;
+		data!: GeoJSON;
 		lineMetrics?: boolean;
 		children!: Snippet;
 		options?: Omit<GeoJSONSourceSpecification, 'type' | 'data'>;
