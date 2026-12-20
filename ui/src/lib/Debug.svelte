@@ -174,6 +174,7 @@
 	size="icon"
 	variant={debug ? 'default' : 'outline'}
 	aria-label={t.debugModeTitle}
+	aria-pressed={debug}
 	title={t.debugModeTitle}
 	onclick={() => {
 		debug = !debug;
