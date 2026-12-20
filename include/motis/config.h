@@ -38,17 +38,22 @@ struct config {
   bool operator==(config const&) const = default;
 
   struct server {
+    struct gpu {
+      bool operator==(gpu const&) const = default;
+      unsigned states_{2U};
+      unsigned mc_states_{0U};
+    };
     bool operator==(server const&) const = default;
     std::string host_{"0.0.0.0"};
     std::string port_{"8080"};
     std::string web_folder_{"ui"};
     unsigned n_threads_{0U};
-    unsigned gpu_states_{2U};
-    unsigned gpu_mc_states_{0U};
+    std::vector<gpu> gpus_{gpu{}};
     std::optional<std::string> data_attribution_link_{};
     std::optional<std::vector<std::string>> lbs_{};
     bool when_unhealthy_return_error_{false};
   };
+  std::vector<server::gpu> get_gpus() const;
   std::optional<server> server_{};
 
   std::optional<std::string> user_agent_{};

@@ -7,6 +7,7 @@
 
 #include "cista/io.h"
 
+#include "utl/enumerate.h"
 #include "utl/get_or_create.h"
 #include "utl/helpers/algorithm.h"
 #include "utl/lookup.h"
@@ -58,57 +59,63 @@ namespace n = nigiri;
 namespace motis {
 
 #if defined(NIGIRI_CUDA)
-gpu_search_pool::lease::lease(gpu_search_pool& p, unsigned const slot)
-    : pool_{p}, slot_{slot}, state_{*p.states_[slot]}, mc_{p.mc_[slot]} {}
+gpu_search_pool::lease::lease(gpu_search_pool& p,
+                              n::routing::gpu::gpu_raptor_state& s)
+    : pool_{p}, state_{s} {}
 
 gpu_search_pool::lease::~lease() {
   {
     auto const l = std::scoped_lock{pool_.mutex_};
-    pool_.free_.push_back(slot_);
+    pool_.free_.push_back(&state_);
   }
-  pool_.cv_.notify_one();
+  pool_.cv_.notify_all();
 }
 
-gpu_search_pool::gpu_search_pool(n::routing::gpu::gpu_timetable const& gtt,
-                                 unsigned const n,
-                                 unsigned const n_mc) {
-  // the plain slots first: they get the memory if the device runs out
-  auto const add = [&](bool const mc) {
-    if (mc) {
-      states_.push_back(std::make_unique<n::routing::gpu::gpu_raptor_state>(
-          gtt, n::routing::gpu::gpu_mcraptor_limits{}));
-    } else {
-      states_.push_back(
-          std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
-    }
-    mc_.push_back(mc);
-  };
-  for (auto i = 0U; i != n; ++i) {
-    auto const mc = i >= n - std::min(n, n_mc);
-    try {
-      add(mc);
-    } catch (std::exception const& e) {
+gpu_search_pool::gpu_search_pool(n::timetable const& tt,
+                                 std::vector<config::server::gpu> const& gpus) {
+  for (auto const [d, g] : utl::enumerate(gpus)) {
+    auto const device = static_cast<int>(d);
+    auto const& gtt = *gtts_.emplace_back(
+        std::make_unique<n::routing::gpu::gpu_timetable>(tt, device));
+    auto const first = states_.size();
+    auto const n = g.states_;
+    // the plain slots first: they get the memory if the device runs out
+    auto const add = [&](bool const mc) {
       if (mc) {
-        n::log(n::log_lvl::error, "motis.gpu",
-               "gpu state {}: no BM-RAPTOR state ({}), pong/raptor only", i,
-               e.what());
-        try {
-          add(false);
-          continue;
-        } catch (std::exception const&) {
+        states_.push_back(std::make_unique<n::routing::gpu::gpu_raptor_state>(
+            gtt, n::routing::gpu::gpu_mcraptor_limits{}));
+      } else {
+        states_.push_back(
+            std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
+      }
+    };
+    for (auto i = 0U; i != n; ++i) {
+      auto const mc = i >= n - std::min(n, g.mc_states_);
+      try {
+        add(mc);
+      } catch (std::exception const& e) {
+        if (mc) {
+          n::log(n::log_lvl::error, "motis.gpu",
+                 "gpu {} state {}: no BM-RAPTOR state ({}), pong/raptor only",
+                 device, i, e.what());
+          try {
+            add(false);
+            continue;
+          } catch (std::exception const&) {
+          }
         }
+        if (states_.size() == first) {
+          throw;
+        }
+        n::log(n::log_lvl::error, "motis.gpu",
+               "gpu {}: only {}/{} states allocated: {}", device,
+               states_.size() - first, n, e.what());
+        break;
       }
-      if (states_.empty()) {
-        throw;
-      }
-      n::log(n::log_lvl::error, "motis.gpu",
-             "only {}/{} gpu states allocated: {}", states_.size(), n,
-             e.what());
-      break;
     }
   }
-  for (auto i = 0U; i != states_.size(); ++i) {
-    free_.push_back(i);
+  for (auto const& s : states_) {
+    free_.push_back(s.get());
   }
 }
 
@@ -116,14 +123,23 @@ gpu_search_pool::~gpu_search_pool() = default;
 
 gpu_search_pool::lease gpu_search_pool::acquire(bool const mc) {
   auto l = std::unique_lock{mutex_};
-  cv_.wait(l, [&]() { return !free_.empty(); });
-  auto it = utl::find_if(free_, [&](unsigned const s) { return mc_[s] == mc; });
-  if (it == end(free_)) {
-    it = std::prev(end(free_));
-  }
-  auto const slot = *it;
+  auto it = end(free_);
+  cv_.wait(l, [&]() {
+    it = utl::find_if(free_, [&](n::routing::gpu::gpu_raptor_state const* s) {
+      return s->has_mc() == mc;
+    });
+    if (it == end(free_) && !mc && !free_.empty()) {
+      it = std::prev(end(free_));
+    }
+    return it != end(free_);
+  });
+  auto& s = **it;
   free_.erase(it);
-  return {*this, slot};
+  return {*this, s};
+}
+
+bool gpu_search_pool::has_mc() const {
+  return utl::any_of(states_, [](auto const& s) { return s->has_mc(); });
 }
 #endif
 
@@ -283,8 +299,8 @@ data::data(std::filesystem::path p, config const& c)
                               cista::mmap::protection::READ}
                       .view(),
             *new_rtt);
-        metrics_->gpu_rt_timetable_.Set(finalize_rtt(*tt_, *new_rtt) ? 1.0
-                                                                     : 0.0);
+        metrics_->gpu_rt_timetable_.Set(
+            finalize_rtt(config_, *tt_, *new_rtt) ? 1.0 : 0.0);
         rt_->rtt_ = std::move(new_rtt);
       }
     }
@@ -341,10 +357,7 @@ data::data(std::filesystem::path p, config const& c)
 
 #if defined(NIGIRI_CUDA)
   if (c.timetable_) {
-    gpu_tt_ = std::make_unique<n::routing::gpu::gpu_timetable>(*tt_);
-    gpu_pool_ = std::make_unique<gpu_search_pool>(
-        *gpu_tt_, c.server_ ? c.server_->gpu_states_ : 2U,
-        c.server_ ? c.server_->gpu_mc_states_ : 0U);
+    gpu_pool_ = std::make_unique<gpu_search_pool>(*tt_, c.get_gpus());
   }
 #endif
 }
@@ -390,7 +403,8 @@ void data::init_initial(std::string_view motis_version) {
 void data::init_rtt(date::sys_days const d) {
   rt_->rtt_ =
       std::make_unique<n::rt_timetable>(n::rt::create_rt_timetable(*tt_, d));
-  metrics_->gpu_rt_timetable_.Set(finalize_rtt(*tt_, *rt_->rtt_) ? 1.0 : 0.0);
+  metrics_->gpu_rt_timetable_.Set(
+      finalize_rtt(config_, *tt_, *rt_->rtt_) ? 1.0 : 0.0);
 }
 
 void data::load_shapes() {

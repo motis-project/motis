@@ -38,31 +38,29 @@ using ptr = std::unique_ptr<T>;
 // The device search states, all allocated at startup.
 struct gpu_search_pool {
   struct lease {
-    lease(gpu_search_pool&, unsigned slot);
+    lease(gpu_search_pool&, nigiri::routing::gpu::gpu_raptor_state&);
     ~lease();
     lease(lease const&) = delete;
     lease& operator=(lease const&) = delete;
     gpu_search_pool& pool_;
-    unsigned slot_;
     nigiri::routing::gpu::gpu_raptor_state& state_;
-    bool mc_;  // a BM-RAPTOR state (bmrap_search), see gpu_search_pool()
   };
 
-  // The last n_mc slots are BM-RAPTOR states (fewer if the device runs out:
-  // those slots stay pong/raptor only and BM-RAPTOR runs on the CPU).
-  gpu_search_pool(nigiri::routing::gpu::gpu_timetable const&,
-                  unsigned n,
-                  unsigned n_mc);
+  // The last mc_states slots of each device are BM-RAPTOR states (fewer if the
+  // device runs out: those slots stay pong/raptor only).
+  gpu_search_pool(nigiri::timetable const&,
+                  std::vector<config::server::gpu> const&);
   ~gpu_search_pool();
 
-  // mc: prefers a free slot with a device mcraptor state, else one without.
+  // mc: waits for a free slot with a device mcraptor state.
   lease acquire(bool mc = false);
+  bool has_mc() const;
 
   std::mutex mutex_;
   std::condition_variable cv_;
+  std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_timetable>> gtts_;
   std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> states_;
-  std::vector<bool> mc_;  // per slot
-  std::vector<unsigned> free_;
+  std::vector<nigiri::routing::gpu::gpu_raptor_state*> free_;
 };
 #endif
 
@@ -115,7 +113,7 @@ struct data {
                     auser_
 #if defined(NIGIRI_CUDA)
                     ,
-                    gpu_tt_, gpu_pool_
+                    gpu_pool_
 #endif
     );
   }
@@ -154,7 +152,6 @@ struct data {
   ptr<metrics_registry> metrics_;
   ptr<std::map<std::string, auser>> auser_;
 #if defined(NIGIRI_CUDA)
-  ptr<nigiri::routing::gpu::gpu_timetable> gpu_tt_;
   ptr<gpu_search_pool> gpu_pool_;
 #endif
 };

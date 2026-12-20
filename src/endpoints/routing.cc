@@ -1229,8 +1229,8 @@ api::plan_response routing::route(api::plan_params const& query,
       if (mc_applicable) {
         auto const dir =
             query.arriveBy_ ? n::direction::kBackward : n::direction::kForward;
-        // On a free GPU BM-RAPTOR slot (server.gpu_mc_states), else on the
-        // CPU.
+        // On a GPU BM-RAPTOR slot (server.gpus mc_states) if there is one, else
+        // on the CPU.
         try {
           r = n::routing::with_mc_criteria(
               {.non_transit_ = min_non_transit,
@@ -1238,13 +1238,12 @@ api::plan_response routing::route(api::plan_params const& query,
                .mode_switches_ = min_mode_switches},
               [&]<typename Criteria>(Criteria) {
 #if defined(NIGIRI_CUDA)
-                if (gpu_supported && gpu_pool_ != nullptr) {
+                if (gpu_supported && gpu_pool_ != nullptr &&
+                    gpu_pool_->has_mc()) {
                   auto const lease = gpu_pool_->acquire(/*mc=*/true);
-                  if (lease.mc_) {
-                    gpu_used = true;
-                    return n::routing::bmrap_search<Criteria>(
-                        *tt_, rtt, search_state, lease.state_, q, dir);
-                  }
+                  gpu_used = true;
+                  return n::routing::bmrap_search<Criteria>(
+                      *tt_, rtt, search_state, lease.state_, q, dir);
                 }
 #endif
                 auto scalar_state = n::routing::raptor_state{};
