@@ -1159,7 +1159,8 @@ api::plan_response routing::route(api::plan_params const& query,
     auto gpu_journeys = std::optional<std::vector<n::routing::journey>>{};
 #if defined(NIGIRI_CUDA)
     auto gpu_used = false;
-    auto const gpu_supported = n::routing::gpu::is_gpu_supported(q, rtt);
+    auto const gpu_supported = n::routing::gpu::is_gpu_supported(q, rtt) &&
+                               (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty());
     auto const run_on_gpu = [&](bool const use_pong) -> bool {
       try {
         auto const lease = gpu_pool_->acquire();

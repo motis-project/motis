@@ -124,6 +124,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "NIGIRI_CUDA": "ON",
+        "CMAKE_CUDA_ARCHITECTURES": "native",
         "CMAKE_C_COMPILER": "gcc-14",
         "CMAKE_CXX_COMPILER": "g++-14",
         "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
@@ -153,6 +154,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "NIGIRI_CUDA": "ON",
+        "CMAKE_CUDA_ARCHITECTURES": "native",
         "CMAKE_C_COMPILER": "gcc-14",
         "CMAKE_CXX_COMPILER": "g++-14",
         "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
