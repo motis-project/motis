@@ -136,16 +136,28 @@
 	let graph = $state<null | GeoJsonType>(null);
 	let elevators = $state<null | GeoJsonType>(null);
 	$effect(() => {
-		if (debug && bounds && zoom > 15) {
-			getGraph(maplibregl.LngLatBounds.convert(bounds), level).then((response: GeoJsonType) => {
-				graph = response;
-			});
-			getElevators(maplibregl.LngLatBounds.convert(bounds)).then((response: GeoJsonType) => {
-				elevators = response;
-			});
-		} else {
+		if (!debug || !bounds || zoom <= 15) {
 			graph = null;
+			elevators = null;
+			return;
 		}
+
+		let active = true;
+		const mapBounds = maplibregl.LngLatBounds.convert(bounds);
+		getGraph(mapBounds, level).then((response: GeoJsonType) => {
+			if (active) {
+				graph = response;
+			}
+		});
+		getElevators(mapBounds).then((response: GeoJsonType) => {
+			if (active) {
+				elevators = response;
+			}
+		});
+
+		return () => {
+			active = false;
+		};
 	});
 
 	let profile = $state<string>();
