@@ -50,9 +50,13 @@
 #include "nigiri/routing/gpu/raptor.h"
 #endif
 
+#include "adr/guess_context.h"
+#include "adr/reverse.h"
+
 #include "motis/config.h"
 #include "motis/constants.h"
 #include "motis/direct_filter.h"
+#include "motis/endpoints/adr/suggestions_to_response.h"
 #include "motis/endpoints/routing.h"
 #include "motis/flex/flex.h"
 #include "motis/flex/flex_output.h"
@@ -613,6 +617,21 @@ std::pair<n::routing::query, std::optional<n::unixtime_t>> get_start_time(
   }
 }
 
+void routing::reverse_geocode(api::Place& p) const {
+  if (p.vertexType_ != api::VertexTypeEnum::NORMAL || r_ == nullptr ||
+      t_ == nullptr || f_ == nullptr) {
+    return;
+  }
+  auto const suggestions = r_->lookup(*t_, {.lat_ = p.lat_, .lng_ = p.lon_}, 1U);
+  if (suggestions.empty()) {
+    return;
+  }
+  auto matches = suggestions_to_response(*t_, *f_, ae_, tt_, tags_, w_, pl_,
+                                         matches_, {}, {}, suggestions);
+  p.name_ = std::move(matches.front().name_);
+  p.stopId_ = std::move(matches.front().id_);
+}
+
 std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
     n::rt_timetable const* rtt,
     elevators const* e,
@@ -874,6 +893,10 @@ api::plan_response routing::route(api::plan_params const& query,
   }
   if (to_p.vertexType_ == api::VertexTypeEnum::NORMAL) {
     to_p.name_ = "END";
+  }
+  if (query.reverseGeocodeLocations_) {
+    reverse_geocode(from_p);
+    reverse_geocode(to_p);
   }
 
   auto const& start = query.arriveBy_ ? to : from;
@@ -1277,7 +1300,7 @@ api::plan_response routing::route(api::plan_params const& query,
     auto fares_time = std::chrono::nanoseconds{0};
     auto itineraries = utl::to_vec(
         journeys, [&, cache = street_routing_cache_t{}](auto&& j) mutable {
-          return journey_to_response(
+          auto itinerary = journey_to_response(
               w_, l_, pl_, *tt_, *tags_, fa_, e, annotation_rtt, matches_,
               elevations_, shapes_, gbfs_rd, ae_, tz_, j, start, dest, cache,
               blocked.get(),
@@ -1296,6 +1319,10 @@ api::plan_response routing::route(api::plan_params const& query,
                         q_for_alts, num_leg_alternatives, query.arriveBy_}}
                   : alternatives_context{},
               &fares_time, one_to_many_view{&otm_searches});
+          if (query.reverseGeocodeLocations_) {
+            apply_start_dest_names_ids(itinerary, from_p, to_p);
+          }
+          return itinerary;
         });
 
     auto const pageable = !std::holds_alternative<n::unixtime_t>(q.start_time_);
@@ -1319,8 +1346,8 @@ api::plan_response routing::route(api::plan_params const& query,
   }
 
   return {
-      .from_ = to_place(tt_, tags_, w_, pl_, matches_, ae_, tz_, lang, from),
-      .to_ = to_place(tt_, tags_, w_, pl_, matches_, ae_, tz_, lang, to),
+      .from_ = std::move(from_p),
+      .to_ = std::move(to_p),
       .direct_ = std::move(direct),
       .itineraries_ = {}};
 }
@@ -1346,7 +1373,10 @@ api::plan_response routing_post::operator()(
                          .tz_ = tz_,
                          .odm_bounds_ = odm_bounds_,
                          .ride_sharing_bounds_ = ride_sharing_bounds_,
-                         .metrics_ = metrics_
+                         .metrics_ = metrics_,
+                         .t_ = t_,
+                         .f_ = f_,
+                         .r_ = r_
 #if defined(NIGIRI_CUDA)
                          ,
                          .gpu_pool_ = gpu_pool_

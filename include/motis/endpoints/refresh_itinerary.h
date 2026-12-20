@@ -34,6 +34,8 @@ struct refresh_itinerary {
   nigiri::shapes_storage const* shapes_;
   std::shared_ptr<gbfs::gbfs_data> const& gbfs_;
   adr::typeahead const* t_;
+  adr::formatter const* f_;
+  adr::reverse const* r_;
   adr_ext const* ae_;
   tz_map_t const* tz_;
   odm::bounds const* odm_bounds_;
@@ -61,6 +63,8 @@ struct refresh_itinerary_post {
   nigiri::shapes_storage const* shapes_;
   std::shared_ptr<gbfs::gbfs_data> const& gbfs_;
   adr::typeahead const* t_;
+  adr::formatter const* f_;
+  adr::reverse const* r_;
   adr_ext const* ae_;
   tz_map_t const* tz_;
   odm::bounds const* odm_bounds_;

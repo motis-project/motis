@@ -46,7 +46,10 @@ ep::routing make_routing(Endpoint const& ep) {
                      .tz_ = ep.tz_,
                      .odm_bounds_ = ep.odm_bounds_,
                      .ride_sharing_bounds_ = ep.ride_sharing_bounds_,
-                     .metrics_ = ep.metrics_};
+                     .metrics_ = ep.metrics_,
+                     .t_ = ep.t_,
+                     .f_ = ep.f_,
+                     .r_ = ep.r_};
 }
 
 template <typename Endpoint>
@@ -92,7 +95,8 @@ api::Itinerary refresh_itinerary::operator()(
       to_clasz_mask(query.transitModes_), get_required_filters(query),
       get_profile_idx(query.useRoutedTransfers_, query.requireCarTransport_,
                       query.pedestrianProfile_),
-      make_capped_first_last_mile_options(*this, query));
+      make_capped_first_last_mile_options(*this, query),
+      query.reverseGeocodeLocations_);
 }
 
 api::Itinerary refresh_itinerary_post::operator()(
@@ -122,7 +126,8 @@ api::Itinerary refresh_itinerary_post::operator()(
       to_clasz_mask(query.transitModes_), get_required_filters(query),
       get_profile_idx(query.useRoutedTransfers_, query.requireCarTransport_,
                       query.pedestrianProfile_),
-      make_capped_first_last_mile_options(*this, query));
+      make_capped_first_last_mile_options(*this, query),
+      query.reverseGeocodeLocations_);
 }
 
 }  // namespace motis::ep

@@ -63,6 +63,8 @@ struct routing {
                            unsigned api_version,
                            api::PlanPostBody const* post_body) const;
 
+  void reverse_geocode(api::Place&) const;
+
   bool is_osr_loaded() const {
     return w_ && l_ && pl_ && tt_ && loc_tree_ && matches_;
   }
@@ -142,6 +144,9 @@ struct routing {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
+  adr::typeahead const* t_;
+  adr::formatter const* f_;
+  adr::reverse const* r_;
 #if defined(NIGIRI_CUDA)
   gpu_search_pool* gpu_pool_{nullptr};
 #endif
@@ -171,6 +176,9 @@ struct routing_post {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
+  adr::typeahead const* t_;
+  adr::formatter const* f_;
+  adr::reverse const* r_;
 #if defined(NIGIRI_CUDA)
   gpu_search_pool* gpu_pool_{nullptr};
 #endif

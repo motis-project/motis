@@ -2741,6 +2741,14 @@ export type PlanData = {
          */
         requireCarTransport?: boolean;
         /**
+         * Optional. Default is `false`.
+         *
+         * If the origin or destination is not a transit stop,
+         * sets its `name` and `stopId` to the closest reverse geocoding match.
+         *
+         */
+        reverseGeocodeLocations?: boolean;
+        /**
          * Optional. Default is 15 minutes which is `900`.
          *
          * The length of the search-window in seconds. Default value 15 minutes.
@@ -3774,6 +3782,12 @@ export type RefreshItineraryData = {
         requireBikeTransport?: boolean;
         requireCarTransport?: boolean;
         requireDisplayNameMatch?: boolean;
+        /**
+         * If the itinerary starts or ends at a place that is not a transit stop,
+         * sets its `name` and `stopId` to the closest reverse geocoding match.
+         *
+         */
+        reverseGeocodeLocations?: boolean;
         transitModes?: Array<Mode>;
         useRoutedTransfers?: boolean;
         withFares?: boolean;

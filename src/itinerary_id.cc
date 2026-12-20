@@ -687,7 +687,8 @@ api::Itinerary reconstruct_itinerary(
     n::routing::clasz_mask_t const allowed_claszes,
     n::routing::filter_mask_t const required_filters,
     n::profile_idx_t const prf_idx,
-    first_last_mile_options const& flm) {
+    first_last_mile_options const& flm,
+    bool const reverse_geocode_locations) {
   struct leg {
     leg_hint input_;
 
@@ -1161,6 +1162,11 @@ api::Itinerary reconstruct_itinerary(
   itinerary.transfers_ =
       std::max(std::int64_t{0}, static_cast<std::int64_t>(pt_count) - 1);
   itinerary.id_ = id_buf;
+
+  if (reverse_geocode_locations) {
+    routing.reverse_geocode(itinerary.legs_.front().from_);
+    routing.reverse_geocode(itinerary.legs_.back().to_);
+  }
 
   return itinerary;
 }

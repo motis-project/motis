@@ -265,4 +265,21 @@ api::Place bwd_compat_lvl_adjust(api::Place const& pl,
   return p;
 }
 
+void apply_start_dest_names_ids(api::Itinerary& itinerary,
+                                api::Place const& from,
+                                api::Place const& to) {
+  auto const apply = [](api::Place& target, api::Place const& source) {
+    if (target.vertexType_ == api::VertexTypeEnum::NORMAL &&
+        source.vertexType_ == api::VertexTypeEnum::NORMAL) {
+      target.name_ = source.name_;
+      target.stopId_ = source.stopId_;
+    }
+  };
+  if (itinerary.legs_.empty()) {
+    return;
+  }
+  apply(itinerary.legs_.front().from_, from);
+  apply(itinerary.legs_.back().to_, to);
+}
+
 }  // namespace motis
