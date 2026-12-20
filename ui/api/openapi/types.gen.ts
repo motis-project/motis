@@ -1754,25 +1754,27 @@ export type PlanPostBody = {
 
 /**
  * Experimental. Debug output: the values of the extra Pareto criteria the
- * multicriteria engine (BM-RAPTOR) optimized for
+ * multi-criteria engine (BM-RAPTOR) optimized for
  * this itinerary. Only present if that engine ran; each value only if its
  * criterion was requested.
  *
  */
 export type ItineraryCriteria = {
     /**
-     * `minimizeNonTransit`: approximate minutes on foot or other selected pre/postTransit/transfer
+     * `minimizeNonTransit`: minutes not on transit as the criterion counts
+     * them: pre-/post-transit legs and transfer footpaths, each rounded down
+     * to full 5 minutes
      *
      */
     nonTransit?: number;
     /**
-     * `minimizeModeSwitches`: vehicle-class switches between consecutive
-     * trips (suburban, subway, tram and bus count as one class)
+     * `minimizeModeSwitches`: switches between mode groups on consecutive
+     * trips (groups as described for the `minimizeModeSwitches` parameter)
      *
      */
     modeSwitches?: number;
     /**
-     * `minimizeWithout`: whether the itinerary uses an avoided mode
+     * `avoidModes`: whether the itinerary uses an avoided mode
      *
      */
     avoidedModes?: boolean;
@@ -2311,6 +2313,17 @@ export type PlanData = {
          */
         arriveBy?: boolean;
         /**
+         * Transit modes (as in `transitModes`) to add as a binary "avoid" Pareto
+         * criterion: the result keeps both the fastest journey and the best one
+         * that uses none of these modes, instead of filtering them out. Several
+         * modes form one criterion - the result adds the best journey that uses
+         * none of them, not one trade-off per mode. Street modes are ignored.
+         *
+         * Setting this switches routing to the multi-criteria engine.
+         *
+         */
+        avoidModes?: Array<Mode>;
+        /**
          * Optional
          *
          * Average speed for bike routing.
@@ -2578,37 +2591,33 @@ export type PlanData = {
          */
         maxTravelTime?: number;
         /**
-         * Add "number of vehicle-class switches between consecutive trips" as an
-         * extra Pareto criterion (`BUS -> SUBWAY` counts, `SUBWAY -> SUBWAY`
-         * does not), rewarding journeys that stay within one mode.
+         * Add "number of switches between mode groups on consecutive trips" as an
+         * extra Pareto criterion, rewarding journeys that stay within one group.
+         * A change between groups counts (`BUS -> SUBWAY`), a change within a
+         * group does not (`TRAM -> BUS`, `SUBURBAN -> SUBWAY`). Groups:
          *
-         * Setting this (or any other `minimize*` parameter) switches routing to
-         * the multicriteria engine.
+         * - `HIGHSPEED_RAIL`
+         * - `LONG_DISTANCE`, `NIGHT_RAIL`
+         * - `COACH`
+         * - `REGIONAL_RAIL`
+         * - `SUBURBAN`, `SUBWAY`
+         * - `TRAM`, `BUS`
+         * - all other modes
+         *
+         * Setting this switches routing to the multi-criteria engine.
          *
          */
         minimizeModeSwitches?: boolean;
         /**
          * Add "minutes not on transit" (pre-/post-transit legs and transfer
          * footpaths) as an extra Pareto criterion, so the result also keeps
-         * journeys that trade a little arrival time for less walking.
+         * journeys that trade a little arrival time for less walking. Each of
+         * these legs counts in full 5-minute steps (rounded down).
          *
-         * Setting this (or any other `minimize*` parameter) switches routing to
-         * the multicriteria engine.
+         * Setting this switches routing to the multi-criteria engine.
          *
          */
         minimizeNonTransit?: boolean;
-        /**
-         * Transit modes (as in `transitModes`) to add as an "avoid" Pareto
-         * criterion: the result keeps both the fastest journey and the best one
-         * that uses none of these modes, instead of filtering them out. Several
-         * modes form one criterion - the result adds the best journey that uses
-         * none of them, not one trade-off per mode. Street modes are ignored.
-         *
-         * Setting this (or any other `minimize*` parameter) switches routing to
-         * the multicriteria engine.
-         *
-         */
-        minimizeWithout?: Array<Mode>;
         /**
          * Optional. Default is 0 minutes.
          *

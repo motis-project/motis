@@ -73,10 +73,9 @@
 		cyclingSpeed = $bindable(),
 		additionalTransferTime = $bindable(),
 		pedestrianProfile = $bindable(),
-		minimizeNonTransit = $bindable(false),
+		minimizeNonTransit = $bindable(undefined),
 		minimizeModeSwitches = $bindable(false),
-		minimizeWithout = $bindable([]),
-		showMinimizeOptions = true,
+		avoidModes = $bindable([]),
 		hasDebug = false,
 		additionalComponents
 	}: {
@@ -127,11 +126,7 @@
 		pedestrianProfile: PedestrianProfile;
 		minimizeNonTransit?: boolean;
 		minimizeModeSwitches?: boolean;
-		minimizeWithout?: TransitMode[];
-		// Only the point-to-point plan search supports the minimize* multicriteria
-		// params; one-to-all isochrones (IsochronesMask) hides this section rather
-		// than binding local state nothing ever reads.
-		showMinimizeOptions?: boolean;
+		avoidModes?: TransitMode[];
 	} = $props();
 	const possibleMaxTransfers = [...Array(defaultQuery.maxTransfers + 1).keys()].map((i) => ({
 		value: i.toString(),
@@ -161,6 +156,9 @@
 	}
 	if (transitModes.includes('TRANSIT')) {
 		transitModes = [...possibleTransitModes];
+	}
+	if (avoidModes.includes('TRANSIT')) {
+		avoidModes = [...possibleTransitModes];
 	}
 	if (requireBikeTransport) {
 		setModes('BIKE')(true);
@@ -251,7 +249,7 @@
 		</div>
 		<ViaStopOptions bind:via bind:viaMinimumStay bind:viaLabels />
 
-		{#if showMinimizeOptions}
+		{#if minimizeNonTransit !== undefined && !via?.length}
 			<div class="space-y-2">
 				<div class="text-sm font-medium">{t.minimize.title}</div>
 				<div class="grid grid-cols-2 items-center">
@@ -269,7 +267,7 @@
 				<div class="grid grid-cols-[auto_1fr] items-center gap-x-4">
 					<div class="text-sm">{t.minimize.useOf}</div>
 					<TransitModeSelect
-						bind:transitModes={minimizeWithout}
+						bind:transitModes={avoidModes}
 						ariaLabel={t.minimize.useOf}
 						emptyLabel={t.minimize.noModes}
 					/>

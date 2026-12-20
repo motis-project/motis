@@ -2209,25 +2209,27 @@ computation.
 
 export const ItineraryCriteriaSchema = {
     description: `Experimental. Debug output: the values of the extra Pareto criteria the
-multicriteria engine (BM-RAPTOR) optimized for
+multi-criteria engine (BM-RAPTOR) optimized for
 this itinerary. Only present if that engine ran; each value only if its
 criterion was requested.
 `,
     type: 'object',
     properties: {
         nonTransit: {
-            description: `\`minimizeNonTransit\`: approximate minutes on foot or other selected pre/postTransit/transfer
+            description: `\`minimizeNonTransit\`: minutes not on transit as the criterion counts
+them: pre-/post-transit legs and transfer footpaths, each rounded down
+to full 5 minutes
 `,
             type: 'integer'
         },
         modeSwitches: {
-            description: `\`minimizeModeSwitches\`: vehicle-class switches between consecutive
-trips (suburban, subway, tram and bus count as one class)
+            description: `\`minimizeModeSwitches\`: switches between mode groups on consecutive
+trips (groups as described for the \`minimizeModeSwitches\` parameter)
 `,
             type: 'integer'
         },
         avoidedModes: {
-            description: `\`minimizeWithout\`: whether the itinerary uses an avoided mode
+            description: `\`avoidModes\`: whether the itinerary uses an avoided mode
 `,
             type: 'boolean'
         }

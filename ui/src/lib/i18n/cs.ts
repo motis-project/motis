@@ -151,11 +151,11 @@ const translations: Translations = {
 		HIGH: 'Velké odklony'
 	},
 	minimize: {
-		title: 'Minimize',
-		nonTransitTime: 'Getting to and between stops',
-		modeSwitches: 'Mode switches',
-		useOf: 'Use of',
-		noModes: 'no modes'
+		title: 'Minimalizovat',
+		nonTransitTime: 'Cesty k zastávkám a při přestupech',
+		modeSwitches: 'Změny dopravního prostředku',
+		useOf: 'Použití',
+		noModes: 'žádných dopravních prostředků'
 	},
 	isochronesOpacity: 'Krytí izochron',
 	isochrones: {

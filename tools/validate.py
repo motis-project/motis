@@ -40,7 +40,7 @@ ROUTING_ERROR_MARKERS = ("SEARCH EXCEPTION", "reconstruct failed")
 # fixed time (on-trip)
 BMRAP_VARIANTS = (("-walk", "&minimizeNonTransit=true"),
                   ("-all", "&minimizeNonTransit=true&minimizeModeSwitches=true"
-                           "&minimizeWithout=BUS"),
+                           "&avoidModes=BUS"),
                   ("-ontrip", "&minimizeNonTransit=true&timetableView=false"))
 
 def run(cmd, cwd=None):

@@ -66,7 +66,7 @@
 		additionalTransferTime = $bindable(),
 		minimizeNonTransit = $bindable(),
 		minimizeModeSwitches = $bindable(),
-		minimizeWithout = $bindable(),
+		avoidModes = $bindable(),
 		hasDebug = false
 	}: {
 		geocodingBiasPlace?: maplibregl.LngLatLike;
@@ -116,7 +116,7 @@
 		additionalTransferTime: number | undefined;
 		minimizeNonTransit: boolean;
 		minimizeModeSwitches: boolean;
-		minimizeWithout: Mode[];
+		avoidModes: Mode[];
 		hasDebug: boolean;
 	} = $props();
 
@@ -231,7 +231,7 @@
 			bind:pedestrianProfile
 			bind:minimizeNonTransit
 			bind:minimizeModeSwitches
-			bind:minimizeWithout
+			bind:avoidModes
 			{hasDebug}
 		/>
 	</div>

@@ -451,7 +451,7 @@
 	let noCompulsoryReservation = $state(urlParams?.get('noCompulsoryReservation') == 'true');
 	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') == 'true');
 	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') == 'true');
-	let minimizeWithout = $state<Mode[]>(getUrlArray('minimizeWithout') as Mode[]);
+	let avoidModes = $state<Mode[]>(getUrlArray('avoidModes') as Mode[]);
 	let transitModes = $state<Mode[]>(
 		getUrlArray('transitModes', defaultQuery.transitModes) as Mode[]
 	);
@@ -644,7 +644,7 @@
 						noCompulsoryReservation,
 						minimizeNonTransit,
 						minimizeModeSwitches,
-						minimizeWithout,
+						avoidModes,
 						elevationCosts,
 						useRoutedTransfers,
 						maxTransfers: maxTransfers,
@@ -1121,7 +1121,7 @@
 						bind:noCompulsoryReservation
 						bind:minimizeNonTransit
 						bind:minimizeModeSwitches
-						bind:minimizeWithout
+						bind:avoidModes
 						bind:transitModes
 						bind:preTransitModes
 						bind:postTransitModes

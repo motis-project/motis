@@ -151,11 +151,11 @@ const translations: Translations = {
 		HIGH: 'Duże odchylenia od trasy'
 	},
 	minimize: {
-		title: 'Minimize',
-		nonTransitTime: 'Getting to and between stops',
-		modeSwitches: 'Mode switches',
-		useOf: 'Use of',
-		noModes: 'no modes'
+		title: 'Minimalizuj',
+		nonTransitTime: 'Dojścia do przystanków i przy przesiadkach',
+		modeSwitches: 'Zmiany środka transportu',
+		useOf: 'Użycie',
+		noModes: 'żadnych środków transportu'
 	},
 	isochronesOpacity: 'Krycie izochron',
 	isochrones: {

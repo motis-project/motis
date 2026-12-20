@@ -62,7 +62,7 @@ export const planDefaults = {
 	"realtimeMode": "REALTIME",
 	"minimizeNonTransit": false,
 	"minimizeModeSwitches": false,
-	"minimizeWithout": []
+	"avoidModes": []
 };
 
 export const oneToManyDefaults = {

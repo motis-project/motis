@@ -191,30 +191,30 @@ TEST(motis, bmrapp_minimize_mode_switches) {
 // Each avoided set of transit modes keeps the fastest journey and the best one
 // without any mode of the set; several modes are one criterion. Street modes
 // avoid nothing: no criterion, PONG answers.
-TEST(motis, bmrapp_minimize_without) {
+TEST(motis, bmrapp_avoid_modes) {
   auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
   for (auto const arrive_by : {false, true}) {
     auto const p = plan{routing, arrive_by};
     EXPECT_EQ((std::vector<std::string>{"30 t0 nt=- ms=- av=true",
                                         "40 t0 nt=- ms=- av=false"}),
-              rows(p("M0", "M9", "&minimizeWithout=AIRPLANE")))
+              rows(p("M0", "M9", "&avoidModes=AIRPLANE")))
         << arrive_by;
     EXPECT_EQ((std::vector<std::string>{"30 t0 nt=- ms=- av=false"}),
-              rows(p("M0", "M9", "&minimizeWithout=COACH")))
+              rows(p("M0", "M9", "&avoidModes=COACH")))
         << arrive_by;
     EXPECT_EQ((std::vector<std::string>{"30 t0 nt=- ms=- av=true",
                                         "50 t0 nt=- ms=- av=false"}),
-              rows(p("M0", "M9", "&minimizeWithout=AIRPLANE,COACH")))
+              rows(p("M0", "M9", "&avoidModes=AIRPLANE,COACH")))
         << arrive_by;
     EXPECT_EQ((std::vector<std::string>{"30 t0 nt=- ms=- av=true",
                                         "40 t0 nt=- ms=- av=false"}),
-              rows(p("M0", "M9", "&minimizeWithout=AIRPLANE,RAIL")))
+              rows(p("M0", "M9", "&avoidModes=AIRPLANE,RAIL")))
         << arrive_by;
     EXPECT_EQ((std::vector<std::string>{"60 t1 nt=- ms=- av=true"}),
-              rows(p("S0", "S9", "&minimizeWithout=BUS")))
+              rows(p("S0", "S9", "&avoidModes=BUS")))
         << arrive_by;
 
-    auto const walk = p("M0", "M9", "&minimizeWithout=WALK");
+    auto const walk = p("M0", "M9", "&avoidModes=WALK");
     EXPECT_FALSE(ran(walk, "bmrap")) << arrive_by;
     EXPECT_TRUE(ran(walk, "pong")) << arrive_by;
     EXPECT_EQ((std::vector<std::string>{"30 t0"}), rows(walk)) << arrive_by;
@@ -226,14 +226,14 @@ TEST(motis, bmrapp_criteria_combine) {
   auto const res =
       plan{routing, false}("W0", "W9",
                            "&minimizeNonTransit=true&minimizeModeSwitches=true"
-                           "&minimizeWithout=AIRPLANE");
+                           "&avoidModes=AIRPLANE");
   EXPECT_TRUE(ran(res, "bmrap"));
   EXPECT_EQ((std::vector<std::string>{"60 t1 nt=10 ms=0 av=false",
                                       "70 t1 nt=0 ms=0 av=false"}),
             rows(res));
 }
 
-// Via stops are beyond the multicriteria engine: PONG answers (an aligned
+// Via stops are beyond the multi-criteria engine: PONG answers (an aligned
 // interval query), without criteria.
 TEST(motis, bmrapp_falls_back_to_pong) {
   auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
