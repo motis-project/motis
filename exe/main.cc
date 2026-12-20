@@ -23,7 +23,7 @@
 
 #include "./flags.h"
 
-#if defined(USE_MIMALLOC) && defined(_WIN32)
+#if defined(MOTIS_USE_MIMALLOC) && defined(_WIN32)
 #include "mimalloc-new-delete.h"
 #endif
 
