@@ -244,8 +244,6 @@ int generate(int ac, char** av) {
     }
   };
 
-  // --bbox min_lat,min_lon,max_lat,max_lon: restrict both endpoints of every
-  // generated query to a geographic box, so a run can target one city.
   auto bbox_filter = std::optional<geo::box>{};
   auto const parse_bbox = [&](std::string const& str) {
     auto v = std::array<double, 4>{};
@@ -491,9 +489,6 @@ int generate(int ac, char** av) {
                  d.tt_->n_locations());
   }
 
-  // dep_weight_/arr_weight_: number of departure/arrival events per stop
-  // within [first_day, last_day), accounting for each transport's traffic
-  // day bitfield.
   auto dep_weight = std::vector<std::uint64_t>{};
   auto arr_weight = std::vector<std::uint64_t>{};
   if (event_weighted) {

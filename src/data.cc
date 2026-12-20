@@ -74,45 +74,20 @@ gpu_search_pool::gpu_search_pool(n::timetable const& tt,
                                  std::vector<config::server::gpu> const& gpus) {
   for (auto const [d, g] : utl::enumerate(gpus)) {
     auto const device = static_cast<int>(d);
+
     auto const& gtt = *gtts_.emplace_back(
         std::make_unique<n::routing::gpu::gpu_timetable>(tt, device));
-    auto const first = states_.size();
+
     auto const n = g.states_;
-    // the plain slots first: they get the memory if the device runs out
-    auto const add = [&](bool const mc) {
-      if (mc) {
-        states_.push_back(std::make_unique<n::routing::gpu::gpu_raptor_state>(
-            gtt, n::routing::gpu::gpu_mcraptor_limits{}));
-      } else {
-        states_.push_back(
-            std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
-      }
-    };
     for (auto i = 0U; i != n; ++i) {
-      auto const mc = i >= n - std::min(n, g.mc_states_);
-      try {
-        add(mc);
-      } catch (std::exception const& e) {
-        if (mc) {
-          n::log(n::log_lvl::error, "motis.gpu",
-                 "gpu {} state {}: no BM-RAPTOR state ({}), pong/raptor only",
-                 device, i, e.what());
-          try {
-            add(false);
-            continue;
-          } catch (std::exception const&) {
-          }
-        }
-        if (states_.size() == first) {
-          throw;
-        }
-        n::log(n::log_lvl::error, "motis.gpu",
-               "gpu {}: only {}/{} states allocated: {}", device,
-               states_.size() - first, n, e.what());
-        break;
-      }
+      states_.push_back(
+          i >= n - std::min(n, g.mc_states_)
+              ? std::make_unique<n::routing::gpu::gpu_raptor_state>(
+                    gtt, n::routing::gpu::gpu_mcraptor_limits{})
+              : std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
     }
   }
+
   for (auto const& s : states_) {
     free_.push_back(s.get());
   }
@@ -125,11 +100,13 @@ gpu_search_pool::lease gpu_search_pool::acquire(bool const mc) {
   auto it = end(free_);
   cv_.wait(l, [&]() {
     it = utl::find_if(free_, [&](n::routing::gpu::gpu_raptor_state const* s) {
-      return s->has_mc() == mc;
+      return s->has_mc() == mc; // search for perfect match
     });
+
     if (it == end(free_) && !mc && !free_.empty()) {
-      it = std::prev(end(free_));
+      it = std::prev(end(free_)); // bi-criteria fall back to mc state (end)
     }
+
     return it != end(free_);
   });
   auto& s = **it;

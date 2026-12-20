@@ -35,7 +35,6 @@ template <typename T>
 using ptr = std::unique_ptr<T>;
 
 #if defined(NIGIRI_CUDA)
-// The device search states, all allocated at startup.
 struct gpu_search_pool {
   struct lease {
     lease(gpu_search_pool&, nigiri::routing::gpu::gpu_raptor_state&);
@@ -46,14 +45,14 @@ struct gpu_search_pool {
     nigiri::routing::gpu::gpu_raptor_state& state_;
   };
 
-  // The last mc_states slots of each device are BM-RAPTOR states (fewer if the
-  // device runs out: those slots stay pong/raptor only).
   gpu_search_pool(nigiri::timetable const&,
                   std::vector<config::server::gpu> const&);
   ~gpu_search_pool();
 
-  // mc: waits for a free slot with a device mcraptor state.
+  //  mc: waits for a free slot with a device McRAPTOR state.
+  // !mc: prefers bi-criteria state but falls back to McRAPTOR state.
   lease acquire(bool mc = false);
+
   bool has_mc() const;
 
   std::mutex mutex_;

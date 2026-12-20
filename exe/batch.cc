@@ -140,9 +140,7 @@ int batch(int ac, char** av) {
   desc.add_options()  //
       ("help", "Prints this help message")  //
       ("n_threads,j", po::value(&n_threads)->default_value(n_threads),
-       "worker threads (0 = all cores); fewer bound the memory of the "
-       "per-thread search states and of the responses buffered behind a slow "
-       "query")  //
+       "number of worker threads (0 = all cores)")  //
       ("queries,q", po::value(&queries_path)->default_value(queries_path),
        "queries file")  //
       ("responses,r", po::value(&responses_path)->default_value(responses_path),
