@@ -146,10 +146,9 @@ export type Translations = {
 		HIGH: string;
 	};
 	minimize: {
-		title: string;
 		nonTransitTime: string;
 		modeSwitches: string;
-		useOf: string;
+		avoidModes: string;
 		noModes: string;
 	};
 	isochronesOpacity: string;

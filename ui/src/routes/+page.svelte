@@ -449,8 +449,8 @@
 	let requireBikeTransport = $state(urlParams?.get('requireBikeTransport') == 'true');
 	let requireCarTransport = $state(urlParams?.get('requireCarTransport') == 'true');
 	let noCompulsoryReservation = $state(urlParams?.get('noCompulsoryReservation') == 'true');
-	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') == 'true');
-	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') == 'true');
+	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') != 'false');
+	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') != 'false');
 	let avoidModes = $state<Mode[]>(getUrlArray('avoidModes') as Mode[]);
 	let transitModes = $state<Mode[]>(
 		getUrlArray('transitModes', defaultQuery.transitModes) as Mode[]

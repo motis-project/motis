@@ -151,10 +151,9 @@ const translations: Translations = {
 		HIGH: 'Duże odchylenia od trasy'
 	},
 	minimize: {
-		title: 'Minimalizuj',
-		nonTransitTime: 'Dojścia do przystanków i przy przesiadkach',
-		modeSwitches: 'Zmiany środka transportu',
-		useOf: 'Użycie',
+		nonTransitTime: 'Minimalizuj chodzenie, jazdę rowerem itp.',
+		modeSwitches: 'Minimalizuj zmiany środka transportu',
+		avoidModes: 'W miarę możliwości unikaj',
 		noModes: 'żadnych środków transportu'
 	},
 	isochronesOpacity: 'Krycie izochron',
