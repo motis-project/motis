@@ -23,6 +23,7 @@
 
 #include "utl/erase_duplicates.h"
 #include "utl/helpers/algorithm.h"
+#include "utl/raii.h"
 #include "utl/timing.h"
 #include "utl/to_vec.h"
 #include "utl/visit.h"
@@ -1200,6 +1201,12 @@ api::plan_response routing::route(api::plan_params const& query,
                       }) &&
           (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty())) {
         auto const lease = gpu_pool_->acquire(is_mc);
+        ctx::set_timeout(gpu_pool_->timeouts_.at(&lease.state_));
+        auto const reset_timeout = utl::finally{[&]() {
+          ctx::reset_timeout_from_start(
+              query.timeout_.has_value() ? std::chrono::seconds{*query.timeout_}
+                                         : max_timeout);
+        }};
         gpu_used = true;
         r = search(lease.state_);
         if (use_gpu_cpu_comparison_) {

@@ -54,6 +54,7 @@ void run_in_operation(Fn&& fn) {
 TEST(cancel, no_op_outside_of_operations) {
   EXPECT_EQ(nullptr, ctx::this_cancel_conditions);
   ctx::set_timeout(0s);
+  ctx::reset_timeout_from_start(0s);
   ctx::cancel_when([]() { return true; });
   EXPECT_EQ("", cancel_reason());
 }
@@ -70,6 +71,20 @@ TEST(cancel, timeout_is_never_extended) {
     reasons.push_back(cancel_reason());
   });
   EXPECT_EQ((std::vector<std::string>{"", "", "timeout", "timeout"}), reasons);
+}
+
+TEST(cancel, reset_timeout_from_start_can_extend) {
+  auto reasons = std::vector<std::string>{};
+  run_in_operation([&]() {
+    ctx::set_timeout(0s);
+    reasons.push_back(cancel_reason());
+    ctx::reset_timeout_from_start(1h);
+    reasons.push_back(cancel_reason());
+    std::this_thread::sleep_for(2ms);
+    ctx::reset_timeout_from_start(1ms);
+    reasons.push_back(cancel_reason());
+  });
+  EXPECT_EQ((std::vector<std::string>{"timeout", "", "timeout"}), reasons);
 }
 
 TEST(cancel, cancel_when) {

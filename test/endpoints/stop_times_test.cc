@@ -842,13 +842,14 @@ TEST(motis, stop_times_parent_cycle_does_not_leak_foreign_stops) {
   auto ec = std::error_code{};
   std::filesystem::remove_all("test/data-parent-cycle", ec);
 
-  auto const c = config{
-      .timetable_ =
-          config::timetable{.first_day_ = "2019-05-01",
-                            .num_days_ = 2,
-                            .datasets_ = {{"a", {.path_ = kGTFS_FAR}},
-                                          {"b", {.path_ = kGTFS_PARENT_CYCLE}}}},
-      .geocoding_ = true};
+  auto const c =
+      config{.timetable_ =
+                 config::timetable{
+                     .first_day_ = "2019-05-01",
+                     .num_days_ = 2,
+                     .datasets_ = {{"a", {.path_ = kGTFS_FAR}},
+                                   {"b", {.path_ = kGTFS_PARENT_CYCLE}}}},
+             .geocoding_ = true};
   import(c, "test/data-parent-cycle");
   auto d = data{"test/data-parent-cycle", c};
   d.init_rtt(date::sys_days{2019_y / May / 1});

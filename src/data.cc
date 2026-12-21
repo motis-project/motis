@@ -7,8 +7,6 @@
 
 #include "cista/io.h"
 
-#include "ctx/cancel.h"
-
 #include "utl/enumerate.h"
 #include "utl/get_or_create.h"
 #include "utl/helpers/algorithm.h"
@@ -61,17 +59,9 @@ namespace motis {
 #if defined(NIGIRI_CUDA)
 gpu_search_pool::lease::lease(gpu_search_pool& p,
                               n::routing::gpu::gpu_raptor_state& s)
-    : pool_{p}, state_{s} {
-  if (ctx::this_cancel_conditions != nullptr) {
-    request_deadline_ = ctx::this_cancel_conditions->deadline_;
-    ctx::set_timeout(p.timeouts_.at(&s));
-  }
-}
+    : pool_{p}, state_{s} {}
 
 gpu_search_pool::lease::~lease() {
-  if (ctx::this_cancel_conditions != nullptr) {
-    ctx::this_cancel_conditions->deadline_ = request_deadline_;
-  }
   {
     auto const l = std::scoped_lock{pool_.mutex_};
     pool_.free_.push_back(&state_);
