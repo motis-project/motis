@@ -17,7 +17,7 @@
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
-  commit=7c78f91a7ae9a9fdb9ed29ce5ba2e8c19acc8cb1
+  commit=22410d4b1a73d7b1841837264c9632ddcbe5dbf6
 [googletest]
   url=git@github.com:motis-project/googletest.git
   branch=master
