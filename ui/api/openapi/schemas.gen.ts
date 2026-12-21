@@ -2208,28 +2208,26 @@ computation.
 } as const;
 
 export const ItineraryCriteriaSchema = {
-    description: `Experimental. Debug output: the values of the extra Pareto criteria the
-multi-criteria engine (BM-RAPTOR) optimized for
-this itinerary. Only present if that engine ran; each value only if its
-criterion was requested.
+    description: `Experimental. Debug output.
+
+The values of the criteria the multi-criteria engine optimized for this itinerary.
+Each value is only present if its criterion was requested (see plan parameters)
+and the multi-criteria engine was supported.
 `,
     type: 'object',
     properties: {
         nonTransit: {
-            description: `\`minimizeNonTransit\`: minutes not on transit as the criterion counts
-them: pre-/post-transit legs and transfer footpaths, each rounded down
-to full 5 minutes
+            description: `see \`minimizeNonTransit\`
 `,
             type: 'integer'
         },
         modeSwitches: {
-            description: `\`minimizeModeSwitches\`: switches between mode groups on consecutive
-trips (groups as described for the \`minimizeModeSwitches\` parameter)
+            description: `see \`minimizeModeSwitches\`
 `,
             type: 'integer'
         },
         avoidedModes: {
-            description: `\`avoidModes\`: whether the itinerary uses an avoided mode
+            description: `see \`avoidModes\`
 `,
             type: 'boolean'
         }

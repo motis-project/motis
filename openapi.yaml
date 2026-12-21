@@ -1028,6 +1028,7 @@ paths:
             these legs counts in full 5-minute steps (rounded down).
 
             Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
           schema:
             type: boolean
             default: false
@@ -1050,6 +1051,7 @@ paths:
             - all other modes
 
             Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
           schema:
             type: boolean
             default: false
@@ -1065,6 +1067,7 @@ paths:
             none of them, not one trade-off per mode. Street modes are ignored.
 
             Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
           schema:
             type: array
             items:
@@ -5975,26 +5978,24 @@ components:
 
     ItineraryCriteria:
       description: |
-        Experimental. Debug output: the values of the extra Pareto criteria the
-        multi-criteria engine (BM-RAPTOR) optimized for
-        this itinerary. Only present if that engine ran; each value only if its
-        criterion was requested.
+        Experimental. Debug output.
+
+        The values of the criteria the multi-criteria engine optimized for this itinerary.
+        Each value is only present if its criterion was requested (see plan parameters)
+        and the multi-criteria engine was supported.
       type: object
       properties:
         nonTransit:
           description: |
-            `minimizeNonTransit`: minutes not on transit as the criterion counts
-            them: pre-/post-transit legs and transfer footpaths, each rounded down
-            to full 5 minutes
+            see `minimizeNonTransit`
           type: integer
         modeSwitches:
           description: |
-            `minimizeModeSwitches`: switches between mode groups on consecutive
-            trips (groups as described for the `minimizeModeSwitches` parameter)
+            see `minimizeModeSwitches`
           type: integer
         avoidedModes:
           description: |
-            `avoidModes`: whether the itinerary uses an avoided mode
+            see `avoidModes`
           type: boolean
 
     Itinerary:

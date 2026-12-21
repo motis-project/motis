@@ -1753,28 +1753,26 @@ export type PlanPostBody = {
 };
 
 /**
- * Experimental. Debug output: the values of the extra Pareto criteria the
- * multi-criteria engine (BM-RAPTOR) optimized for
- * this itinerary. Only present if that engine ran; each value only if its
- * criterion was requested.
+ * Experimental. Debug output.
+ *
+ * The values of the criteria the multi-criteria engine optimized for this itinerary.
+ * Each value is only present if its criterion was requested (see plan parameters)
+ * and the multi-criteria engine was supported.
  *
  */
 export type ItineraryCriteria = {
     /**
-     * `minimizeNonTransit`: minutes not on transit as the criterion counts
-     * them: pre-/post-transit legs and transfer footpaths, each rounded down
-     * to full 5 minutes
+     * see `minimizeNonTransit`
      *
      */
     nonTransit?: number;
     /**
-     * `minimizeModeSwitches`: switches between mode groups on consecutive
-     * trips (groups as described for the `minimizeModeSwitches` parameter)
+     * see `minimizeModeSwitches`
      *
      */
     modeSwitches?: number;
     /**
-     * `avoidModes`: whether the itinerary uses an avoided mode
+     * see `avoidModes`
      *
      */
     avoidedModes?: boolean;
@@ -2320,6 +2318,7 @@ export type PlanData = {
          * none of them, not one trade-off per mode. Street modes are ignored.
          *
          * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
          *
          */
         avoidModes?: Array<Mode>;
@@ -2605,6 +2604,7 @@ export type PlanData = {
          * - all other modes
          *
          * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
          *
          */
         minimizeModeSwitches?: boolean;
@@ -2615,6 +2615,7 @@ export type PlanData = {
          * these legs counts in full 5-minute steps (rounded down).
          *
          * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
          *
          */
         minimizeNonTransit?: boolean;
