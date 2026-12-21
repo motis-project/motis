@@ -37,6 +37,18 @@ export const planDefaults = {
 	"postTransitModes": [
 		"WALK"
 	],
+	"directRentalFormFactors": [],
+	"preTransitRentalFormFactors": [],
+	"postTransitRentalFormFactors": [],
+	"directRentalPropulsionTypes": [],
+	"preTransitRentalPropulsionTypes": [],
+	"postTransitRentalPropulsionTypes": [],
+	"directRentalProviders": [],
+	"directRentalProviderGroups": [],
+	"preTransitRentalProviders": [],
+	"preTransitRentalProviderGroups": [],
+	"postTransitRentalProviders": [],
+	"postTransitRentalProviderGroups": [],
 	"ignoreDirectRentalReturnConstraints": false,
 	"ignorePreTransitRentalReturnConstraints": false,
 	"ignorePostTransitRentalReturnConstraints": false,
@@ -123,6 +135,7 @@ export const oneToManyIntermodalDefaults = {
 };
 
 export const oneToAllDefaults = {
+	"maxTravelTime": 90,
 	"arriveBy": false,
 	"maxTransfers": 14,
 	"minTransferTime": 0,
@@ -197,6 +210,14 @@ export const refreshItineraryDefaults = {
 	"maxMatchingDistance": 250,
 	"maxPreTransitTime": 900,
 	"maxPostTransitTime": 900,
+	"preTransitRentalFormFactors": [],
+	"postTransitRentalFormFactors": [],
+	"preTransitRentalPropulsionTypes": [],
+	"postTransitRentalPropulsionTypes": [],
+	"preTransitRentalProviders": [],
+	"postTransitRentalProviders": [],
+	"preTransitRentalProviderGroups": [],
+	"postTransitRentalProviderGroups": [],
 	"ignorePreTransitRentalReturnConstraints": false,
 	"ignorePostTransitRentalReturnConstraints": false
 };

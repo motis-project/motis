@@ -13,7 +13,7 @@
 		PedestrianSpeed,
 		ServerConfig
 	} from '@motis-project/motis-client';
-	import { defaultQuery } from '$lib/defaults';
+	import { defaultPedestrianSpeed, defaultQuery } from '$lib/defaults';
 	import type { Location } from '$lib/Location';
 	import { formatDurationSec } from './formatDuration';
 	import {
@@ -118,7 +118,7 @@
 		via: undefined | Location[];
 		viaMinimumStay: undefined | number[];
 		viaLabels: Record<string, string>;
-		pedestrianSpeed: PedestrianSpeed;
+		pedestrianSpeed: PedestrianSpeed | undefined;
 		cyclingSpeed: CyclingSpeed;
 		additionalTransferTime: number | undefined;
 		hasDebug: boolean;
@@ -181,8 +181,12 @@
 	);
 	let allowStreetRouting = $derived(serverConfig?.hasStreetRouting);
 	let allowRoutedTransfers = $derived(serverConfig?.hasRoutedTransfers);
+	let profilePedestrianSpeed = $derived(defaultPedestrianSpeed(pedestrianProfile));
 	$effect(() => {
-		transferTimeFactor = useRoutedTransfers ? defaultQuery.pedestrianSpeed / pedestrianSpeed : 1;
+		transferTimeFactor =
+			useRoutedTransfers && pedestrianSpeed !== undefined
+				? profilePedestrianSpeed / pedestrianSpeed
+				: 1;
 	});
 	let showHgvOptions = $derived(
 		preTransitModes.includes('HGV') ||
@@ -453,14 +457,17 @@
 				min={pedestrianProfile == 'FOOT' ? 0.8 : 0.5}
 				step={0.1}
 				max={pedestrianProfile == 'FOOT' ? 3 : 1.6}
-				bind:value={pedestrianSpeed}
+				bind:value={
+					() => pedestrianSpeed ?? profilePedestrianSpeed,
+					(speed) => (pedestrianSpeed = speed == profilePedestrianSpeed ? undefined : speed)
+				}
 				onValueChange={(speed) => {
-					if (speed != defaultQuery.pedestrianSpeed && allowRoutedTransfers) {
+					if (speed != profilePedestrianSpeed && allowRoutedTransfers) {
 						useRoutedTransfers = true;
 					}
 				}}
 			/>
-			<div>{(pedestrianSpeed * 3.6).toFixed(1)} km/h</div>
+			<div>{((pedestrianSpeed ?? profilePedestrianSpeed) * 3.6).toFixed(1)} km/h</div>
 			<span>{t.routingSegments.cyclingSpeed}</span>
 			<Slider min={2.7} max={7} step={0.1} disabled={!hasBikeMode} bind:value={cyclingSpeed} />
 			<div>{(cyclingSpeed * 3.6).toFixed(1)} km/h</div>

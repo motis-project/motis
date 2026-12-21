@@ -65,11 +65,11 @@ n::duration_t init_direct(std::vector<direct_ride>& rides,
       std::min(query.maxMatchingDistance_,
                r.config_.get_limits().max_max_matching_distance_);
   auto [_, direct_duration] = r.route_direct(
-      rtt, e, gbfs, {}, from_p, to_p, {api::ModeEnum::CAR}, std::nullopt,
-      std::nullopt, std::nullopt, std::nullopt, false, intvl.from_, false,
-      get_osr_parameters(query), query.pedestrianProfile_,
-      query.elevationCosts_, kODMMaxDuration, max_matching_distance,
-      kODMDirectFactor, query.detailedLegs_, api_version);
+      rtt, e, gbfs, {}, from_p, to_p, {api::ModeEnum::CAR}, {}, {}, {}, {},
+      false, intvl.from_, false, get_osr_parameters(query),
+      query.pedestrianProfile_, query.elevationCosts_, kODMMaxDuration,
+      max_matching_distance, kODMDirectFactor, query.detailedLegs_,
+      api_version);
 
   auto const step =
       std::chrono::duration_cast<n::unixtime_t::duration>(kODMDirectPeriod);

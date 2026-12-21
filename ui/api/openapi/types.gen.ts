@@ -3484,7 +3484,7 @@ export type OneToAllData = {
         /**
          * The maximum travel time in minutes. Defaults to 90. The limit may be increased by the server administrator using `onetoall_max_travel_minutes` option in `config.yml`. See documentation for details.
          */
-        maxTravelTime: number;
+        maxTravelTime?: number;
         /**
          * Optional. Default is 0 minutes.
          *
