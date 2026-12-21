@@ -1,11 +1,12 @@
-import { defaultsByPath, planDefaults } from '@motis-project/motis-client';
+import { defaultsByPath, planDefaults, type PedestrianProfile } from '@motis-project/motis-client';
 
 export const defaultQuery = {
 	...planDefaults,
-	maxTravelTime: 300 * 60,
-	pedestrianSpeed: 1.2,
 	isochronesOpacity: 600
 };
+
+export const defaultPedestrianSpeed = (profile: PedestrianProfile) =>
+	profile === 'WHEELCHAIR' ? 0.8 : 1.2;
 
 const specDefaults: Record<string, unknown> = Object.assign({}, ...Object.values(defaultsByPath));
 
