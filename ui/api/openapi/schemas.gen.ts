@@ -2226,7 +2226,7 @@ and the multi-criteria engine was supported.
 `,
             type: 'integer'
         },
-        avoidedModes: {
+        usesAvoidedMode: {
             description: `see \`avoidModes\`
 `,
             type: 'boolean'

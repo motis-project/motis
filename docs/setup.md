@@ -49,6 +49,11 @@ server:
   n_threads: 24                     # default (if not set): number of hardware threads
   data_attribution_link: https://creativecommons.org/licenses/by/4.0/ # link to data sources or license exposed in HTTP headers and UI
   when_unhealthy_return_error: false # return HTTP 503 from all endpoints except /api/v1/health and /metrics until rt/gbfs feed(s) have completed their first update since startup
+  gpus:                             # CUDA builds only: one entry per GPU, in CUDA device order
+    - states: 2                     # total searches running in parallel on this GPU (default = 2)
+      mc_states: 2                  # how many of them can run multi-criteria queries (default: 0, at most: 2)
+    - states: 2
+      mc_states: 2
 osm: netherlands-latest.osm.pbf     # required by tiles, street routing, geocoding and reverse-geocoding
 tiles:                              # tiles won't be available if this key is missing
   profile: tiles-profiles/full.lua  # currently `background.lua` (less details) and `full.lua` (more details) are available

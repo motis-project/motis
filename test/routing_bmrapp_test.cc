@@ -131,7 +131,7 @@ std::vector<std::string> rows(api::plan_response const& res) {
         "{} t{}{}", it.duration_ / 60, it.transfers_,
         c.has_value()
             ? fmt::format(" nt={} ms={} av={}", value(c->nonTransit_),
-                          value(c->modeSwitches_), value(c->avoidedModes_))
+                          value(c->modeSwitches_), value(c->usesAvoidedMode_))
             : ""));
   }
   std::sort(begin(v), end(v));

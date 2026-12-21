@@ -5993,7 +5993,7 @@ components:
           description: |
             see `minimizeModeSwitches`
           type: integer
-        avoidedModes:
+        usesAvoidedMode:
           description: |
             see `avoidModes`
           type: boolean

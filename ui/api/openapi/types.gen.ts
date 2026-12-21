@@ -1775,7 +1775,7 @@ export type ItineraryCriteria = {
      * see `avoidModes`
      *
      */
-    avoidedModes?: boolean;
+    usesAvoidedMode?: boolean;
 };
 
 export type Itinerary = {

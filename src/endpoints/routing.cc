@@ -1302,9 +1302,9 @@ api::plan_response routing::route(api::plan_params const& query,
                                      ? std::optional{static_cast<std::int64_t>(
                                            j.mode_switches_)}
                                      : std::nullopt,
-                .avoidedModes_ = criteria.avoided_modes_
-                                     ? std::optional{j.uses_avoided_mode_}
-                                     : std::nullopt};
+                .usesAvoidedMode_ = criteria.avoided_modes_
+                                        ? std::optional{j.uses_avoided_mode_}
+                                        : std::nullopt};
           }
           return itinerary;
         });
