@@ -51,7 +51,7 @@
 	import LevelSelect from '$lib/LevelSelect.svelte';
 	import { lngLatToStr } from '$lib/lngLatToStr';
 	import Drawer from '$lib/map/Drawer.svelte';
-	import { client } from '@motis-project/motis-client';
+	import { client, oneToAllDefaults } from '@motis-project/motis-client';
 	import StopTimes from '$lib/StopTimes.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { language, t } from '$lib/i18n/translation';
@@ -440,9 +440,9 @@
 			? urlParams.get('pedestrianProfile')
 			: defaultQuery.pedestrianProfile) as PedestrianProfile
 	);
-	let pedestrianSpeed = $state(
-		parseFloatOr(urlParams?.get('pedestrianSpeed'), defaultQuery.pedestrianSpeed)
-	) as PedestrianSpeed;
+	let pedestrianSpeed = $state(parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined)) as
+		| PedestrianSpeed
+		| undefined;
 	let cyclingSpeed = $state(
 		parseFloatOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
 	) as CyclingSpeed;
@@ -486,7 +486,7 @@
 		parseIntOr(
 			urlParams?.get('maxTravelTime'),
 			Math.min(
-				defaultQuery.maxTravelTime,
+				60 * oneToAllDefaults.maxTravelTime,
 				60 * (serverConfig?.maxOneToAllTravelTimeLimit ?? Infinity)
 			)
 		)
@@ -898,8 +898,12 @@
 						...q,
 						...(q.one == one.label ? {} : { oneName: one.label }),
 						onePos: toPosString(one),
-						maxTravelTime: q.maxTravelTime * 60,
-						isochronesOpacity
+						maxTravelTime:
+							q.maxTravelTime === oneToAllDefaults.maxTravelTime
+								? undefined
+								: q.maxTravelTime! * 60,
+						isochronesOpacity:
+							isochronesOpacity === defaultQuery.isochronesOpacity ? undefined : isochronesOpacity
 					},
 					{ activeTab: 'isochrones' },
 					true

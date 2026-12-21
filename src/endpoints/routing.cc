@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 
@@ -256,21 +257,18 @@ nr::td_offsets_t routing::get_td_offsets(
 }
 
 bool include_rental_provider(
-    std::optional<std::vector<std::string>> const& rental_providers,
-    std::optional<std::vector<std::string>> const& rental_provider_groups,
+    std::span<std::string const> rental_providers,
+    std::span<std::string const> rental_provider_groups,
     gbfs::gbfs_provider const* provider) {
   if (provider == nullptr) {
     return false;
   }
-  if ((!rental_providers || rental_providers->empty()) &&
-      (!rental_provider_groups || rental_provider_groups->empty())) {
+  if (rental_providers.empty() && rental_provider_groups.empty()) {
     return true;
   }
-  return (rental_provider_groups &&
-          utl::find(*rental_provider_groups, provider->group_id_) !=
-              end(*rental_provider_groups)) ||
-         (rental_providers && utl::find(*rental_providers, provider->id_) !=
-                                  end(*rental_providers));
+  return utl::find(rental_provider_groups, provider->group_id_) !=
+             end(rental_provider_groups) ||
+         utl::find(rental_providers, provider->id_) != end(rental_providers);
 }
 
 std::vector<nr::offset> get_offsets(
@@ -314,8 +312,7 @@ std::vector<nr::offset> get_offsets(
     }
 
     if (osr::is_rental_profile(profile) &&
-        (!form_factors.has_value() ||
-         utl::any_of(*form_factors, [](auto const f) {
+        (form_factors.empty() || utl::any_of(form_factors, [](auto const f) {
            return gbfs::get_osr_profile(gbfs::from_api_form_factor(f)) ==
                   osr::search_profile::kCarSharing;
          }))) {
@@ -624,11 +621,10 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
     api::Place const& from,
     api::Place const& to,
     std::vector<api::ModeEnum> const& modes,
-    std::optional<std::vector<api::RentalFormFactorEnum>> const& form_factors,
-    std::optional<std::vector<api::RentalPropulsionTypeEnum>> const&
-        propulsion_types,
-    std::optional<std::vector<std::string>> const& rental_providers,
-    std::optional<std::vector<std::string>> const& rental_provider_groups,
+    std::vector<api::RentalFormFactorEnum> const& form_factors,
+    std::vector<api::RentalPropulsionTypeEnum> const& propulsion_types,
+    std::vector<std::string> const& rental_providers,
+    std::vector<std::string> const& rental_provider_groups,
     bool const ignore_rental_return_constraints,
     n::unixtime_t const time,
     bool const arrive_by,

@@ -111,7 +111,7 @@
 		via: undefined | Location[];
 		viaMinimumStay: undefined | number[];
 		viaLabels: Record<string, string>;
-		pedestrianSpeed: PedestrianSpeed;
+		pedestrianSpeed: PedestrianSpeed | undefined;
 		cyclingSpeed: CyclingSpeed;
 		additionalTransferTime: number | undefined;
 		minimizeNonTransit: boolean;

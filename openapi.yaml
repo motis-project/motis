@@ -493,6 +493,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
 
         - name: preTransitRentalFormFactors
@@ -510,6 +511,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
 
         - name: postTransitRentalFormFactors
@@ -527,6 +529,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
 
         - name: directRentalPropulsionTypes
@@ -544,6 +547,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
 
         - name: preTransitRentalPropulsionTypes
@@ -561,6 +565,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
 
         - name: postTransitRentalPropulsionTypes
@@ -578,6 +583,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
 
         - name: directRentalProviders
@@ -594,6 +600,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: directRentalProviderGroups
@@ -610,6 +617,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: preTransitRentalProviders
@@ -626,6 +634,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: preTransitRentalProviderGroups
@@ -642,6 +651,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: postTransitRentalProviders
@@ -658,6 +668,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: postTransitRentalProviderGroups
@@ -674,6 +685,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: ignoreDirectRentalReturnConstraints
@@ -1959,10 +1971,11 @@ paths:
             format: date-time
         - name: maxTravelTime
           in: query
-          required: true
+          required: false
           description: The maximum travel time in minutes. Defaults to 90. The limit may be increased by the server administrator using `onetoall_max_travel_minutes` option in `config.yml`. See documentation for details.
           schema:
             type: integer
+            default: 90
         - name: arriveBy
           in: query
           required: false
@@ -2790,6 +2803,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
         - name: postTransitRentalFormFactors
           in: query
@@ -2799,6 +2813,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
         - name: preTransitRentalPropulsionTypes
           in: query
@@ -2808,6 +2823,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
         - name: postTransitRentalPropulsionTypes
           in: query
@@ -2817,6 +2833,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
         - name: preTransitRentalProviders
           in: query
@@ -2826,6 +2843,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
         - name: postTransitRentalProviders
           in: query
@@ -2835,6 +2853,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
         - name: preTransitRentalProviderGroups
           in: query
@@ -2844,6 +2863,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
         - name: postTransitRentalProviderGroups
           in: query
@@ -2853,6 +2873,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
         - name: ignorePreTransitRentalReturnConstraints
           in: query
