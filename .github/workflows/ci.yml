@@ -17,8 +17,8 @@ jobs:
   openapi-validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -31,12 +31,12 @@ jobs:
   ui:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
 
@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     container: ghcr.io/motis-project/docker-cpp-build
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Format files
         run: |
@@ -99,11 +99,11 @@ jobs:
       BUILDCACHE_MAX_CACHE_SIZE: 1073741824
       CLICOLOR_FORCE: 1
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
           dest: "~/setup-pnpm-${{ matrix.config.mode }}"
@@ -154,7 +154,7 @@ jobs:
 
       - name: Upload Distribution
         if: matrix.config.mode == 'Release'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: motis-windows
           path: dist
@@ -182,13 +182,13 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:abort_on_error=1
       ASAN_OPTIONS: alloc_dealloc_mismatch=0
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
 
@@ -197,7 +197,7 @@ jobs:
 
       # ==== RESTORE CACHE ====
       - name: Restore buildcache Cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         id: restore-buildcache
         with:
           path: ${{ github.workspace }}/.buildcache
@@ -208,7 +208,7 @@ jobs:
             buildcache-
 
       - name: Dependencies Cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         id: restore-deps
         with:
           path: ${{ github.workspace }}/deps
@@ -233,14 +233,14 @@ jobs:
       # ==== SAVE CACHE ====
       - name: Save buildcache cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.buildcache
           key: ${{ steps.restore-buildcache.outputs.cache-primary-key }}
 
       - name: Save deps cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/deps
           key: ${{ steps.restore-deps.outputs.cache-primary-key }}
@@ -255,7 +255,7 @@ jobs:
           tar -C ./motis -cjf motis-macos-arm64.tar.bz2 ./motis ./tiles-profiles ./ui
 
       - name: Upload Distribution
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: motis-macos-arm64
           path: motis-macos-arm64.tar.bz2
@@ -299,9 +299,9 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:abort_on_error=1
       ASAN_OPTIONS: alloc_dealloc_mismatch=0
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
 
@@ -366,7 +366,7 @@ jobs:
 
       - name: Upload Distribution
         if: matrix.config.artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: motis-${{ matrix.config.artifact }}
           path: motis-${{ matrix.config.artifact }}.tar.bz2
@@ -388,18 +388,18 @@ jobs:
     runs-on: ubuntu-latest
     needs: linux
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
 
       - name: Docker setup-buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           install: true
 
       - name: Docker Login to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
@@ -407,7 +407,7 @@ jobs:
 
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: |
             ghcr.io/${{ github.repository }}
@@ -420,7 +420,7 @@ jobs:
             type=edge
 
       - name: Docker build and push
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           context: .
@@ -437,11 +437,11 @@ jobs:
       packages: write
       id-token: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
       # for OIDC-based publishing to npm
