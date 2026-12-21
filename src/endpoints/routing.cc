@@ -1194,14 +1194,12 @@ api::plan_response routing::route(api::plan_params const& query,
       gpu_used = false;
 #if defined(NIGIRI_CUDA)
       if (gpu_pool_ != nullptr && (!is_mc || gpu_pool_->has_mc()) &&
-          utl::all_of(gpu_pool_->gtts_,
-                      [&](auto const& gtt) {
-                        return nr::gpu::is_gpu_supported(q, rtt, gtt->limits_);
-                      }) &&
+          nr::gpu::is_gpu_supported(q, rtt,
+                                    gpu_pool_->gtts_.front()->limits_) &&
           (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty())) {
         auto const lease = gpu_pool_->acquire(is_mc);
-        auto const timeout =
-            ctx::timeout{gpu_pool_->timeouts_.at(&lease.state_)};
+        auto const timeout = ctx::timeout{
+            std::chrono::milliseconds{config_.get_limits().gpu_timeout_ms_}};
         gpu_used = true;
         r = search(lease.state_);
         if (use_gpu_cpu_comparison_) {

@@ -52,7 +52,6 @@ server:
   gpus:                             # CUDA builds only: one entry per GPU, in CUDA device order
     - states: 2                     # total searches running in parallel on this GPU (default = 2)
       mc_states: 2                  # how many of them can run multi-criteria queries (default = 2, at most `states`), each needs additional GPU memory
-      timeout_ms: 2000              # maximum time a search may occupy the GPU (default = 2000)
     - states: 2
       mc_states: 2
 osm: netherlands-latest.osm.pbf     # required by tiles, street routing, geocoding and reverse-geocoding
@@ -123,6 +122,7 @@ street_routing:                   # enable street routing (default = false; Usin
   elevation_data_dir: srtm/       # folder which contains elevation data, e.g. SRTMGL1 data tiles in HGT format
 limits:
   geocode_max_suggestions: 512    # maximum requestable results for /geocode
+  gpu_timeout_ms: 2000            # maximum time a search may occupy a GPU
   gtfsrt_expose_max_trip_updates: 100 # how many trip updates are allowed to be exposed via the gtfsrt endpoint
   levels_max_box_diagonal_meters: 20000 # maximum bounding box diagonal for /map/levels, larger boxes are rejected
   max_max_matching_distance: 250  # upper bound (meters) for the maxMatchingDistance API param, larger values are capped to this limit

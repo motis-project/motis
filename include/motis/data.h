@@ -1,8 +1,6 @@
 #pragma once
 
-#include <chrono>
 #include <condition_variable>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -48,7 +46,8 @@ struct gpu_search_pool {
   };
 
   gpu_search_pool(nigiri::timetable const&,
-                  std::vector<config::server::gpu> const&);
+                  std::vector<config::server::gpu> const&,
+                  config::limits const&);
   ~gpu_search_pool();
 
   //  mc: waits for a free slot with a device McRAPTOR state.
@@ -62,8 +61,6 @@ struct gpu_search_pool {
   std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_timetable>> gtts_;
   std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> states_;
   std::vector<nigiri::routing::gpu::gpu_raptor_state*> free_;
-  std::map<nigiri::routing::gpu::gpu_raptor_state*, std::chrono::milliseconds>
-      timeouts_;
 };
 #endif
 

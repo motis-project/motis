@@ -257,7 +257,7 @@ TEST(motis, bmrapp_gpu_limit_falls_back_to_gpu_pong) {
   bmrapp_data();  // import
 
   auto c = bmrapp_config();
-  c.server_->gpus_.front().mc_breadcrumbs_ = 1U;
+  c.limits_ = config::limits{.gpu_mc_breadcrumbs_ = 1U};
   auto d = data{"test/data_bmrapp", c};
   auto const routing = utl::init_from<ep::routing>(d).value();
 
