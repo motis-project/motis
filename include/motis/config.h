@@ -42,7 +42,7 @@ struct config {
       bool operator==(gpu const&) const = default;
       unsigned states_{2U};
       unsigned mc_states_{2U};
-      unsigned timeout_ms_{5'000U};
+      unsigned timeout_ms_{2'000U};
       std::optional<unsigned> rt_locations_{};
       std::optional<unsigned> rt_transports_{};
       std::optional<unsigned> mc_bag_pool_blocks_{};

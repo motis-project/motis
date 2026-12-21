@@ -52,7 +52,7 @@ server:
   gpus:                             # CUDA builds only: one entry per GPU, in CUDA device order
     - states: 2                     # total searches running in parallel on this GPU (default = 2)
       mc_states: 2                  # how many of them can run multi-criteria queries (default = 2, at most `states`), each needs additional GPU memory
-      timeout_ms: 5000              # maximum time a search may occupy the GPU (default = 5000)
+      timeout_ms: 2000              # maximum time a search may occupy the GPU (default = 2000)
     - states: 2
       mc_states: 2
 osm: netherlands-latest.osm.pbf     # required by tiles, street routing, geocoding and reverse-geocoding

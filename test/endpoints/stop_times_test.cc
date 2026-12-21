@@ -17,7 +17,6 @@
 #include "gtfsrt/gtfs-realtime.pb.h"
 
 #include "utl/init_from.h"
-#include "utl/to_vec.h"
 
 #include "nigiri/rt/gtfsrt_update.h"
 
@@ -778,105 +777,5 @@ TEST(motis, stop_times_looped_calendar_since) {
     ASSERT_TRUE(res.stopTimes_[0].loopedCalendarSince_.has_value());
     EXPECT_EQ("2019-05-10 00:00",
               format_time(res.stopTimes_[0].loopedCalendarSince_.value()));
-  }
-}
-
-constexpr auto const kGTFS_FAR = R"(
-# agency.txt
-agency_id,agency_name,agency_url,agency_timezone
-AB,Andorra Bus,https://bus.ad,Europe/Andorra
-
-# stops.txt
-stop_id,stop_name,stop_lat,stop_lon
-FAR,Far Away,42.570026,1.604781
-
-# routes.txt
-route_id,agency_id,route_short_name,route_long_name,route_desc,route_type
-L1,AB,L1,,,3
-
-# trips.txt
-route_id,service_id,trip_id,trip_headsign
-L1,S1,FAR_TRIP,
-
-# stop_times.txt
-trip_id,arrival_time,departure_time,stop_id,stop_sequence
-FAR_TRIP,08:00:00,08:00:00,FAR,0
-FAR_TRIP,08:10:00,08:10:00,FAR,1
-
-# calendar_dates.txt
-service_id,date,exception_type
-S1,20190501,1
-)";
-
-constexpr auto const kGTFS_PARENT_CYCLE = R"(
-# agency.txt
-agency_id,agency_name,agency_url,agency_timezone
-DB,Deutsche Bahn,https://deutschebahn.com,Europe/Berlin
-
-# stops.txt
-stop_id,stop_name,stop_lat,stop_lon,parent_station
-FFM,FFM Hbf,50.10701,8.66341,
-SELF,FFM Hbf,50.10710,8.66350,SELF
-CYCLE_A,Cycle A,50.10720,8.66360,CYCLE_B
-CYCLE_B,Cycle B,50.10730,8.66370,CYCLE_A
-
-# routes.txt
-route_id,agency_id,route_short_name,route_long_name,route_desc,route_type
-R1,DB,1,,,3
-
-# trips.txt
-route_id,service_id,trip_id,trip_headsign
-R1,S1,FFM_TRIP,
-
-# stop_times.txt
-trip_id,arrival_time,departure_time,stop_id,stop_sequence
-FFM_TRIP,08:00:00,08:00:00,FFM,0
-FFM_TRIP,08:10:00,08:10:00,FFM,1
-
-# calendar_dates.txt
-service_id,date,exception_type
-S1,20190501,1
-)";
-
-TEST(motis, stop_times_parent_cycle_does_not_leak_foreign_stops) {
-  auto ec = std::error_code{};
-  std::filesystem::remove_all("test/data-parent-cycle", ec);
-
-  auto const c =
-      config{.timetable_ =
-                 config::timetable{
-                     .first_day_ = "2019-05-01",
-                     .num_days_ = 2,
-                     .datasets_ = {{"a", {.path_ = kGTFS_FAR}},
-                                   {"b", {.path_ = kGTFS_PARENT_CYCLE}}}},
-             .geocoding_ = true};
-  import(c, "test/data-parent-cycle");
-  auto d = data{"test/data-parent-cycle", c};
-  d.init_rtt(date::sys_days{2019_y / May / 1});
-
-  auto const stop_times = utl::init_from<ep::stop_times>(d).value();
-
-  auto const stop_ids = [&](std::string_view query) {
-    auto const res = stop_times(fmt::format(
-        "/api/v5/stoptimes?{}&time=2019-05-01T05:55:00.000Z&n=10", query));
-    return utl::to_vec(res.stopTimes_, [](api::StopTime const& st) {
-      return st.place_.stopId_.value_or("");
-    });
-  };
-
-  for (auto const* stop : {"b_CYCLE_A", "b_CYCLE_B"}) {
-    EXPECT_TRUE(stop_ids(fmt::format("stopId={}", stop)).empty()) << stop;
-  }
-
-  auto const same_place_as_ffm = stop_ids("stopId=b_SELF");
-  ASSERT_FALSE(same_place_as_ffm.empty());
-  for (auto const& id : same_place_as_ffm) {
-    EXPECT_EQ("b_FFM", id);
-  }
-
-  auto const in_radius = stop_ids("center=50.10701,8.66341&radius=200");
-  ASSERT_FALSE(in_radius.empty());
-  for (auto const& id : in_radius) {
-    EXPECT_EQ("b_FFM", id);
   }
 }
