@@ -100,11 +100,11 @@ gpu_search_pool::lease gpu_search_pool::acquire(bool const mc) {
   auto it = end(free_);
   cv_.wait(l, [&]() {
     it = utl::find_if(free_, [&](n::routing::gpu::gpu_raptor_state const* s) {
-      return s->has_mc() == mc; // search for perfect match
+      return s->has_mc() == mc;  // search for perfect match
     });
 
     if (it == end(free_) && !mc && !free_.empty()) {
-      it = std::prev(end(free_)); // bi-criteria fall back to mc state (end)
+      it = std::prev(end(free_));  // bi-criteria fall back to mc state (end)
     }
 
     return it != end(free_);

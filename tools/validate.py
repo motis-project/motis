@@ -418,50 +418,50 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
                           car=car, tts=tts, rental=rental, extra=extra,
                           peer=peer + sfx if peer else None))
 
-    # multi-criteria next to its PONG peer (`label` with -pong-), which it must
-    # contain
+    # multi-criteria next to its bicriteria peer (`label` with -bc-), which it
+    # must contain
     def add_multi_criteria(label, base, variants=MULTI_CRITERIA, **kw):
         for d, arrive_by in (("fwd", False), ("bwd", True)):
             for v, extra in variants:
                 add(label % ("mc", d) + v, base,
                     arrive_by=arrive_by, extra=extra,
-                    peer=label % ("pong", d), **kw)
+                    peer=label % ("bc", d), **kw)
 
     for qt in bases:
         if qt == "flex":
-            add("flex-pong-fwd", qt)
-            add("flex-pong-bwd", qt, arrive_by=True)
+            add("flex-bc-fwd", qt)
+            add("flex-bc-bwd", qt, arrive_by=True)
             add_multi_criteria("flex-%s-%s", qt, variants=MULTI_CRITERIA[:1])
             continue
         if qt == "rental":
-            add("rental-pong-fwd", qt, rental=True)
-            add("rental-pong-bwd", qt, arrive_by=True, rental=True)
+            add("rental-bc-fwd", qt, rental=True)
+            add("rental-bc-bwd", qt, arrive_by=True, rental=True)
             add_multi_criteria("rental-%s-%s", qt, variants=MULTI_CRITERIA[:1],
                       rental=True)
             continue
-        add("%s-pong-fwd" % qt, qt)
-        add("%s-pong-bwd" % qt, qt, arrive_by=True)
+        add("%s-bc-fwd" % qt, qt)
+        add("%s-bc-bwd" % qt, qt, arrive_by=True)
         add_multi_criteria(qt + "-%s-%s", qt)
         if restricted:
-            add("%s-pong-fwd-clasz" % qt, qt, clasz=restricted)
-            add("%s-pong-bwd-clasz" % qt, qt, arrive_by=True, clasz=restricted)
+            add("%s-bc-fwd-clasz" % qt, qt, clasz=restricted)
+            add("%s-bc-bwd-clasz" % qt, qt, arrive_by=True, clasz=restricted)
         if routed:
-            add("%s-pong-fwd-routed" % qt, qt, routed=True)
-            add("%s-pong-bwd-routed" % qt, qt, arrive_by=True, routed=True)
+            add("%s-bc-fwd-routed" % qt, qt, routed=True)
+            add("%s-bc-bwd-routed" % qt, qt, arrive_by=True, routed=True)
         if wheelchair:
-            add("%s-pong-fwd-wheelchair" % qt, qt, wheelchair=True)
-            add("%s-pong-bwd-wheelchair" % qt, qt, arrive_by=True, wheelchair=True)
+            add("%s-bc-fwd-wheelchair" % qt, qt, wheelchair=True)
+            add("%s-bc-bwd-wheelchair" % qt, qt, arrive_by=True, wheelchair=True)
             add_multi_criteria(qt + "-%s-%s-wheelchair", qt,
                       variants=MULTI_CRITERIA[:1], wheelchair=True)
         if bike:
-            add("%s-pong-fwd-bike" % qt, qt, bike=True)
-            add("%s-pong-bwd-bike" % qt, qt, arrive_by=True, bike=True)
+            add("%s-bc-fwd-bike" % qt, qt, bike=True)
+            add("%s-bc-bwd-bike" % qt, qt, arrive_by=True, bike=True)
         if car:
-            add("%s-pong-fwd-car" % qt, qt, car=True)
-            add("%s-pong-bwd-car" % qt, qt, arrive_by=True, car=True)
+            add("%s-bc-fwd-car" % qt, qt, car=True)
+            add("%s-bc-bwd-car" % qt, qt, arrive_by=True, car=True)
         if tts:
-            add("%s-pong-fwd-tts" % qt, qt, tts=True)
-            add("%s-pong-bwd-tts" % qt, qt, arrive_by=True, tts=True)
+            add("%s-bc-fwd-tts" % qt, qt, tts=True)
+            add("%s-bc-bwd-tts" % qt, qt, arrive_by=True, tts=True)
     return cases
 
 
@@ -516,13 +516,13 @@ def main():
     ap.add_argument("--only",
                     help="only run cases whose label contains one of these "
                          "comma-separated strings. Labels are "
-                         "<type>-<algorithm>-<direction>[-<variant>][-rt] "
+                         "<type>-<criteria>-<direction>[-<variant>][-rt] "
                          "with type station, intermodal, flex or rental, "
-                         "algorithm pong or mc (multi-criteria) and direction "
-                         "fwd or bwd. mc adds -walk, -all or -ontrip "
+                         "criteria bc (bicriteria) or mc (multi-criteria) and "
+                         "direction fwd or bwd. mc adds -walk, -all or -ontrip "
                          "(minimize criteria, a fixed time). "
                          "Only station and intermodal have variants: clasz, "
-                         "wheelchair, car, routed, bike and tts with pong.")
+                         "wheelchair, car, routed, bike and tts with bc.")
     ap.add_argument("--elevators",
                     help="FaSta elevator snapshot: adds random maintenance "
                          "windows on --date and routes with these elevators "
@@ -712,7 +712,8 @@ def main():
         span_of = {label: start for label, _, start, _ in spans}
         for label, qlines, start, count in spans:
             responses = [o[start:start + count] for o in outs]
-            # multi-criteria keeps every PONG journey (its anchors) of both windows
+            # multi-criteria keeps every bicriteria journey (its anchors) of both
+            # windows
             c, lacks = case_of[label], None
             if c["peer"] in span_of and "timetableView=false" not in c["extra"]:
                 peer = span_of[c["peer"]]
@@ -733,7 +734,7 @@ def main():
                 ok, detail = False, "mismatch (motis compare)"
             elif lacks is not None:
                 i, q, m = lacks
-                ok, detail = False, ("%s: lacks %d PONG journey(s) of query %d, "
+                ok, detail = False, ("%s: lacks %d bicriteria journey(s) of query %d, "
                                      "first: %s" % (labels[i], len(m), q, m[0]))
             elif violated is not None:
                 i, vs = violated
