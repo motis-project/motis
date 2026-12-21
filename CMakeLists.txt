@@ -221,7 +221,7 @@ file (CREATE_LINK ${CMAKE_SOURCE_DIR}/deps/tiles/profile ${CMAKE_BINARY_DIR}/til
 # --- MIMALLOC ---
 if (MOTIS_MIMALLOC)
     target_link_libraries(motis ${motis-mimalloc-lib})
-    target_compile_definitions(motis PUBLIC USE_MIMALLOC=1)
+    target_compile_definitions(motislib PUBLIC MOTIS_USE_MIMALLOC=1)
     if(WIN32)
         add_custom_command(
                 TARGET motis POST_BUILD

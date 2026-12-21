@@ -432,9 +432,6 @@
 			: undefined
 	);
 	let arriveBy = $state<boolean>(urlParams?.get('arriveBy') == 'true');
-	let algorithm = $state<PlanData['query']['algorithm']>(
-		(urlParams?.get('algorithm') ?? 'PONG') as PlanData['query']['algorithm']
-	);
 	let useRoutedTransfers = $state(
 		urlParams?.get('useRoutedTransfers') == 'true' || defaultQuery.useRoutedTransfers
 	);
@@ -452,6 +449,9 @@
 	let requireBikeTransport = $state(urlParams?.get('requireBikeTransport') == 'true');
 	let requireCarTransport = $state(urlParams?.get('requireCarTransport') == 'true');
 	let noCompulsoryReservation = $state(urlParams?.get('noCompulsoryReservation') == 'true');
+	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') == 'true');
+	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') == 'true');
+	let avoidModes = $state<Mode[]>(getUrlArray('avoidModes') as Mode[]);
 	let transitModes = $state<Mode[]>(
 		getUrlArray('transitModes', defaultQuery.transitModes) as Mode[]
 	);
@@ -642,6 +642,9 @@
 						requireBikeTransport,
 						requireCarTransport,
 						noCompulsoryReservation,
+						minimizeNonTransit,
+						minimizeModeSwitches,
+						avoidModes,
 						elevationCosts,
 						useRoutedTransfers,
 						maxTransfers: maxTransfers,
@@ -671,7 +674,6 @@
 									vehicleLezAccess
 								}
 							: {}),
-						algorithm,
 						via: via ? via.map((v) => v.match?.id) : undefined,
 						viaMinimumStay
 					} as PlanData['query']
@@ -1117,6 +1119,9 @@
 						bind:requireCarTransport
 						bind:requireBikeTransport
 						bind:noCompulsoryReservation
+						bind:minimizeNonTransit
+						bind:minimizeModeSwitches
+						bind:avoidModes
 						bind:transitModes
 						bind:preTransitModes
 						bind:postTransitModes

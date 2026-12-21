@@ -148,6 +148,13 @@ const translations: Translations = {
 		LOW: 'Лек наклон',
 		HIGH: 'Голям наклон'
 	},
+	minimize: {
+		title: 'Минимизиране',
+		nonTransitTime: 'Пътища до спирките и при прекачване',
+		modeSwitches: 'Смяна на вида транспорт',
+		useOf: 'Използване на',
+		noModes: 'никакъв вид транспорт'
+	},
 	isochronesOpacity: 'Непрозрачност на периметъра',
 	isochrones: {
 		title: 'Достъпен периметър',

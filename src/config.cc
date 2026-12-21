@@ -157,10 +157,15 @@ void config::verify() const {
               "geocode_max_suggestions must be >= 1");
   utl::verify(limits_.value().reverse_geocode_max_results_ >= 1U,
               "reverse_geocode_max_results must be >= 1");
-  utl::verify(!server_ || server_->gpu_states_ >= 1U,
-              "server.gpu_states must be >= 1");
   utl::verify(!gbfs_ || gbfs_->cache_size_ >= 1U,
               "gbfs.cache_size must be >= 1");
+  auto const gpus = get_gpus();
+  utl::verify(!gpus.empty(), "server.gpus must not be empty");
+  for (auto const& g : gpus) {
+    utl::verify(g.states_ >= 1U, "server.gpus: states must be >= 1");
+    utl::verify(g.mc_states_ <= g.states_,
+                "server.gpus: mc_states must be <= states");
+  }
 
   if (timetable_) {
     utl::verify(!timetable_->route_shapes_.has_value() ||
@@ -283,6 +288,10 @@ bool config::has_rt_feeds() const {
   return utl::any_of(timetable_->datasets_, [](auto&& d) {
     return d.second.rt_.has_value() && !d.second.rt_->empty();
   });
+}
+
+std::vector<config::server::gpu> config::get_gpus() const {
+  return server_.value_or(server{}).gpus_;
 }
 
 config::timetable const& config::get_timetable() const {

@@ -1752,6 +1752,32 @@ export type PlanPostBody = {
     toOffsets?: Array<PlanOffset>;
 };
 
+/**
+ * Experimental. Debug output.
+ *
+ * The values of the criteria the multi-criteria engine optimized for this itinerary.
+ * Each value is only present if its criterion was requested (see plan parameters)
+ * and the multi-criteria engine was supported.
+ *
+ */
+export type ItineraryCriteria = {
+    /**
+     * see `minimizeNonTransit`
+     *
+     */
+    nonTransit?: number;
+    /**
+     * see `minimizeModeSwitches`
+     *
+     */
+    modeSwitches?: number;
+    /**
+     * see `avoidModes`
+     *
+     */
+    usesAvoidedMode?: boolean;
+};
+
 export type Itinerary = {
     /**
      * journey duration in seconds
@@ -1783,6 +1809,7 @@ export type Itinerary = {
      * Fare information
      */
     fareTransfers?: Array<FareTransfer>;
+    criteria?: ItineraryCriteria;
 };
 
 /**
@@ -2276,10 +2303,6 @@ export type PlanData = {
          */
         additionalTransferTime?: number;
         /**
-         * algorithm to use
-         */
-        algorithm?: 'RAPTOR' | 'PONG' | 'TB';
-        /**
          * Optional. Default is `false`.
          *
          * - `arriveBy=true`: the parameters `date` and `time` refer to the arrival time
@@ -2287,6 +2310,18 @@ export type PlanData = {
          *
          */
         arriveBy?: boolean;
+        /**
+         * Transit modes (as in `transitModes`) to add as a binary "avoid" Pareto
+         * criterion: the result keeps both the fastest journey and the best one
+         * that uses none of these modes, instead of filtering them out. Several
+         * modes form one criterion - the result adds the best journey that uses
+         * none of them, not one trade-off per mode. Street modes are ignored.
+         *
+         * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
+         *
+         */
+        avoidModes?: Array<Mode>;
         /**
          * Optional
          *
@@ -2310,6 +2345,15 @@ export type PlanData = {
          *
          */
         detailedTransfers?: boolean;
+        /**
+         * Optional. Experimental. Default is `true`.
+         * Removes transit itineraries whose first or last mile (or both
+         * together) takes at least as long as the direct connection with the
+         * same mode. `false` keeps them, e.g. to compare routing algorithms
+         * on their raw results.
+         *
+         */
+        directFilter?: boolean;
         /**
          * Optional. Default is `WALK` which will compute walking routes as direct connections.
          *
@@ -2545,6 +2589,36 @@ export type PlanData = {
          *
          */
         maxTravelTime?: number;
+        /**
+         * Add "number of switches between mode groups on consecutive trips" as an
+         * extra Pareto criterion, rewarding journeys that stay within one group.
+         * A change between groups counts (`BUS -> SUBWAY`), a change within a
+         * group does not (`TRAM -> BUS`, `SUBURBAN -> SUBWAY`). Groups:
+         *
+         * - `HIGHSPEED_RAIL`
+         * - `LONG_DISTANCE`, `NIGHT_RAIL`
+         * - `COACH`
+         * - `REGIONAL_RAIL`
+         * - `SUBURBAN`, `SUBWAY`
+         * - `TRAM`, `BUS`
+         * - all other modes
+         *
+         * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
+         *
+         */
+        minimizeModeSwitches?: boolean;
+        /**
+         * Add "minutes not on transit" (pre-/post-transit legs and transfer
+         * footpaths) as an extra Pareto criterion, so the result also keeps
+         * journeys that trade a little arrival time for less walking. Each of
+         * these legs counts in full 5-minute steps (rounded down).
+         *
+         * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
+         *
+         */
+        minimizeNonTransit?: boolean;
         /**
          * Optional. Default is 0 minutes.
          *

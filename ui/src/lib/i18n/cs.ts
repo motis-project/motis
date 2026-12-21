@@ -150,6 +150,13 @@ const translations: Translations = {
 		LOW: 'Malé odklony',
 		HIGH: 'Velké odklony'
 	},
+	minimize: {
+		title: 'Minimalizovat',
+		nonTransitTime: 'Cesty k zastávkám a při přestupech',
+		modeSwitches: 'Změny dopravního prostředku',
+		useOf: 'Použití',
+		noModes: 'žádných dopravních prostředků'
+	},
 	isochronesOpacity: 'Krytí izochron',
 	isochrones: {
 		title: 'Izochrony',

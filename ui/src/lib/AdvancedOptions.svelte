@@ -73,6 +73,9 @@
 		cyclingSpeed = $bindable(),
 		additionalTransferTime = $bindable(),
 		pedestrianProfile = $bindable(),
+		minimizeNonTransit = $bindable(undefined),
+		minimizeModeSwitches = $bindable(false),
+		avoidModes = $bindable([]),
 		hasDebug = false,
 		additionalComponents
 	}: {
@@ -121,6 +124,9 @@
 		hasDebug: boolean;
 		additionalComponents?: Snippet;
 		pedestrianProfile: PedestrianProfile;
+		minimizeNonTransit?: boolean;
+		minimizeModeSwitches?: boolean;
+		avoidModes?: TransitMode[];
 	} = $props();
 	const possibleMaxTransfers = [...Array(defaultQuery.maxTransfers + 1).keys()].map((i) => ({
 		value: i.toString(),
@@ -150,6 +156,9 @@
 	}
 	if (transitModes.includes('TRANSIT')) {
 		transitModes = [...possibleTransitModes];
+	}
+	if (avoidModes.includes('TRANSIT')) {
+		avoidModes = [...possibleTransitModes];
 	}
 	if (requireBikeTransport) {
 		setModes('BIKE')(true);
@@ -239,6 +248,32 @@
 			/>
 		</div>
 		<ViaStopOptions bind:via bind:viaMinimumStay bind:viaLabels />
+
+		{#if minimizeNonTransit !== undefined && !via?.length}
+			<div class="space-y-2">
+				<div class="text-sm font-medium">{t.minimize.title}</div>
+				<div class="grid grid-cols-2 items-center">
+					<Switch
+						bind:checked={minimizeNonTransit}
+						label={t.minimize.nonTransitTime}
+						id="minimizeNonTransit"
+					/>
+					<Switch
+						bind:checked={minimizeModeSwitches}
+						label={t.minimize.modeSwitches}
+						id="minimizeModeSwitches"
+					/>
+				</div>
+				<div class="grid grid-cols-[auto_1fr] items-center gap-x-4">
+					<div class="text-sm">{t.minimize.useOf}</div>
+					<TransitModeSelect
+						bind:transitModes={avoidModes}
+						ariaLabel={t.minimize.useOf}
+						emptyLabel={t.minimize.noModes}
+					/>
+				</div>
+			</div>
+		{/if}
 
 		<div
 			class="grid grid-cols-4

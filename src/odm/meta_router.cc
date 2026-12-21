@@ -188,9 +188,8 @@ n::routing::query meta_router::get_base_query(
           .via_stops_ = motis::ep::get_via_stops(*tt_, *r_.tags_, query_.via_,
                                                  query_.viaMinimumStay_,
                                                  query_.arriveBy_),
-          .fastest_direct_ = fastest_direct_ == ep::kInfinityDuration
-                                 ? std::nullopt
-                                 : std::optional{fastest_direct_}};
+          .fastest_direct_ = ep::fastest_direct_bound(fastest_direct_,
+                                                      from_place_, to_place_)};
 }
 
 std::vector<meta_router::routing_result> meta_router::search_interval(

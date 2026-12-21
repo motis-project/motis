@@ -45,13 +45,19 @@ struct gpu_search_pool {
     nigiri::routing::gpu::gpu_raptor_state& state_;
   };
 
-  gpu_search_pool(nigiri::routing::gpu::gpu_timetable const&, unsigned n);
+  gpu_search_pool(nigiri::timetable const&,
+                  std::vector<config::server::gpu> const&);
   ~gpu_search_pool();
 
-  lease acquire();
+  //  mc: waits for a free slot with a device McRAPTOR state.
+  // !mc: prefers bi-criteria state but falls back to McRAPTOR state.
+  lease acquire(bool mc = false);
+
+  bool has_mc() const;
 
   std::mutex mutex_;
   std::condition_variable cv_;
+  std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_timetable>> gtts_;
   std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> states_;
   std::vector<nigiri::routing::gpu::gpu_raptor_state*> free_;
 };
@@ -84,7 +90,6 @@ struct data {
   void load_flex_areas();
   void load_shapes();
   void load_railviz();
-  void load_tbd();
   void load_geocoder();
   void load_matches();
   void load_way_matches();
@@ -99,14 +104,14 @@ struct data {
   auto cista_members() {
     // !!! Remember to add all new members !!!
     return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, tc_,
-                    w_, pl_, l_, elevations_, tt_, tbd_, tags_, location_rtree_,
+                    w_, pl_, l_, elevations_, tt_, tags_, location_rtree_,
                     elevator_nodes_, elevator_osm_mapping_, shapes_,
                     railviz_static_, matches_, way_matches_, rt_, gbfs_,
                     odm_bounds_, ride_sharing_bounds_, flex_areas_, metrics_,
                     auser_
 #if defined(NIGIRI_CUDA)
                     ,
-                    gpu_tt_, gpu_pool_
+                    gpu_pool_
 #endif
     );
   }
@@ -126,7 +131,6 @@ struct data {
   ptr<osr::lookup> l_;
   ptr<osr::elevation_storage> elevations_;
   cista::wrapped<nigiri::timetable> tt_;
-  cista::wrapped<nigiri::routing::tb::tb_data> tbd_;
   cista::wrapped<tag_lookup> tags_;
   ptr<point_rtree<nigiri::location_idx_t>> location_rtree_;
   ptr<hash_set<osr::node_idx_t>> elevator_nodes_;
@@ -145,7 +149,6 @@ struct data {
   ptr<metrics_registry> metrics_;
   ptr<std::map<std::string, auser>> auser_;
 #if defined(NIGIRI_CUDA)
-  ptr<nigiri::routing::gpu::gpu_timetable> gpu_tt_;
   ptr<gpu_search_pool> gpu_pool_;
 #endif
 };

@@ -2529,7 +2529,7 @@ TEST(motis, itinerary_id_refresh_offset_waits_for_elevator) {
   auto new_rtt = std::make_unique<nigiri::rt_timetable>(
       nigiri::rt_timetable{*d.rt_->rtt_});
   d.rt_->e_ = update_elevators(d.config_, d, kElevatorsBlocked, *new_rtt);
-  finalize_rtt(*d.tt_, *new_rtt);
+  finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
   auto query = api::refreshItinerary_params{};
@@ -2591,7 +2591,7 @@ TEST(motis, itinerary_id_refresh_transfer_blocked_by_elevator) {
   auto new_rtt = std::make_unique<nigiri::rt_timetable>(
       nigiri::rt_timetable{*d.rt_->rtt_});
   d.rt_->e_ = update_elevators(d.config_, d, kElevatorsBlocked, *new_rtt);
-  finalize_rtt(*d.tt_, *new_rtt);
+  finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
   auto query = api::refreshItinerary_params{};
@@ -2647,7 +2647,7 @@ TEST(motis, itinerary_id_refresh_access_before_elevator_outage) {
    "outOfService":[["2019-04-30T22:20:00Z","2019-04-30T22:33:00Z"]]}
 ])__",
                                *new_rtt);
-  finalize_rtt(*d.tt_, *new_rtt);
+  finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
   auto query = api::refreshItinerary_params{};
@@ -2710,7 +2710,7 @@ TEST(motis, itinerary_id_refresh_transfer_after_elevator_outage) {
       nigiri::rt_timetable{*d.rt_->rtt_});
   d.rt_->e_ =
       update_elevators(d.config_, d, kElevatorsFfmShortOutage, *new_rtt);
-  finalize_rtt(*d.tt_, *new_rtt);
+  finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
   auto query = api::refreshItinerary_params{};
@@ -3154,7 +3154,7 @@ TEST(motis, itinerary_id_refresh_first_mile_td_anchor) {
   auto new_rtt = std::make_unique<nigiri::rt_timetable>(
       nigiri::rt_timetable{*d.rt_->rtt_});
   d.rt_->e_ = update_elevators(d.config_, d, kElevatorsDaShortOutage, *new_rtt);
-  finalize_rtt(*d.tt_, *new_rtt);
+  finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
   auto query = api::refreshItinerary_params{};

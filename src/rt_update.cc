@@ -91,17 +91,24 @@ using endpoints_t = std::vector<std::variant<gtfs_rt_endpoint, auser_endpoint>>;
 
 using stats_t = std::variant<n::rt::statistics, n::rt::vdv_aus::statistics>;
 
-bool finalize_rtt(n::timetable const& tt, n::rt_timetable& rtt) {
+bool finalize_rtt([[maybe_unused]] config const& c,
+                  n::timetable const& tt,
+                  n::rt_timetable& rtt) {
   n::rt::resolve_conflicts(tt, rtt);
   rtt.update_lbs(tt);
 #if defined(NIGIRI_CUDA)
+  auto& uploads = rtt.gpu_rtt_.ptrs_;
+  uploads.clear();
   try {
-    rtt.gpu_rtt_.ptr_ = n::routing::gpu::make_gpu_rtt(tt, rtt);
+    auto const n_gpus = static_cast<int>(c.get_gpus().size());
+    for (auto device = 0; device != n_gpus; ++device) {
+      uploads.emplace_back(n::routing::gpu::make_gpu_rtt(tt, rtt, device));
+    }
     return true;
   } catch (std::exception const& e) {
     n::log(n::log_lvl::error, "motis.rt", "GPU rt timetable upload failed: {}",
            e.what());
-    rtt.gpu_rtt_.ptr_.reset();
+    uploads.clear();
   }
 #endif
   return false;
@@ -335,7 +342,7 @@ awaitable<void> update_rt(config const& c,
   } else {
     elevators = std::move(d.rt_->e_);
   }
-  d.metrics_->gpu_rt_timetable_.Set(finalize_rtt(*d.tt_, *rtt) ? 1.0 : 0.0);
+  d.metrics_->gpu_rt_timetable_.Set(finalize_rtt(c, *d.tt_, *rtt) ? 1.0 : 0.0);
 
   // Update real-time timetable shared pointer.
   auto railviz_rt = std::make_unique<railviz_rt_index>(*d.tt_, *rtt);
@@ -353,7 +360,7 @@ void apply_canned_rt_update(config const& c,
   auto rtt = std::make_unique<n::rt_timetable>(
       n::rt::create_rt_timetable(*d.tt_, day));
   apply_canned(d, endpoints, *rtt);
-  d.metrics_->gpu_rt_timetable_.Set(finalize_rtt(*d.tt_, *rtt) ? 1.0 : 0.0);
+  d.metrics_->gpu_rt_timetable_.Set(finalize_rtt(c, *d.tt_, *rtt) ? 1.0 : 0.0);
 
   auto railviz_rt = std::make_unique<railviz_rt_index>(*d.tt_, *rtt);
   auto new_rt = std::make_shared<rt>(std::move(rtt), std::move(d.rt_->e_),

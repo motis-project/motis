@@ -1,12 +1,15 @@
 #include "motis/data.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <future>
 #include <iostream>
 
 #include "cista/io.h"
 
+#include "utl/enumerate.h"
 #include "utl/get_or_create.h"
+#include "utl/helpers/algorithm.h"
 #include "utl/lookup.h"
 #include "utl/read_file.h"
 #include "utl/verify.h"
@@ -23,13 +26,13 @@
 #include "osr/ways.h"
 
 #include "nigiri/logging.h"
-#include "nigiri/routing/tb/tb_data.h"
 #include "nigiri/rt/create_rt_timetable.h"
 #include "nigiri/rt/rt_timetable.h"
 #include "nigiri/shapes_storage.h"
 #include "nigiri/timetable.h"
 
 #if defined(NIGIRI_CUDA)
+#include "nigiri/routing/gpu/mcraptor.h"
 #include "nigiri/routing/gpu/raptor.h"
 #endif
 
@@ -64,38 +67,55 @@ gpu_search_pool::lease::~lease() {
     auto const l = std::scoped_lock{pool_.mutex_};
     pool_.free_.push_back(&state_);
   }
-  pool_.cv_.notify_one();
+  pool_.cv_.notify_all();
 }
 
-gpu_search_pool::gpu_search_pool(n::routing::gpu::gpu_timetable const& gtt,
-                                 unsigned const n) {
-  for (auto i = 0U; i != n; ++i) {
-    try {
+gpu_search_pool::gpu_search_pool(n::timetable const& tt,
+                                 std::vector<config::server::gpu> const& gpus) {
+  for (auto const [d, g] : utl::enumerate(gpus)) {
+    auto const device = static_cast<int>(d);
+
+    auto const& gtt = *gtts_.emplace_back(
+        std::make_unique<n::routing::gpu::gpu_timetable>(tt, device));
+
+    auto const n = g.states_;
+    for (auto i = 0U; i != n; ++i) {
       states_.push_back(
-          std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
-    } catch (std::exception const& e) {
-      if (states_.empty()) {
-        throw;
-      }
-      std::cerr << "gpu_search_pool: only " << states_.size() << "/" << n
-                << " states allocated: " << e.what() << "\n";
-      break;
+          i >= n - std::min(n, g.mc_states_)
+              ? std::make_unique<n::routing::gpu::gpu_raptor_state>(
+                    gtt, n::routing::gpu::gpu_mcraptor_limits{})
+              : std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
     }
   }
 
-  for (auto& s : states_) {
+  for (auto const& s : states_) {
     free_.push_back(s.get());
   }
 }
 
 gpu_search_pool::~gpu_search_pool() = default;
 
-gpu_search_pool::lease gpu_search_pool::acquire() {
+gpu_search_pool::lease gpu_search_pool::acquire(bool const mc) {
   auto l = std::unique_lock{mutex_};
-  cv_.wait(l, [&]() { return !free_.empty(); });
-  auto* s = free_.back();
-  free_.pop_back();
-  return {*this, *s};
+  auto it = end(free_);
+  cv_.wait(l, [&]() {
+    it = utl::find_if(free_, [&](n::routing::gpu::gpu_raptor_state const* s) {
+      return s->has_mc() == mc;  // search for perfect match
+    });
+
+    if (it == end(free_) && !mc && !free_.empty()) {
+      it = std::prev(end(free_));  // bi-criteria fall back to mc state (end)
+    }
+
+    return it != end(free_);
+  });
+  auto& s = **it;
+  free_.erase(it);
+  return {*this, s};
+}
+
+bool gpu_search_pool::has_mc() const {
+  return utl::any_of(states_, [](auto const& s) { return s->has_mc(); });
 }
 #endif
 
@@ -183,9 +203,6 @@ data::data(std::filesystem::path p, config const& c)
       if (c.timetable_->railviz_) {
         load_railviz();
       }
-      if (c.timetable_->tb_) {
-        load_tbd();
-      }
       for (auto const& [tag, d] : c.timetable_->datasets_) {
         if (d.rt_ && utl::any_of(*d.rt_, [](auto const& rt) {
               return rt.protocol_ ==
@@ -255,8 +272,8 @@ data::data(std::filesystem::path p, config const& c)
                               cista::mmap::protection::READ}
                       .view(),
             *new_rtt);
-        metrics_->gpu_rt_timetable_.Set(finalize_rtt(*tt_, *new_rtt) ? 1.0
-                                                                     : 0.0);
+        metrics_->gpu_rt_timetable_.Set(
+            finalize_rtt(config_, *tt_, *new_rtt) ? 1.0 : 0.0);
         rt_->rtt_ = std::move(new_rtt);
       }
     }
@@ -313,9 +330,7 @@ data::data(std::filesystem::path p, config const& c)
 
 #if defined(NIGIRI_CUDA)
   if (c.timetable_) {
-    gpu_tt_ = std::make_unique<n::routing::gpu::gpu_timetable>(*tt_);
-    gpu_pool_ = std::make_unique<gpu_search_pool>(
-        *gpu_tt_, c.server_ ? c.server_->gpu_states_ : 2U);
+    gpu_pool_ = std::make_unique<gpu_search_pool>(*tt_, c.get_gpus());
   }
 #endif
 }
@@ -361,7 +376,8 @@ void data::init_initial(std::string_view motis_version) {
 void data::init_rtt(date::sys_days const d) {
   rt_->rtt_ =
       std::make_unique<n::rt_timetable>(n::rt::create_rt_timetable(*tt_, d));
-  metrics_->gpu_rt_timetable_.Set(finalize_rtt(*tt_, *rt_->rtt_) ? 1.0 : 0.0);
+  metrics_->gpu_rt_timetable_.Set(
+      finalize_rtt(config_, *tt_, *rt_->rtt_) ? 1.0 : 0.0);
 }
 
 void data::load_shapes() {
@@ -373,10 +389,6 @@ void data::load_shapes() {
 void data::load_railviz() {
   railviz_static_ = std::make_unique<railviz_static_index>(*tt_, shapes_.get());
   rt_->railviz_rt_ = std::make_unique<railviz_rt_index>(*tt_, *rt_->rtt_);
-}
-
-void data::load_tbd() {
-  tbd_ = cista::read<n::routing::tb::tb_data>(path_ / "tbd.bin");
 }
 
 void data::load_geocoder() {

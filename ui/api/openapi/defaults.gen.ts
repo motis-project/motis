@@ -51,6 +51,7 @@ export const planDefaults = {
 	"maxPostTransitTime": 900,
 	"maxDirectTime": 1800,
 	"fastestDirectFactor": 10,
+	"directFilter": true,
 	"passengers": 1,
 	"luggage": 0,
 	"slowDirect": false,
@@ -59,7 +60,9 @@ export const planDefaults = {
 	"numLegAlternatives": 0,
 	"withScheduledSkippedStops": false,
 	"realtimeMode": "REALTIME",
-	"algorithm": "PONG"
+	"minimizeNonTransit": false,
+	"minimizeModeSwitches": false,
+	"avoidModes": []
 };
 
 export const oneToManyDefaults = {

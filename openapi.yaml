@@ -892,6 +892,19 @@ paths:
             default: 10
             minimum: 0
 
+        - name: directFilter
+          in: query
+          required: false
+          description: |
+            Optional. Experimental. Default is `true`.
+            Removes transit itineraries whose first or last mile (or both
+            together) takes at least as long as the direct connection with the
+            same mode. `false` keeps them, e.g. to compare routing algorithms
+            on their raw results.
+          schema:
+            type: boolean
+            default: true
+
         - name: timeout
           in: query
           required: false
@@ -1005,17 +1018,62 @@ paths:
               type: string
           explode: false
 
-        - name: algorithm
+        - name: minimizeNonTransit
           in: query
           required: false
-          description: algorithm to use
+          description: |
+            Add "minutes not on transit" (pre-/post-transit legs and transfer
+            footpaths) as an extra Pareto criterion, so the result also keeps
+            journeys that trade a little arrival time for less walking. Each of
+            these legs counts in full 5-minute steps (rounded down).
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
           schema:
-            type: string
-            enum:
-              - RAPTOR
-              - PONG
-              - TB
-            default: PONG
+            type: boolean
+            default: false
+
+        - name: minimizeModeSwitches
+          in: query
+          required: false
+          description: |
+            Add "number of switches between mode groups on consecutive trips" as an
+            extra Pareto criterion, rewarding journeys that stay within one group.
+            A change between groups counts (`BUS -> SUBWAY`), a change within a
+            group does not (`TRAM -> BUS`, `SUBURBAN -> SUBWAY`). Groups:
+
+            - `HIGHSPEED_RAIL`
+            - `LONG_DISTANCE`, `NIGHT_RAIL`
+            - `COACH`
+            - `REGIONAL_RAIL`
+            - `SUBURBAN`, `SUBWAY`
+            - `TRAM`, `BUS`
+            - all other modes
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
+          schema:
+            type: boolean
+            default: false
+
+        - name: avoidModes
+          in: query
+          required: false
+          description: |
+            Transit modes (as in `transitModes`) to add as a binary "avoid" Pareto
+            criterion: the result keeps both the fastest journey and the best one
+            that uses none of these modes, instead of filtering them out. Several
+            modes form one criterion - the result adds the best journey that uses
+            none of them, not one trade-off per mode. Street modes are ignored.
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Mode'
+            default: []
+          explode: false
       responses:
         '422':
           description: Unprocessable Entity
@@ -5918,6 +5976,28 @@ components:
           items:
             $ref: '#/components/schemas/PlanOffset'
 
+    ItineraryCriteria:
+      description: |
+        Experimental. Debug output.
+
+        The values of the criteria the multi-criteria engine optimized for this itinerary.
+        Each value is only present if its criterion was requested (see plan parameters)
+        and the multi-criteria engine was supported.
+      type: object
+      properties:
+        nonTransit:
+          description: |
+            see `minimizeNonTransit`
+          type: integer
+        modeSwitches:
+          description: |
+            see `minimizeModeSwitches`
+          type: integer
+        usesAvoidedMode:
+          description: |
+            see `avoidModes`
+          type: boolean
+
     Itinerary:
       type: object
       required:
@@ -5957,6 +6037,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FareTransfer'
+        criteria:
+          $ref: '#/components/schemas/ItineraryCriteria'
 
     Transfer:
       description: transfer from one location to another

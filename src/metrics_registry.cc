@@ -30,6 +30,12 @@ metrics_registry::metrics_registry(
                                   .Help("Number of journey results")
                                   .Register(registry_)
                                   .Add({})},
+      routing_fallbacks_{
+          prometheus::BuildCounter()
+              .Name("motis_routing_fallbacks_total")
+              .Help("Searches that threw, answered by the CPU RAPTOR fallback")
+              .Register(registry_)
+              .Add({})},
       routing_odm_journeys_found_{
           prometheus::BuildHistogram()
               .Name("motis_routing_odm_events_found")

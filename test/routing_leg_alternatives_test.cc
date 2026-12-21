@@ -867,7 +867,7 @@ TEST(motis, routing_leg_alternatives_td_footpath_blocked) {
   // not always working get their wheelchair walks routed again.
   auto new_rtt = std::make_unique<n::rt_timetable>(*d.rt_->rtt_);
   d.rt_->e_ = update_elevators(d.config_, d, kElevatorBlockedFasta, *new_rtt);
-  finalize_rtt(*d.tt_, *new_rtt);
+  finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
   // Delay the LOCAL 00:35 ICE alt by 1 min — this is a frequency-

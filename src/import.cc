@@ -34,7 +34,6 @@
 #include "nigiri/clasz.h"
 #include "nigiri/common/parse_date.h"
 #include "nigiri/location_routes.h"
-#include "nigiri/routing/tb/preprocess.h"
 #include "nigiri/rt/rt_timetable.h"
 #include "nigiri/shapes_storage.h"
 #include "nigiri/timetable.h"
@@ -495,18 +494,6 @@ void import(config const& c,
       },
       tt_hashes};
 
-  auto tbd = task{"tbd",
-                  {&tt},
-                  c.timetable_.has_value() && c.timetable_->tb_,
-                  [&]() {
-                    auto d = data{data_path};
-                    d.load_tt("tt.bin");
-                    cista::write(
-                        data_path / "tbd.bin",
-                        n::routing::tb::preprocess(*d.tt_, n::kDefaultProfile));
-                  },
-                  join_meta(tt_hashes, meta_t{tbd_version()})};
-
   auto adr_extend = task{
       "adr_extend",
       c.osm_.has_value() ? std::vector<task*>{&adr, &tt}
@@ -643,8 +630,8 @@ void import(config const& c,
       },
       {tiles_version(), osm_hash, tiles_hash}};
 
-  auto all_tasks = std::vector{
-      &tiles, &osr, &adr, &tt, &tbd, &adr_extend, &route_shapes_task};
+  auto all_tasks =
+      std::vector{&tiles, &osr, &adr, &tt, &adr_extend, &route_shapes_task};
   auto todo = std::set<task*>{};
   if (task_filter.has_value()) {
     auto q = std::vector<task*>{};

@@ -124,26 +124,15 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "NIGIRI_CUDA": "ON",
+        "CMAKE_CUDA_ARCHITECTURES": "native",
+        "MOTIS_MIMALLOC": "ON",
+        "CMAKE_C_FLAGS": "-march=x86-64-v3 -mpclmul -maes",
+        "CMAKE_CXX_FLAGS": "-march=x86-64-v3 -mpclmul -maes",
+        "CMAKE_CUDA_FLAGS": "-Xcompiler=-march=x86-64-v3,-mpclmul,-maes",
         "CMAKE_C_COMPILER": "gcc-14",
         "CMAKE_CXX_COMPILER": "g++-14",
         "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
         "CMAKE_CUDA_HOST_COMPILER": "g++-14"
-      }
-    },
-    {
-      "name": "cuda-pascal",
-      "displayName": "Linux CUDA RelWithDebInfo (Pascal, sm_61)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/cuda-pascal",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "NIGIRI_CUDA": "ON",
-        "CMAKE_CUDA_ARCHITECTURES": "61",
-        "CMAKE_C_COMPILER": "gcc-14",
-        "CMAKE_CXX_COMPILER": "g++-14",
-        "CMAKE_CUDA_COMPILER": "/usr/local/cuda-12.9/bin/nvcc",
-        "CMAKE_CUDA_HOST_COMPILER": "g++-14",
-        "CMAKE_CUDA_FLAGS": "-isystem ${sourceDir}/deps/nigiri/cmake/cuda-glibc-compat"
       },
       "environment": {
         "NVCC_CCBIN": "g++-14"
@@ -169,6 +158,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "NIGIRI_CUDA": "ON",
+        "CMAKE_CUDA_ARCHITECTURES": "native",
         "CMAKE_C_COMPILER": "gcc-14",
         "CMAKE_CXX_COMPILER": "g++-14",
         "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
@@ -225,10 +215,6 @@
     {
       "name": "cuda",
       "configurePreset": "cuda"
-    },
-    {
-      "name": "cuda-pascal",
-      "configurePreset": "cuda-pascal"
     },
     {
       "name": "cpu",

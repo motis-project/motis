@@ -150,6 +150,13 @@ const translations: Translations = {
 		LOW: 'Małe odchylenia od trasy',
 		HIGH: 'Duże odchylenia od trasy'
 	},
+	minimize: {
+		title: 'Minimalizuj',
+		nonTransitTime: 'Dojścia do przystanków i przy przesiadkach',
+		modeSwitches: 'Zmiany środka transportu',
+		useOf: 'Użycie',
+		noModes: 'żadnych środków transportu'
+	},
 	isochronesOpacity: 'Krycie izochron',
 	isochrones: {
 		title: 'Izochrony',

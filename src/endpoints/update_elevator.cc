@@ -52,7 +52,7 @@ json::value update_elevator::operator()(json::value const& query) const {
       w_, l_, pl_, tt_, loc_rtree_, new_e, matches_, tasks, rtt, new_rtt,
       std::chrono::seconds{c_.timetable_.value().max_footpath_length_ * 60});
 
-  finalize_rtt(tt_, new_rtt);
+  finalize_rtt(c_, tt_, new_rtt);
 
   auto new_rt = std::make_shared<rt>(
       std::make_unique<n::rt_timetable>(std::move(new_rtt)),

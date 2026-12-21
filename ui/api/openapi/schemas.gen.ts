@@ -2207,6 +2207,33 @@ computation.
     }
 } as const;
 
+export const ItineraryCriteriaSchema = {
+    description: `Experimental. Debug output.
+
+The values of the criteria the multi-criteria engine optimized for this itinerary.
+Each value is only present if its criterion was requested (see plan parameters)
+and the multi-criteria engine was supported.
+`,
+    type: 'object',
+    properties: {
+        nonTransit: {
+            description: `see \`minimizeNonTransit\`
+`,
+            type: 'integer'
+        },
+        modeSwitches: {
+            description: `see \`minimizeModeSwitches\`
+`,
+            type: 'integer'
+        },
+        usesAvoidedMode: {
+            description: `see \`avoidModes\`
+`,
+            type: 'boolean'
+        }
+    }
+} as const;
+
 export const ItinerarySchema = {
     type: 'object',
     required: ['duration', 'startTime', 'endTime', 'transfers', 'id', 'legs'],
@@ -2248,6 +2275,9 @@ Pass it as \`itineraryId\` to \`refresh-itinerary\` endpoint for reconstruction 
             items: {
                 '$ref': '#/components/schemas/FareTransfer'
             }
+        },
+        criteria: {
+            '$ref': '#/components/schemas/ItineraryCriteria'
         }
     }
 } as const;
