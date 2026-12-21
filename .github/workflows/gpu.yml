@@ -3,8 +3,12 @@ name: GPU Validation
 on:
   push:
     branches: [ master, gouda ]
+    paths-ignore:
+      - 'ui/**'
   pull_request:
     branches: [ master ]
+    paths-ignore:
+      - 'ui/**'
   workflow_dispatch:
 
 concurrency:
