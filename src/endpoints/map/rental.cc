@@ -18,6 +18,7 @@
 #include "geo/polyline.h"
 #include "geo/polyline_format.h"
 
+#include "nigiri/logging.h"
 #include "nigiri/timetable.h"
 
 #include "motis-api/motis-api.h"
@@ -27,6 +28,7 @@
 #include "motis/place.h"
 
 namespace json = boost::json;
+namespace n = nigiri;
 
 namespace motis::ep {
 
@@ -161,8 +163,9 @@ api::rentals_response rental::operator()(
       auto const& provider = gbfs->providers_.at(pi);
       if (provider == nullptr) {
         // shouldn't be possible, but just in case...
-        std::cerr << "[rental api] warning: provider group " << group.id_
-                  << " references missing provider idx " << to_idx(pi) << "\n";
+        n::log(n::log_lvl::error, "motis.rental",
+               "provider group {} references missing provider idx {}",
+               group.id_, to_idx(pi));
         continue;
       }
       for (auto const& vt : provider->vehicle_types_) {
@@ -182,9 +185,10 @@ api::rentals_response rental::operator()(
         auto const& provider = gbfs->providers_.at(pi);
         if (provider == nullptr) {
           // shouldn't be possible, but just in case...
-          std::cerr << "[rental api] warning: provider group " << group.id_
-                    << " references missing provider idx " << to_idx(pi)
-                    << " (providers list)\n";
+          n::log(n::log_lvl::error, "motis.rental",
+                 "provider group {} references missing provider idx {} "
+                 "(providers list)",
+                 group.id_, to_idx(pi));
           continue;
         }
         provider_ids.push_back(provider->id_);
@@ -305,9 +309,9 @@ api::rentals_response rental::operator()(
             auto const& provider = gbfs->providers_.at(pi);
             if (provider == nullptr) {
               // shouldn't be possible, but just in case...
-              std::cerr << "[rental api] warning: provider group "
-                        << it->second.id_ << " references missing provider idx "
-                        << to_idx(pi) << "\n";
+              n::log(n::log_lvl::error, "motis.rental",
+                     "provider group {} references missing provider idx {}",
+                     it->second.id_, to_idx(pi));
               continue;
             }
             providers.insert(provider.get());
