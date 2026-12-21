@@ -11,6 +11,8 @@
 
 namespace motis {
 
+constexpr auto const kDefaultProfileWalkBuffer = nigiri::duration_t{2};
+
 struct routed_transfers_settings {
   osr::search_profile profile_;
   nigiri::profile_idx_t profile_idx_;

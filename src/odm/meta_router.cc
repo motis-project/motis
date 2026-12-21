@@ -171,9 +171,7 @@ n::routing::query meta_router::get_base_query(
           .dest_match_mode_ =
               r_.is_osr_loaded() ? n::routing::location_match_mode::kIntermodal
                                  : n::routing::location_match_mode::kEquivalent,
-          .max_transfers_ = static_cast<std::uint8_t>(
-              query_.maxTransfers_.has_value() ? *query_.maxTransfers_
-                                               : n::routing::kMaxTransfers),
+          .max_transfers_ = static_cast<std::uint8_t>(query_.maxTransfers_),
           .max_travel_time_ = query_.maxTravelTime_
                                   .transform([](std::int64_t const dur) {
                                     return n::duration_t{dur};
@@ -186,27 +184,23 @@ n::routing::query meta_router::get_base_query(
           .prf_idx_ = get_profile_idx(*tt_, query_),
           .allowed_claszes_ = to_clasz_mask(query_.transitModes_),
           .required_filters_ = get_required_filters(query_),
-          .transfer_time_settings_ = get_transfer_time_settings(query_),
+          .transfer_time_settings_ = get_transfer_time_settings(*tt_, query_),
           .via_stops_ = motis::ep::get_via_stops(*tt_, *r_.tags_, query_.via_,
                                                  query_.viaMinimumStay_,
                                                  query_.arriveBy_),
-          .fastest_direct_ = fastest_direct_ == ep::kInfinityDuration
-                                 ? std::nullopt
-                                 : std::optional{fastest_direct_}};
+          .fastest_direct_ = ep::fastest_direct_bound(fastest_direct_,
+                                                      from_place_, to_place_)};
 }
 
 std::vector<meta_router::routing_result> meta_router::search_interval(
     std::vector<n::routing::query> const& sub_queries) const {
   auto const tasks = utl::to_vec(sub_queries, [&](n::routing::query const& q) {
     auto fn = [&, q = std::move(q)]() mutable {
-      auto const timeout = std::chrono::seconds{query_.timeout_.value_or(
-          r_.config_.get_limits().routing_max_timeout_seconds_)};
       auto search_state = n::routing::search_state{};
       auto raptor_state = n::routing::raptor_state{};
       return routing_result{raptor_search(
           *tt_, rtt_, search_state, raptor_state, std::move(q),
-          query_.arriveBy_ ? n::direction::kBackward : n::direction::kForward,
-          timeout)};
+          query_.arriveBy_ ? n::direction::kBackward : n::direction::kForward)};
     };
     return ctx_call(ctx_data{}, std::move(fn));
   });

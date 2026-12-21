@@ -46,15 +46,11 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
       "this limit in config.yml with 'onetoall_max_travel_minutes'. "
       "See documentation for details.",
       query.maxTravelTime_, max_travel_minutes);
-  if (query.maxTransfers_.has_value()) {
-    utl::verify<net::bad_request_exception>(query.maxTransfers_ >= 0U,
-                                            "maxTransfers < 0: {}",
-                                            *query.maxTransfers_);
-    utl::verify<net::too_many_exception>(
-        query.maxTransfers_ <= n::routing::kMaxTransfers,
-        "maxTransfers > {}: {}", n::routing::kMaxTransfers,
-        *query.maxTransfers_);
-  }
+  utl::verify<net::bad_request_exception>(
+      query.maxTransfers_ >= 0, "maxTransfers < 0: {}", query.maxTransfers_);
+  utl::verify<net::too_many_exception>(
+      query.maxTransfers_ <= n::routing::kMaxTransfers, "maxTransfers > {}: {}",
+      n::routing::kMaxTransfers, query.maxTransfers_);
 
   auto const unreachable = query.arriveBy_
                                ? n::kInvalidDelta<n::direction::kBackward>
@@ -96,10 +92,10 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
                        : nullptr;
   auto const e = rt->e_.get();
 
-  auto const r = routing{
-      config_, w_,        l_,      pl_,      elevations_,  &tt_,    nullptr,
-      &tags_,  loc_tree_, fa_,     matches_, way_matches_, rt_,     nullptr,
-      gbfs_,   nullptr,   nullptr, nullptr,  nullptr,      metrics_};
+  auto const r = routing{config_,      w_,      l_,        pl_,     elevations_,
+                         &tt_,         &tags_,  loc_tree_, fa_,     matches_,
+                         way_matches_, rt_,     nullptr,   gbfs_,   nullptr,
+                         nullptr,      nullptr, nullptr,   metrics_};
   auto gbfs_rd = gbfs::gbfs_routing_data{w_, l_, std::atomic_load(&gbfs_)};
 
   auto const osr_params = get_osr_parameters(query);
@@ -117,13 +113,12 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
           rtt, e, one, one_dir, one_modes, osr_params, query.pedestrianProfile_,
           query.elevationCosts_, max_matching_distance, one_max_time, time,
           prepare_stats),
-      .max_transfers_ = static_cast<std::uint8_t>(
-          query.maxTransfers_.value_or(n::routing::kMaxTransfers)),
+      .max_transfers_ = static_cast<std::uint8_t>(query.maxTransfers_),
       .max_travel_time_ = max_travel_time,
       .prf_idx_ = get_profile_idx(tt_, query),
       .allowed_claszes_ = to_clasz_mask(query.transitModes_),
       .required_filters_ = get_required_filters(query),
-      .transfer_time_settings_ = get_transfer_time_settings(query),
+      .transfer_time_settings_ = get_transfer_time_settings(tt_, query),
   };
 
   auto const state =
@@ -139,9 +134,11 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
   }
 
   auto const max_results = config_.get_limits().onetoall_max_results_;
-  utl::verify<net::too_many_exception>(reachable.count() <= max_results,
-                                       "too many results: {} > {}",
-                                       reachable.count(), max_results);
+  utl::verify<net::too_many_exception>(
+      reachable.count() <= max_results,
+      "too many results: {} > {}. The server admin can change this limit in "
+      "config.yml with 'onetoall_max_results'. See documentation for details.",
+      reachable.count(), max_results);
 
   auto all = std::vector<api::ReachablePlace>{};
   all.reserve(reachable.count());

@@ -48,8 +48,8 @@ prima::prima(std::string const& prima_url,
                   : 0U),
           .bikes_ =
               static_cast<std::uint8_t>(query.requireBikeTransport_ ? 1 : 0),
-          .passengers_ = query.passengers_.value_or(1U),
-          .luggage_ = query.luggage_.value_or(0U)} {}
+          .passengers_ = query.passengers_,
+          .luggage_ = query.luggage_} {}
 
 n::duration_t init_direct(std::vector<direct_ride>& rides,
                           ep::routing const& r,
@@ -142,9 +142,13 @@ void init_pt(std::vector<n::routing::offset>& offsets,
   n::routing::get_starts(
       dir == osr::direction::kForward ? n::direction::kForward
                                       : n::direction::kBackward,
-      tt, rtt, intvl, offsets, {}, {}, n::routing::kMaxTravelTime,
-      location_match_mode, rides, true, start_time.prf_idx_,
-      start_time.transfer_time_settings_);
+      tt, rtt, intvl,
+      n::routing::query{
+          .start_match_mode_ = location_match_mode,
+          .start_ = offsets,
+          .prf_idx_ = start_time.prf_idx_,
+          .transfer_time_settings_ = start_time.transfer_time_settings_},
+      rides, true);
   for (auto& s : rides) {
     s.stop_ = n::rt::base(tt, rtt, s.stop_);
   }

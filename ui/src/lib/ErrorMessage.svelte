@@ -45,7 +45,8 @@
 				return SearchX;
 		}
 	};
-	let Icon = $state(getErrorIcon(status ?? 0));
+	const errorStatus = $derived(status ?? 0);
+	const Icon = $derived(getErrorIcon(errorStatus));
 </script>
 
 <div
@@ -54,7 +55,8 @@
 	<div class="flex items-center gap-4 mx-auto">
 		<Icon class="h-7 w-7 text-destructive" />
 		<h2 class="text-xl font-semibold text-destructive">
-			{getErrorType(status ?? 0)}
+			{#if errorStatus > 0}{errorStatus}{/if}
+			{getErrorType(errorStatus)}
 		</h2>
 	</div>
 	<p class="text-lg text-muted-foreground max-w-[40ch] break-words">

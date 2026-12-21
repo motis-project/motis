@@ -148,6 +148,13 @@ const translations: Translations = {
 		LOW: 'Petits détours',
 		HIGH: 'Grands détours'
 	},
+	minimize: {
+		title: 'Minimiser',
+		nonTransitTime: 'Trajets par vos propres moyens',
+		modeSwitches: 'Changements de mode',
+		useOf: 'Utilisation de',
+		noModes: 'aucun mode'
+	},
 	isochronesOpacity: 'Opacité des isochrones',
 	isochrones: {
 		title: 'Isochrones',
@@ -199,6 +206,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Réinitialiser vers le nord',
 	showMyLocation: 'Afficher ma position',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Afficher / masquer le dénivelé',
 	routes: (n: number) => {
 		switch (n) {

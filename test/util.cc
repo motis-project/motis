@@ -13,7 +13,7 @@ nigiri::rt::statistics gtfsrt_update(data& d,
                                      transit_realtime::FeedMessage const& msg) {
   auto const stats = nigiri::rt::gtfsrt_update_msg(
       *d.tt_, *d.rt_->rtt_, nigiri::source_idx_t{0}, "test", msg);
-  finalize_rtt(*d.tt_, *d.rt_->rtt_);
+  finalize_rtt(d.config_, *d.tt_, *d.rt_->rtt_);
   return stats;
 }
 

@@ -145,6 +145,13 @@ export type Translations = {
 		LOW: string;
 		HIGH: string;
 	};
+	minimize: {
+		title: string;
+		nonTransitTime: string;
+		modeSwitches: string;
+		useOf: string;
+		noModes: string;
+	};
 	isochronesOpacity: string;
 	isochrones: {
 		title: string;
@@ -194,6 +201,8 @@ export type Translations = {
 		route: string;
 		mode: string;
 	};
+	debugModeTitle: string;
+	routesOverlayTitle: string;
 	resetToNorth: string;
 	showMyLocation: string;
 	toggleHillshades: string;

@@ -2,7 +2,7 @@
 	import * as maplibregl from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-	import { setContext, type Snippet } from 'svelte';
+	import { setContext, untrack, type Snippet } from 'svelte';
 	import { createShield } from './shield';
 	import { browser } from '$app/environment';
 
@@ -35,7 +35,8 @@
 	} = $props();
 
 	let el: HTMLElement | null = null;
-	let currStyle: maplibregl.StyleSpecification | undefined = style;
+	// Keep the initial style as a snapshot for later comparisons.
+	let currStyle: maplibregl.StyleSpecification | undefined = untrack(() => style);
 	let ctx = $state<{ map: maplibregl.Map | undefined }>({ map: undefined });
 	setContext('map', ctx);
 

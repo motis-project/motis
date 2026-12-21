@@ -54,8 +54,11 @@ api::stops_response stops::operator()(boost::urls::url_view const& url) const {
                                 api_version);
       p.modes_ = to_modes(location_clasz_mask, 5);
 
-      utl::verify<net::too_many_exception>(res.size() < max_results,
-                                           "too many stops");
+      utl::verify<net::too_many_exception>(
+          res.size() < max_results,
+          "too many stops (> {}). The server admin can change this limit in "
+          "config.yml with 'stops_max_results'. See documentation for details.",
+          max_results);
       res.emplace_back(std::move(p));
     });
     return res;
@@ -94,8 +97,12 @@ api::stops_response stops::operator()(boost::urls::url_view const& url) const {
         p.lat_ = pos[1];
         p.lon_ = pos[0];
 
-        utl::verify<net::too_many_exception>(res.size() < max_results,
-                                             "too many stops");
+        utl::verify<net::too_many_exception>(
+            res.size() < max_results,
+            "too many stops (> {}). The server admin can change this limit in "
+            "config.yml with 'stops_max_results'. See documentation for "
+            "details.",
+            max_results);
         res.emplace_back(std::move(p));
         return true;
       });

@@ -150,6 +150,13 @@ const translations: Translations = {
 		LOW: 'Malé odklony',
 		HIGH: 'Velké odklony'
 	},
+	minimize: {
+		title: 'Minimalizovat',
+		nonTransitTime: 'Cesty k zastávkám a při přestupech',
+		modeSwitches: 'Změny dopravního prostředku',
+		useOf: 'Použití',
+		noModes: 'žádných dopravních prostředků'
+	},
 	isochronesOpacity: 'Krytí izochron',
 	isochrones: {
 		title: 'Izochrony',
@@ -201,6 +208,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Toggle hillshades overlay',
 	routes: (n: number) => {
 		switch (n) {

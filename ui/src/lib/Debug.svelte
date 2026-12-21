@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Bug, X, LoaderCircle } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { t } from '$lib/i18n/translation';
 	import GeoJSON from '$lib/map/GeoJSON.svelte';
 	import Layer from '$lib/map/Layer.svelte';
 	import {
@@ -17,7 +18,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import Marker from '$lib/map/Marker.svelte';
 	import { posToLocation, type Location as ApiLocation } from '$lib/Location';
-	import geojson from 'geojson';
+	import type { GeoJSON as GeoJsonType } from 'geojson';
 	import Popup from '$lib/map/Popup.svelte';
 	import { client } from '@motis-project/motis-client';
 	import DateInput from './DateInput.svelte';
@@ -132,19 +133,31 @@
 		};
 	};
 
-	let graph = $state<null | geojson.GeoJSON>(null);
-	let elevators = $state<null | geojson.GeoJSON>(null);
+	let graph = $state<null | GeoJsonType>(null);
+	let elevators = $state<null | GeoJsonType>(null);
 	$effect(() => {
-		if (debug && bounds && zoom > 15) {
-			getGraph(maplibregl.LngLatBounds.convert(bounds), level).then((response: geojson.GeoJSON) => {
-				graph = response;
-			});
-			getElevators(maplibregl.LngLatBounds.convert(bounds)).then((response: geojson.GeoJSON) => {
-				elevators = response;
-			});
-		} else {
+		if (!debug || !bounds || zoom <= 15) {
 			graph = null;
+			elevators = null;
+			return;
 		}
+
+		let active = true;
+		const mapBounds = maplibregl.LngLatBounds.convert(bounds);
+		getGraph(mapBounds, level).then((response: GeoJsonType) => {
+			if (active) {
+				graph = response;
+			}
+		});
+		getElevators(mapBounds).then((response: GeoJsonType) => {
+			if (active) {
+				elevators = response;
+			}
+		});
+
+		return () => {
+			active = false;
+		};
 	});
 
 	let profile = $state<string>();
@@ -172,6 +185,9 @@
 <Button
 	size="icon"
 	variant={debug ? 'default' : 'outline'}
+	aria-label={t.debugModeTitle}
+	aria-pressed={debug}
+	title={t.debugModeTitle}
 	onclick={() => {
 		debug = !debug;
 	}}

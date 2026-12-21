@@ -37,10 +37,6 @@ namespace routing {
 struct td_offset;
 struct offset;
 
-namespace tb {
-struct tb_data;
-}
-
 namespace gpu {
 struct gpu_timetable;
 struct gpu_raptor_state;

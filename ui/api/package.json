@@ -9,7 +9,7 @@
 		"/dist"
 	],
 	"scripts": {
-		"generate": "openapi-ts -i ../../openapi.yaml -o ./openapi/ -c @hey-api/client-fetch",
+		"generate": "openapi-ts -i ../../openapi.yaml -o ./openapi/ -c @hey-api/client-fetch && node gen-defaults.mjs",
 		"transpile": "tsup openapi/**/*.ts --format esm --dts -d=./dist",
 		"build": "pnpm generate && pnpm transpile"
 	},
@@ -27,7 +27,8 @@
 		"@hey-api/openapi-ts": "^0.53.12",
 		"tslib": "^2.8.1",
 		"tsup": "^8.4.0",
-		"typescript": "^5.7.3"
+		"typescript": "^5.7.3",
+		"yaml": "^2.8.0"
 	},
 	"dependencies": {
 		"@hey-api/client-fetch": "^0.4.4"

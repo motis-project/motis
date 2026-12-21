@@ -34,7 +34,6 @@
 #include "nigiri/clasz.h"
 #include "nigiri/common/parse_date.h"
 #include "nigiri/location_routes.h"
-#include "nigiri/routing/tb/preprocess.h"
 #include "nigiri/rt/rt_timetable.h"
 #include "nigiri/shapes_storage.h"
 #include "nigiri/timetable.h"
@@ -56,6 +55,7 @@
 #include "motis/hashes.h"
 #include "motis/route_shapes.h"
 #include "motis/tag_lookup.h"
+#include "motis/timetable/transfer_time_settings.h"
 #include "motis/tt_location_rtree.h"
 
 namespace fs = std::filesystem;
@@ -419,6 +419,10 @@ void import(config const& c,
               nl::read_assistance(f.view()));
         }
 
+        auto lb_graph_footpath_factor =
+            n::loader::finalize_options{}.lb_graph_footpath_factor_;
+        lb_graph_footpath_factor[n::kFootProfile] = kMinFootTransferTimeFactor;
+
         auto shapes = std::unique_ptr<n::shapes_storage>{};
         if (t.with_shapes_) {
           shapes = std::make_unique<n::shapes_storage>(
@@ -473,7 +477,8 @@ void import(config const& c,
              .compute_walks_ = c.osr_footpath_
                                    ? decltype(n::loader::finalize_options::
                                                   compute_walks_){compute_walks}
-                                   : nullptr},
+                                   : nullptr,
+             .lb_graph_footpath_factor_ = lb_graph_footpath_factor},
             interval, assistance.get(), shapes.get(), false))};
 
         tt->write(data_path / "tt.bin");
@@ -488,18 +493,6 @@ void import(config const& c,
         }
       },
       tt_hashes};
-
-  auto tbd = task{"tbd",
-                  {&tt},
-                  c.timetable_.has_value() && c.timetable_->tb_,
-                  [&]() {
-                    auto d = data{data_path};
-                    d.load_tt("tt.bin");
-                    cista::write(
-                        data_path / "tbd.bin",
-                        n::routing::tb::preprocess(*d.tt_, n::kDefaultProfile));
-                  },
-                  join_meta(tt_hashes, meta_t{tbd_version()})};
 
   auto adr_extend = task{
       "adr_extend",
@@ -637,8 +630,8 @@ void import(config const& c,
       },
       {tiles_version(), osm_hash, tiles_hash}};
 
-  auto all_tasks = std::vector{
-      &tiles, &osr, &adr, &tt, &tbd, &adr_extend, &route_shapes_task};
+  auto all_tasks =
+      std::vector{&tiles, &osr, &adr, &tt, &adr_extend, &route_shapes_task};
   auto todo = std::set<task*>{};
   if (task_filter.has_value()) {
     auto q = std::vector<task*>{};

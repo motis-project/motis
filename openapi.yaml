@@ -81,6 +81,7 @@ paths:
             for each of them is estimated from the crow-fly distance to the coordinate
             at walking speed (1.5 m/s), rounded down to whole minutes.
             Works without OSM/street routing data loaded.
+            Is limited by server config variable `plan_max_radius_meters`, larger values are capped to this limit.
           schema:
             type: number
             format: double
@@ -139,8 +140,7 @@ paths:
             If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
             send an empty `transitModes` parameter instead.
 
-            If not provided, the routing uses the server-side default value
-            which is hardcoded and very high to cover all use cases.
+            If not provided, the routing uses the default of 14.
             
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the fastest) journeys not being found.
@@ -151,6 +151,7 @@ paths:
             i.e. `maxTransfers=0` only returns non-transit connections.
           schema:
             type: integer
+            default: 14
 
         - name: maxTravelTime
           in: query
@@ -196,7 +197,7 @@ paths:
             Optional. Default is 1.0
             
             Factor to multiply minimum required transfer times with.
-            Values smaller than 1.0 are not supported.
+            For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
           schema:
             type: number
             default: 1.0
@@ -245,6 +246,7 @@ paths:
             Average speed for bike routing.
           schema:
             $ref: '#/components/schemas/CyclingSpeed'
+            default: 4.2
 
         - name: vehicleHeight
           in: query
@@ -252,6 +254,7 @@ paths:
           description: Vehicle height in meters used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleHeight"
+            default: 4.0
 
         - name: vehicleWidth
           in: query
@@ -259,6 +262,7 @@ paths:
           description: Vehicle width in meters used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleWidth"
+            default: 2.55
 
         - name: vehicleLength
           in: query
@@ -266,6 +270,7 @@ paths:
           description: Vehicle length in meters used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleLength"
+            default: 18.75
 
         - name: vehicleWeight
           in: query
@@ -273,6 +278,7 @@ paths:
           description: Vehicle gross weight in tons used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleWeight"
+            default: 40.0
 
         - name: vehicleHazmat
           in: query
@@ -280,6 +286,7 @@ paths:
           description: Whether the vehicle carries hazardous materials for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleHazmat"
+            default: false
 
         - name: vehicleHazmatWater
           in: query
@@ -287,6 +294,7 @@ paths:
           description: Whether the vehicle carries hazardous materials dangerous to water for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleHazmatWater"
+            default: false
 
         - name: vehicleAxleCount
           in: query
@@ -294,6 +302,7 @@ paths:
           description: Axle count used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleAxleCount"
+            default: 5
 
         - name: vehicleAxleLoad
           in: query
@@ -301,6 +310,7 @@ paths:
           description: Maximum axle load in tons used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleAxleLoad"
+            default: 11.5
 
         - name: vehicleTrailer
           in: query
@@ -308,6 +318,7 @@ paths:
           description: Whether the vehicle has a trailer for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleTrailer"
+            default: true
 
         - name: vehicleTopSpeed
           in: query
@@ -315,6 +326,7 @@ paths:
           description: Vehicle top speed in km/h used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleTopSpeed"
+            default: 80
 
         - name: vehicleLezAccess
           in: query
@@ -322,6 +334,7 @@ paths:
           description: Whether the vehicle is allowed to use low-emission zones for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleLezAccess"
+            default: true
 
         - name: elevationCosts
           in: query
@@ -879,10 +892,26 @@ paths:
             default: 10
             minimum: 0
 
+        - name: directFilter
+          in: query
+          required: false
+          description: |
+            Optional. Experimental. Default is `true`.
+            Removes transit itineraries whose first or last mile (or both
+            together) takes at least as long as the direct connection with the
+            same mode. `false` keeps them, e.g. to compare routing algorithms
+            on their raw results.
+          schema:
+            type: boolean
+            default: true
+
         - name: timeout
           in: query
           required: false
-          description: Optional. Query timeout in seconds.
+          description: |
+            Optional. Query timeout in seconds. Exceeding it fails the request with
+            the error `timeout` (no partial results). Is limited by server config
+            variable `routing_max_timeout_seconds`.
           schema:
             type: integer
             minimum: 0
@@ -893,6 +922,7 @@ paths:
           description: Optional. Experimental. Number of passengers (e.g. for ODM or price calculation)
           schema:
             type: integer
+            default: 1
             minimum: 1
 
         - name: luggage
@@ -902,7 +932,8 @@ paths:
             Optional. Experimental. Number of luggage pieces; base unit: airline cabin luggage (e.g. for ODM or price calculation)
           schema:
             type: integer
-            minimum: 1
+            default: 0
+            minimum: 0
 
         - name: slowDirect
           in: query
@@ -945,6 +976,7 @@ paths:
             for the next transit leg / departing after the previous transit
             leg's arrival). Each alternative is a 3-leg sequence
             `[ingress footpath, transit, egress footpath]`.
+            Is limited by server config variable `plan_max_leg_alternatives`, larger values are capped to this limit.
           schema:
             type: integer
             default: 0
@@ -986,17 +1018,62 @@ paths:
               type: string
           explode: false
 
-        - name: algorithm
+        - name: minimizeNonTransit
           in: query
           required: false
-          description: algorithm to use
+          description: |
+            Add "minutes not on transit" (pre-/post-transit legs and transfer
+            footpaths) as an extra Pareto criterion, so the result also keeps
+            journeys that trade a little arrival time for less walking. Each of
+            these legs counts in full 5-minute steps (rounded down).
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
           schema:
-            type: string
-            enum:
-              - RAPTOR
-              - PONG
-              - TB
-            default: PONG
+            type: boolean
+            default: false
+
+        - name: minimizeModeSwitches
+          in: query
+          required: false
+          description: |
+            Add "number of switches between mode groups on consecutive trips" as an
+            extra Pareto criterion, rewarding journeys that stay within one group.
+            A change between groups counts (`BUS -> SUBWAY`), a change within a
+            group does not (`TRAM -> BUS`, `SUBURBAN -> SUBWAY`). Groups:
+
+            - `HIGHSPEED_RAIL`
+            - `LONG_DISTANCE`, `NIGHT_RAIL`
+            - `COACH`
+            - `REGIONAL_RAIL`
+            - `SUBURBAN`, `SUBWAY`
+            - `TRAM`, `BUS`
+            - all other modes
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
+          schema:
+            type: boolean
+            default: false
+
+        - name: avoidModes
+          in: query
+          required: false
+          description: |
+            Transit modes (as in `transitModes`) to add as a binary "avoid" Pareto
+            criterion: the result keeps both the fastest journey and the best one
+            that uses none of these modes, instead of filtering them out. Several
+            modes form one criterion - the result adds the best journey that uses
+            none of them, not one trade-off per mode. Street modes are ignored.
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Mode'
+            default: []
+          explode: false
       responses:
         '422':
           description: Unprocessable Entity
@@ -1069,11 +1146,13 @@ paths:
                     description: |
                       Use the cursor to get the previous page of results. Insert the cursor into the request and post it to get the previous page.
                       The previous page is a set of itineraries departing BEFORE the first itinerary in the result for a depart after search. When using the default sort order the previous set of itineraries is inserted before the current result.
+                      Empty for `timetableView=false`: it cannot be paged.
                     type: string
                   nextPageCursor:
                     description: |
                       Use the cursor to get the next page of results. Insert the cursor into the request and post it to get the next page.
                       The next page is a set of itineraries departing AFTER the last itinerary in this result.
+                      Empty for `timetableView=false`: it cannot be paged.
                     type: string
     post:
       tags:
@@ -1178,56 +1257,67 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHeight"
+            default: 4.0
         - name: vehicleWidth
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWidth"
+            default: 2.55
         - name: vehicleLength
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLength"
+            default: 18.75
         - name: vehicleWeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWeight"
+            default: 40.0
         - name: vehicleHazmat
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmat"
+            default: false
         - name: vehicleHazmatWater
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmatWater"
+            default: false
         - name: vehicleAxleCount
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleCount"
+            default: 5
         - name: vehicleAxleLoad
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleLoad"
+            default: 11.5
         - name: vehicleTrailer
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTrailer"
+            default: true
         - name: vehicleTopSpeed
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTopSpeed"
+            default: 80
         - name: vehicleLezAccess
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLezAccess"
+            default: true
         - name: elevationCosts
           in: query
           required: false
@@ -1388,6 +1478,7 @@ paths:
             The maximum travel time in minutes.
             If not provided, the routing uses the value
             hardcoded in the server which is usually quite high.
+            Larger values are capped to this hardcoded value.
 
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the least transfers) journeys not being found.
@@ -1395,6 +1486,7 @@ paths:
             it can lead to slow routing performance.
           schema:
             type: integer
+            minimum: 0
 
         - name: maxMatchingDistance
           in: query
@@ -1429,8 +1521,8 @@ paths:
             If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
             send an empty `transitModes` parameter instead.
 
-            If not provided, the routing uses the server-side default value
-            which is hardcoded and very high to cover all use cases.
+            If not provided, the routing uses the default of 14.
+            Larger values are capped to this hardcoded value.
 
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the fastest) journeys not being found.
@@ -1438,6 +1530,8 @@ paths:
             it can lead to slow routing performance.
           schema:
             type: integer
+            default: 14
+            minimum: 0
 
         - name: minTransferTime
           in: query
@@ -1468,7 +1562,7 @@ paths:
             Optional. Default is 1.0
 
             Factor to multiply minimum required transfer times with.
-            Values smaller than 1.0 are not supported.
+            For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
           schema:
             type: number
             default: 1.0
@@ -1515,72 +1609,84 @@ paths:
             Average speed for bike routing.
           schema:
             $ref: "#/components/schemas/CyclingSpeed"
+            default: 4.2
 
         - name: vehicleHeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHeight"
+            default: 4.0
 
         - name: vehicleWidth
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWidth"
+            default: 2.55
 
         - name: vehicleLength
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLength"
+            default: 18.75
 
         - name: vehicleWeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWeight"
+            default: 40.0
 
         - name: vehicleHazmat
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmat"
+            default: false
 
         - name: vehicleHazmatWater
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmatWater"
+            default: false
 
         - name: vehicleAxleCount
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleCount"
+            default: 5
 
         - name: vehicleAxleLoad
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleLoad"
+            default: 11.5
 
         - name: vehicleTrailer
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTrailer"
+            default: true
 
         - name: vehicleTopSpeed
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTopSpeed"
+            default: 80
 
         - name: vehicleLezAccess
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLezAccess"
+            default: true
 
         - name: elevationCosts
           in: query
@@ -1876,8 +1982,7 @@ paths:
             If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
             send an empty `transitModes` parameter instead.
 
-            If not provided, the routing uses the server-side default value
-            which is hardcoded and very high to cover all use cases.
+            If not provided, the routing uses the default of 14.
             
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the fastest) journeys not being found.
@@ -1888,6 +1993,7 @@ paths:
             i.e. `maxTransfers=0` only returns non-transit connections.
           schema:
             type: integer
+            default: 14
         - name: minTransferTime
           in: query
           required: false
@@ -1917,7 +2023,7 @@ paths:
             Optional. Default is 1.0
 
             Factor to multiply minimum required transfer times with.
-            Values smaller than 1.0 are not supported.
+            For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
           schema:
             type: number
             default: 1.0
@@ -1976,72 +2082,84 @@ paths:
             Average speed for bike routing.
           schema:
             $ref: '#/components/schemas/CyclingSpeed'
+            default: 4.2
 
         - name: vehicleHeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHeight"
+            default: 4.0
 
         - name: vehicleWidth
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWidth"
+            default: 2.55
 
         - name: vehicleLength
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLength"
+            default: 18.75
 
         - name: vehicleWeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWeight"
+            default: 40.0
 
         - name: vehicleHazmat
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmat"
+            default: false
 
         - name: vehicleHazmatWater
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmatWater"
+            default: false
 
         - name: vehicleAxleCount
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleCount"
+            default: 5
 
         - name: vehicleAxleLoad
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleLoad"
+            default: 11.5
 
         - name: vehicleTrailer
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTrailer"
+            default: true
 
         - name: vehicleTopSpeed
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTopSpeed"
+            default: 80
 
         - name: vehicleLezAccess
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLezAccess"
+            default: true
 
         - name: elevationCosts
           in: query
@@ -2531,6 +2649,9 @@ paths:
         - name: numLegAlternatives
           in: query
           required: false
+          description: |
+            Maximum number of alternatives to return per transit leg, see `/plan`.
+            Is limited by server config variable `plan_max_leg_alternatives`, larger values are capped to this limit.
           schema:
             type: integer
             default: 0
@@ -2623,6 +2744,7 @@ paths:
           description: Average speed for bike routing on the first/last mile.
           schema:
             $ref: '#/components/schemas/CyclingSpeed'
+            default: 4.2
         - name: elevationCosts
           in: query
           required: false
@@ -2643,7 +2765,9 @@ paths:
         - name: maxPreTransitTime
           in: query
           required: false
-          description: Maximum time in seconds for the first (access) street leg.
+          description: |
+            Maximum time in seconds for the first (access) street leg.
+            Is limited by server config variable `street_routing_max_prepost_transit_seconds`.
           schema:
             type: integer
             default: 900
@@ -2651,7 +2775,9 @@ paths:
         - name: maxPostTransitTime
           in: query
           required: false
-          description: Maximum time in seconds for the last (egress) street leg.
+          description: |
+            Maximum time in seconds for the last (egress) street leg.
+            Is limited by server config variable `street_routing_max_prepost_transit_seconds`.
           schema:
             type: integer
             default: 900
@@ -2921,6 +3047,8 @@ paths:
             
             If set, all stops at parent stations and their child stops in the specified radius
             are returned.
+
+            Is limited by server config variable `stop_max_radius_meters`, larger values are rejected.
 
         - name: exactRadius
           in: query
@@ -3227,6 +3355,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/Mode'
+          explode: false
 
         - name: language
           in: query
@@ -3312,6 +3441,8 @@ paths:
             If set, all stops at parent stations and their child stops in the
             specified radius are returned. Required if stopId is not given.
 
+            Is limited by server config variable `stop_max_radius_meters`, larger values are rejected.
+
         - name: exactRadius
           in: query
           schema:
@@ -3385,6 +3516,8 @@ paths:
       tags:
         - map
       summary: Get all available levels for a map section
+      description: |
+        The diagonal of the bounding box given by `min` and `max` must not exceed server config variable `levels_max_box_diagonal_meters`.
       operationId: levels
       parameters:
         - name: min
@@ -5843,6 +5976,28 @@ components:
           items:
             $ref: '#/components/schemas/PlanOffset'
 
+    ItineraryCriteria:
+      description: |
+        Experimental. Debug output.
+
+        The values of the criteria the multi-criteria engine optimized for this itinerary.
+        Each value is only present if its criterion was requested (see plan parameters)
+        and the multi-criteria engine was supported.
+      type: object
+      properties:
+        nonTransit:
+          description: |
+            see `minimizeNonTransit`
+          type: integer
+        modeSwitches:
+          description: |
+            see `minimizeModeSwitches`
+          type: integer
+        usesAvoidedMode:
+          description: |
+            see `avoidModes`
+          type: boolean
+
     Itinerary:
       type: object
       required:
@@ -5882,6 +6037,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FareTransfer'
+        criteria:
+          $ref: '#/components/schemas/ItineraryCriteria'
 
     Transfer:
       description: transfer from one location to another
@@ -6036,6 +6193,7 @@ components:
             The maximum travel time in minutes.
             If not provided, the routing uses the value
             hardcoded in the server which is usually quite high.
+            Larger values are capped to this hardcoded value.
 
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the least transfers) journeys not being found.
@@ -6065,14 +6223,15 @@ components:
             If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
             send an empty `transitModes` parameter instead.
 
-            If not provided, the routing uses the server-side default value
-            which is hardcoded and very high to cover all use cases.
+            If not provided, the routing uses the default of 14.
+            Larger values are capped to this hardcoded value.
 
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the fastest) journeys not being found.
             If this value is too low to reach the destination at all,
             it can lead to slow routing performance.
           type: integer
+          default: 14
         minTransferTime:
           description: |
             Optional. Default is 0 minutes.
@@ -6092,7 +6251,7 @@ components:
             Optional. Default is 1.0
 
             Factor to multiply minimum required transfer times with.
-            Values smaller than 1.0 are not supported.
+            For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
           type: number
           default: 1.0
         useRoutedTransfers:
@@ -6122,28 +6281,40 @@ components:
 
             Average speed for bike routing.
           $ref: "#/components/schemas/CyclingSpeed"
+          default: 4.2
         vehicleHeight:
           $ref: "#/components/schemas/VehicleHeight"
+          default: 4.0
         vehicleWidth:
           $ref: "#/components/schemas/VehicleWidth"
+          default: 2.55
         vehicleLength:
           $ref: "#/components/schemas/VehicleLength"
+          default: 18.75
         vehicleWeight:
           $ref: "#/components/schemas/VehicleWeight"
+          default: 40.0
         vehicleHazmat:
           $ref: "#/components/schemas/VehicleHazmat"
+          default: false
         vehicleHazmatWater:
           $ref: "#/components/schemas/VehicleHazmatWater"
+          default: false
         vehicleAxleCount:
           $ref: "#/components/schemas/VehicleAxleCount"
+          default: 5
         vehicleAxleLoad:
           $ref: "#/components/schemas/VehicleAxleLoad"
+          default: 11.5
         vehicleTrailer:
           $ref: "#/components/schemas/VehicleTrailer"
+          default: true
         vehicleTopSpeed:
           $ref: "#/components/schemas/VehicleTopSpeed"
+          default: 80
         vehicleLezAccess:
           $ref: "#/components/schemas/VehicleLezAccess"
+          default: true
         elevationCosts:
           description: |
             Optional. Default is `NONE`.
