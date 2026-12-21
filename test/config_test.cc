@@ -220,3 +220,35 @@ gbfs:
   cache_size: 0
 )"s));
 }
+
+TEST(motis, config_gpu_limits) {
+  auto const c = config::read(R"(
+server:
+  gpus:
+    - states: 4
+      mc_states: 2
+      timeout_ms: 500
+      rt_locations: 0
+      rt_transports: 1000
+      mc_bag_pool_blocks: 3
+      mc_breadcrumbs: 4
+    - states: 1
+      mc_states: 1
+)"s);
+  EXPECT_EQ(
+      (std::vector<config::server::gpu>{{.states_ = 4U,
+                                         .mc_states_ = 2U,
+                                         .timeout_ms_ = 500U,
+                                         .rt_locations_ = 0U,
+                                         .rt_transports_ = 1000U,
+                                         .mc_bag_pool_blocks_ = 3U,
+                                         .mc_breadcrumbs_ = 4U},
+                                        {.states_ = 1U, .mc_states_ = 1U}}),
+      c.get_gpus());
+
+  EXPECT_ANY_THROW(config::read(R"(
+server:
+  gpus:
+    - timeout_ms: 0
+)"s));
+}

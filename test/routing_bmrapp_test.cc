@@ -9,12 +9,14 @@
 #include "fmt/format.h"
 
 #include "utl/init_from.h"
+#include "utl/raii.h"
 
 #include "motis-api/motis-api.h"
 #include "motis/config.h"
 #include "motis/data.h"
 #include "motis/endpoints/routing.h"
 #include "motis/import.h"
+#include "motis/metrics_registry.h"
 
 using namespace motis;
 
@@ -102,13 +104,17 @@ from_stop_id,to_stop_id,transfer_type,min_transfer_time
 W1,W2,2,600
 )";
 
-data& bmrapp_data() {
-  static auto const c = config{
+config bmrapp_config() {
+  return {
       .server_ = config::server{.gpus_ = {{.states_ = 1U, .mc_states_ = 1U}}},
       .timetable_ =
           config::timetable{.first_day_ = "2019-05-01",
                             .num_days_ = 2,
                             .datasets_ = {{"test", {.path_ = kGTFS}}}}};
+}
+
+data& bmrapp_data() {
+  static auto const c = bmrapp_config();
   static auto d = [&]() {
     auto const path = std::filesystem::path{"test/data_bmrapp"};
     auto ec = std::error_code{};
@@ -245,3 +251,24 @@ TEST(motis, bmrapp_falls_back_to_pong) {
   EXPECT_TRUE(ran(res, "pong"));
   EXPECT_EQ((std::vector<std::string>{"70 t1"}), rows(res));
 }
+
+#if defined(NIGIRI_CUDA)
+TEST(motis, bmrapp_gpu_limit_falls_back_to_gpu_pong) {
+  bmrapp_data();  // import
+
+  auto c = bmrapp_config();
+  c.server_->gpus_.front().mc_breadcrumbs_ = 1U;
+  auto d = data{"test/data_bmrapp", c};
+  auto const routing = utl::init_from<ep::routing>(d).value();
+
+  ep::routing::use_gpu_cpu_comparison_ = false;
+  auto const reset =
+      utl::finally{[]() { ep::routing::use_gpu_cpu_comparison_ = true; }};
+
+  auto const res = plan{routing, false}("W0", "W9", "&minimizeNonTransit=true");
+  EXPECT_FALSE(ran(res, "bmrap"));
+  EXPECT_TRUE(ran(res, "pong"));
+  EXPECT_TRUE(ran(res, "gpu_used"));
+  EXPECT_EQ(1.0, d.metrics_->routing_fallbacks_.Value());
+}
+#endif

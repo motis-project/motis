@@ -1,6 +1,8 @@
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -43,6 +45,7 @@ struct gpu_search_pool {
     lease& operator=(lease const&) = delete;
     gpu_search_pool& pool_;
     nigiri::routing::gpu::gpu_raptor_state& state_;
+    std::chrono::steady_clock::time_point request_deadline_;
   };
 
   gpu_search_pool(nigiri::timetable const&,
@@ -60,6 +63,8 @@ struct gpu_search_pool {
   std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_timetable>> gtts_;
   std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> states_;
   std::vector<nigiri::routing::gpu::gpu_raptor_state*> free_;
+  std::map<nigiri::routing::gpu::gpu_raptor_state*, std::chrono::milliseconds>
+      timeouts_;
 };
 #endif
 

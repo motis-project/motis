@@ -7,6 +7,8 @@
 
 #include "cista/io.h"
 
+#include "ctx/cancel.h"
+
 #include "utl/enumerate.h"
 #include "utl/get_or_create.h"
 #include "utl/helpers/algorithm.h"
@@ -32,7 +34,6 @@
 #include "nigiri/timetable.h"
 
 #if defined(NIGIRI_CUDA)
-#include "nigiri/routing/gpu/mcraptor.h"
 #include "nigiri/routing/gpu/raptor.h"
 #endif
 
@@ -60,9 +61,17 @@ namespace motis {
 #if defined(NIGIRI_CUDA)
 gpu_search_pool::lease::lease(gpu_search_pool& p,
                               n::routing::gpu::gpu_raptor_state& s)
-    : pool_{p}, state_{s} {}
+    : pool_{p}, state_{s} {
+  if (ctx::this_cancel_conditions != nullptr) {
+    request_deadline_ = ctx::this_cancel_conditions->deadline_;
+    ctx::set_timeout(p.timeouts_.at(&s));
+  }
+}
 
 gpu_search_pool::lease::~lease() {
+  if (ctx::this_cancel_conditions != nullptr) {
+    ctx::this_cancel_conditions->deadline_ = request_deadline_;
+  }
   {
     auto const l = std::scoped_lock{pool_.mutex_};
     pool_.free_.push_back(&state_);
@@ -75,16 +84,19 @@ gpu_search_pool::gpu_search_pool(n::timetable const& tt,
   for (auto const [d, g] : utl::enumerate(gpus)) {
     auto const device = static_cast<int>(d);
 
+    auto limits = n::routing::gpu::gpu_limits{};
+    limits.rt_locations_ = g.rt_locations_.value_or(limits.rt_locations_);
+    limits.rt_transports_ = g.rt_transports_.value_or(limits.rt_transports_);
+    limits.mc_bag_pool_blocks_ = g.mc_bag_pool_blocks_;
+    limits.mc_breadcrumbs_ = g.mc_breadcrumbs_;
     auto const& gtt = *gtts_.emplace_back(
-        std::make_unique<n::routing::gpu::gpu_timetable>(tt, device));
+        std::make_unique<n::routing::gpu::gpu_timetable>(tt, device, limits));
 
     auto const n = g.states_;
     for (auto i = 0U; i != n; ++i) {
-      states_.push_back(
-          i >= n - std::min(n, g.mc_states_)
-              ? std::make_unique<n::routing::gpu::gpu_raptor_state>(
-                    gtt, n::routing::gpu::gpu_mcraptor_limits{})
-              : std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
+      states_.push_back(std::make_unique<n::routing::gpu::gpu_raptor_state>(
+          gtt, i >= n - std::min(n, g.mc_states_)));
+      timeouts_.emplace(states_.back().get(), g.timeout_ms_);
     }
   }
 

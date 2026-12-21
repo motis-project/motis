@@ -165,6 +165,7 @@ void config::verify() const {
     utl::verify(g.states_ >= 1U, "server.gpus: states must be >= 1");
     utl::verify(g.mc_states_ <= g.states_,
                 "server.gpus: mc_states must be <= states");
+    utl::verify(g.timeout_ms_ >= 1U, "server.gpus: timeout_ms must be >= 1");
   }
 
   if (timetable_) {
