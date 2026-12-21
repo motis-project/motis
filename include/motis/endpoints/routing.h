@@ -60,6 +60,8 @@ std::optional<nigiri::duration_t> fastest_direct_bound(
     api::Place const& to);
 
 struct routing {
+  static inline bool use_gpu_cpu_comparison_{false};  // for tests
+
   api::plan_response operator()(boost::urls::url_view const&) const;
 
   api::plan_response route(api::plan_params const&,

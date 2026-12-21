@@ -43,7 +43,7 @@ jobs:
         run: |
           ./build/cuda/buildcache/bin/buildcache -z
           cmake --build --preset cuda-sanitizer --target motis -j 12 # try not to OOM
-          cmake --build --preset cuda --target motis nigiri-test
+          cmake --build --preset cuda --target motis nigiri-test motis-test
           cmake --build --preset cpu  --target motis
           ./build/cuda/buildcache/bin/buildcache -s
 
@@ -55,6 +55,9 @@ jobs:
           /usr/local/cuda/bin/compute-sanitizer --tool memcheck \
             --error-exitcode 1 --launch-timeout 120 \
             ./build/cuda/deps/nigiri/nigiri-test
+
+      - name: motis-test
+        run: ./build/cuda/motis-test
 
       - name: Save deps
         if: always()

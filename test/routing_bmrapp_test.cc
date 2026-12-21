@@ -103,10 +103,12 @@ W1,W2,2,600
 )";
 
 data& bmrapp_data() {
-  static auto const c = config{.timetable_ = config::timetable{
-                                   .first_day_ = "2019-05-01",
-                                   .num_days_ = 2,
-                                   .datasets_ = {{"test", {.path_ = kGTFS}}}}};
+  static auto const c = config{
+      .server_ = config::server{.gpus_ = {{.states_ = 1U, .mc_states_ = 1U}}},
+      .timetable_ =
+          config::timetable{.first_day_ = "2019-05-01",
+                            .num_days_ = 2,
+                            .datasets_ = {{"test", {.path_ = kGTFS}}}}};
   static auto d = [&]() {
     auto const path = std::filesystem::path{"test/data_bmrapp"};
     auto ec = std::error_code{};

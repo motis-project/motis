@@ -1193,6 +1193,7 @@ api::plan_response routing::route(api::plan_params const& query,
     };
 
     auto gpu_used = false;
+    auto gpu_journeys = std::optional<std::vector<nr::journey>>{};
     try {
 #if defined(NIGIRI_CUDA)
       if (gpu_pool_ != nullptr && (!is_mc || gpu_pool_->has_mc()) &&
@@ -1201,9 +1202,12 @@ api::plan_response routing::route(api::plan_params const& query,
         auto const lease = gpu_pool_->acquire(is_mc);
         gpu_used = true;
         r = search(lease.state_);
+        if (use_gpu_cpu_comparison_) {
+          gpu_journeys = std::move(search_state.results_.els_);
+        }
       }
 #endif
-      if (!gpu_used) {
+      if (!gpu_used || gpu_journeys.has_value()) {
         auto raptor_state = nr::raptor_state{};
         r = search(raptor_state);
       }
@@ -1217,6 +1221,9 @@ api::plan_response routing::route(api::plan_params const& query,
         throw;
       }
 
+      // Make it a hard error for use_gpu_cpu_comparison (test mode)
+      utl::verify(!gpu_used || !use_gpu_cpu_comparison_, "GPU search failed");
+
       metrics_->routing_fallbacks_.Increment();
 
       // Try to recover from PONG/BMRAP/GPU failures with RRAPTOR.
@@ -1227,6 +1234,15 @@ api::plan_response routing::route(api::plan_params const& query,
       auto raptor_state = nr::raptor_state{};
       r = search(raptor_state);
     }
+    auto const sorted_criteria = [](std::vector<nr::journey> const& journeys) {
+      auto c = utl::to_vec(journeys,
+                           [](nr::journey const& j) { return j.criteria(); });
+      utl::sort(c);
+      return c;
+    };
+    utl::verify(!gpu_journeys || sorted_criteria(*gpu_journeys) ==
+                                     sorted_criteria(r.journeys_->els_),
+                "GPU and CPU journeys differ");
 
     // record the algorithm that actually ran (after any fallbacks)
     auto const algo_stats = meta_t{

@@ -38,7 +38,7 @@ ROUTING_ERROR_MARKERS = ("SEARCH EXCEPTION", "reconstruct failed")
 
 # BM-RAPTOR cases (label suffix, query): walking, every criterion, and a
 # fixed time (on-trip)
-BMRAP_VARIANTS = (("-walk", "&minimizeNonTransit=true"),
+MULTI_CRITERIA = (("-walk", "&minimizeNonTransit=true"),
                   ("-all", "&minimizeNonTransit=true&minimizeModeSwitches=true"
                            "&avoidModes=BUS"),
                   ("-ontrip", "&minimizeNonTransit=true&timetableView=false"))
@@ -418,11 +418,12 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
                           car=car, tts=tts, rental=rental, extra=extra,
                           peer=peer + sfx if peer else None))
 
-    # BMRAPP next to its PONG peer (`label` with -pong-), which it must contain
-    def add_bmrap(label, base, variants=BMRAP_VARIANTS, **kw):
+    # multi-criteria next to its PONG peer (`label` with -pong-), which it must
+    # contain
+    def add_multi_criteria(label, base, variants=MULTI_CRITERIA, **kw):
         for d, arrive_by in (("fwd", False), ("bwd", True)):
             for v, extra in variants:
-                add(label % ("bmrapp", d) + v, base,
+                add(label % ("mc", d) + v, base,
                     arrive_by=arrive_by, extra=extra,
                     peer=label % ("pong", d), **kw)
 
@@ -430,17 +431,17 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
         if qt == "flex":
             add("flex-pong-fwd", qt)
             add("flex-pong-bwd", qt, arrive_by=True)
-            add_bmrap("flex-%s-%s", qt, variants=BMRAP_VARIANTS[:1])
+            add_multi_criteria("flex-%s-%s", qt, variants=MULTI_CRITERIA[:1])
             continue
         if qt == "rental":
             add("rental-pong-fwd", qt, rental=True)
             add("rental-pong-bwd", qt, arrive_by=True, rental=True)
-            add_bmrap("rental-%s-%s", qt, variants=BMRAP_VARIANTS[:1],
+            add_multi_criteria("rental-%s-%s", qt, variants=MULTI_CRITERIA[:1],
                       rental=True)
             continue
         add("%s-pong-fwd" % qt, qt)
         add("%s-pong-bwd" % qt, qt, arrive_by=True)
-        add_bmrap(qt + "-%s-%s", qt)
+        add_multi_criteria(qt + "-%s-%s", qt)
         if restricted:
             add("%s-pong-fwd-clasz" % qt, qt, clasz=restricted)
             add("%s-pong-bwd-clasz" % qt, qt, arrive_by=True, clasz=restricted)
@@ -450,8 +451,8 @@ def build_cases(bases, restricted, rt, routed, wheelchair, bike, car, tts):
         if wheelchair:
             add("%s-pong-fwd-wheelchair" % qt, qt, wheelchair=True)
             add("%s-pong-bwd-wheelchair" % qt, qt, arrive_by=True, wheelchair=True)
-            add_bmrap(qt + "-%s-%s-wheelchair", qt,
-                      variants=BMRAP_VARIANTS[:1], wheelchair=True)
+            add_multi_criteria(qt + "-%s-%s-wheelchair", qt,
+                      variants=MULTI_CRITERIA[:1], wheelchair=True)
         if bike:
             add("%s-pong-fwd-bike" % qt, qt, bike=True)
             add("%s-pong-bwd-bike" % qt, qt, arrive_by=True, bike=True)
@@ -517,8 +518,8 @@ def main():
                          "comma-separated strings. Labels are "
                          "<type>-<algorithm>-<direction>[-<variant>][-rt] "
                          "with type station, intermodal, flex or rental, "
-                         "algorithm pong or bmrapp and direction fwd "
-                         "or bwd. bmrapp adds -walk, -all or -ontrip "
+                         "algorithm pong or mc (multi-criteria) and direction "
+                         "fwd or bwd. mc adds -walk, -all or -ontrip "
                          "(minimize criteria, a fixed time). "
                          "Only station and intermodal have variants: clasz, "
                          "wheelchair, car, routed, bike and tts with pong.")
@@ -711,7 +712,7 @@ def main():
         span_of = {label: start for label, _, start, _ in spans}
         for label, qlines, start, count in spans:
             responses = [o[start:start + count] for o in outs]
-            # BMRAPP keeps every PONG journey (its anchors) of both windows
+            # multi-criteria keeps every PONG journey (its anchors) of both windows
             c, lacks = case_of[label], None
             if c["peer"] in span_of and "timetableView=false" not in c["extra"]:
                 peer = span_of[c["peer"]]
