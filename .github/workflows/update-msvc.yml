@@ -11,7 +11,8 @@ jobs:
       - name: Visual Studio installations (before)
         run: |
           & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
-            -all -products * -format text -property displayName,installationVersion,installationPath
+            -all -products * -format json | ConvertFrom-Json |
+            Format-Table displayName, installationVersion, installationPath -AutoSize
 
       - name: Install Visual Studio 2026 Build Tools (C++)
         run: |
@@ -31,12 +32,13 @@ jobs:
       - name: Visual Studio installations (after)
         run: |
           & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
-            -all -products * -format text -property displayName,installationVersion,installationPath
+            -all -products * -format json | ConvertFrom-Json |
+            Format-Table displayName, installationVersion, installationPath -AutoSize
 
       - uses: ilammy/msvc-dev-cmd@v1
 
       - name: Compiler and CRT used by the msvc jobs
         run: |
-          cl 2>&1 | Select-Object -First 1
+          "MSVC $env:VCToolsVersion"
           Get-ChildItem "${env:VCToolsRedistDir}x64" -Directory -Filter 'Microsoft.VC*.CRT' |
             Select-Object -ExpandProperty Name

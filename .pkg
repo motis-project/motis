@@ -33,7 +33,7 @@
 [net]
   url=git@github.com:motis-project/net.git
   branch=master
-  commit=e45f936ae1f8e76414b083f9ef0b51aa19ea70f1
+  commit=8991c8e9ddf85b9165bbb2016de069beff833c63
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
