@@ -148,24 +148,31 @@ unsigned copy_transfer_rules(
   auto representatives =
       n::vector_map<n::transfer_rule_idx_t, std::array<n::trip_idx_t, 2>>(
           src.rules_.size(), {no_trip, no_trip});
+  auto const side_index = [](n::event_type const ev) {
+    return ev == n::event_type::kArr ? 0U : 1U;
+  };
   for (auto const& entry : src.trip_rules_) {
+    auto& representative =
+        representatives[entry.side_.rule()][side_index(entry.side_.ev_type())];
     if (auto const trip = trips[entry.qualifier_]; trip != no_trip) {
-      representatives[entry.side_.rule()]
-                     [entry.side_.ev_type() == n::event_type::kArr ? 0U : 1U] =
-                         trip;
+      representative = trip;
     }
   }
 
+  auto const map_trip = [&](n::trip_idx_t const trip,
+                            n::trip_idx_t const fallback) {
+    if (trip == no_trip) {
+      return no_trip;
+    }
+    auto const mapped = trips[trip];
+    return mapped == no_trip ? fallback : mapped;
+  };
   auto remapped = n::vector_map<n::transfer_rule_idx_t, n::transfer_rule_idx_t>(
       src.rules_.size(), no_rule);
   for (auto i = n::transfer_rule_idx_t{0U}; i != src.rules_.size(); ++i) {
     auto rule = src.rules_[i];
     rule.from_stop_ = locations[rule.from_stop_];
     rule.to_stop_ = locations[rule.to_stop_];
-    auto const map_trip = [&](n::trip_idx_t const trip,
-                              n::trip_idx_t fallback) {
-      return trip == no_trip || trips[trip] == no_trip ? fallback : trips[trip];
-    };
     auto const [from, to] = representatives[i];
     if (rule.from_trip_ != no_trip) {
       rule.from_trip_ = map_trip(rule.from_trip_, from);
