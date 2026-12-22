@@ -9,7 +9,9 @@
 
 #include "nigiri/loader/dir.h"
 #include "nigiri/loader/load.h"
+#include "nigiri/loader/rule_merge.h"
 #include "nigiri/routing/raptor_search.h"
+#include "nigiri/rt/frun.h"
 #include "nigiri/special_stations.h"
 #include "nigiri/timetable.h"
 
@@ -81,10 +83,63 @@ auto find(n::timetable const& tt, std::string_view id) {
   return tt.find({.id_ = id, .src_ = n::source_idx_t{0U}});
 }
 
-auto search(n::timetable const& tt,
-            std::string_view from,
-            std::string_view to,
-            n::unixtime_t time) {
+n::timetable load_transfer_fixture() {
+  auto const feed = n::loader::mem_dir::read(R"(
+# agency.txt
+agency_id,agency_name,agency_url,agency_timezone
+agency,Test Transit,https://example.com,Etc/UTC
+# stops.txt
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+A,A,43.00,-80.00,0,
+B,B,43.10,-80.00,0,
+S,Station,43.20,-80.02,1,
+C,Platform,43.20,-80.00,0,S
+D,D,43.30,-80.00,0,
+E,E,43.40,-80.00,0,
+F,F,43.25,-80.00,0,
+X,X,44.00,-80.00,0,
+# routes.txt
+route_id,agency_id,route_short_name,route_type
+in,agency,1,3
+out,agency,2,3
+outside,agency,3,3
+# trips.txt
+route_id,service_id,trip_id
+outside,all,leave
+in,all,arrive
+out,all,specific
+out,all,regular
+# calendar.txt
+service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+all,1,1,1,1,1,1,1,20190501,20190505
+# stop_times.txt
+trip_id,arrival_time,departure_time,stop_id,stop_sequence
+leave,08:40:00,08:40:00,C,1
+leave,09:10:00,09:10:00,X,2
+arrive,08:00:00,08:00:00,A,1
+arrive,08:10:00,08:10:00,B,2
+arrive,08:20:00,08:20:00,C,3
+specific,08:35:00,08:35:00,C,1
+specific,08:50:00,08:50:00,D,2
+specific,09:00:00,09:00:00,E,3
+regular,08:36:00,08:36:00,C,1
+regular,08:51:00,08:51:00,F,2
+regular,09:01:00,09:01:00,E,3
+# transfers.txt
+from_stop_id,to_stop_id,transfer_type,min_transfer_time,from_route_id,to_route_id,from_trip_id,to_trip_id
+S,S,2,120,,,,
+S,S,2,300,in,out,,
+S,S,2,420,,,arrive,specific
+S,S,2,540,,,arrive,leave
+X,X,2,600,,,,
+)");
+  return n::loader::load(feed, {2019_y / May / 1, 2019_y / May / 6});
+}
+
+auto search_journeys(n::timetable const& tt,
+                     std::string_view from,
+                     std::string_view to,
+                     n::unixtime_t time) {
   auto q = nr::query{};
   q.start_time_ = n::interval{time, time + 2h};
   q.start_.emplace_back(find(tt, from).value(), n::duration_t{0}, 0U);
@@ -93,12 +148,42 @@ auto search(n::timetable const& tt,
   auto algo_state = nr::raptor_state{};
   auto const result = nr::raptor_search(tt, nullptr, state, algo_state,
                                         std::move(q), n::direction::kForward);
+  return *result.journeys_;
+}
+
+auto search(n::timetable const& tt,
+            std::string_view from,
+            std::string_view to,
+            n::unixtime_t time) {
   using key = std::tuple<n::unixtime_t, n::unixtime_t, std::uint8_t>;
   auto times = std::set<key>{};
-  for (auto const& j : *result.journeys_) {
+  for (auto const& j : search_journeys(tt, from, to, time)) {
     times.emplace(j.start_time_, j.dest_time_, j.transfers_);
   }
   return times;
+}
+
+auto leg_details(n::timetable const& tt, nr::journey const& j) {
+  using leg =
+      std::tuple<std::string_view, std::string_view, n::unixtime_t,
+                 n::unixtime_t, std::size_t, std::string_view, n::duration_t>;
+  auto legs = std::vector<leg>{};
+  for (auto const& l : j.legs_) {
+    auto trip = std::string_view{};
+    auto duration = n::duration_t{0};
+    if (auto const run = l.get_run(); run.has_value()) {
+      auto const fr = n::rt::frun{tt, nullptr, run->r_};
+      auto const idx =
+          fr[run->stop_range_.from_].get_trip_idx(n::event_type::kDep);
+      trip = tt.trip_id_strings_[idx].view();
+    } else if (auto const* fp = std::get_if<n::footpath>(&l.uses_)) {
+      duration = fp->duration();
+    }
+    legs.emplace_back(tt.locations_.ids_[l.from_].view(),
+                      tt.locations_.ids_[l.to_].view(), l.dep_time_,
+                      l.arr_time_, l.uses_.index(), trip, duration);
+  }
+  return legs;
 }
 
 TEST(crop, parse_boxes_and_window) {
@@ -259,6 +344,70 @@ TEST(crop, routing_matches_full_timetable) {
           << from << " to " << to;
     }
   }
+}
+
+TEST(crop, qualified_transfer_legs_match_after_roundtrip) {
+  auto const full = load_transfer_fixture();
+  auto stats = crop_stats{};
+  auto tt = crop(full, {{kBox}}, &stats);
+  auto bytes = cista::serialize<cista::kDefaultMode>(tt);
+  auto const extracted =
+      cista::deserialize<n::timetable, cista::kDefaultMode>(bytes);
+  ASSERT_NE(extracted, nullptr);
+  ASSERT_TRUE(find(*extracted, "S"));
+  EXPECT_FALSE(find(*extracted, "A"));
+  EXPECT_FALSE(find(*extracted, "E"));
+  EXPECT_FALSE(find(*extracted, "X"));
+  EXPECT_EQ(2U, stats.transfer_rules_dropped_);
+  for (auto const& [to, duration] :
+       {std::pair{"D", 7min}, std::pair{"F", 5min}}) {
+    SCOPED_TRACE(to);
+    auto const expected = search_journeys(full, "B", to, kQueryTime);
+    auto const actual = search_journeys(*extracted, "B", to, kQueryTime);
+    ASSERT_EQ(1U, expected.size());
+    ASSERT_EQ(1U, actual.size());
+    auto const& journey = *begin(expected);
+    ASSERT_EQ(3U, journey.legs_.size());
+    auto const* transfer = std::get_if<n::footpath>(&journey.legs_[1].uses_);
+    ASSERT_NE(nullptr, transfer);
+    EXPECT_EQ(duration, transfer->duration());
+    EXPECT_EQ(leg_details(full, journey),
+              leg_details(*extracted, *begin(actual)));
+  }
+}
+
+TEST(crop, keeps_transfer_rule_bound_to_a_surviving_duplicate) {
+  auto full = load_transfer_fixture();
+  auto const before = search_journeys(full, "B", "D", kQueryTime);
+  ASSERT_EQ(1U, before.size());
+  auto const survivor = begin(before)->legs_.back().get_run();
+  ASSERT_TRUE(survivor.has_value());
+  auto const& rules = full.transfer_rules_.rules_;
+  auto const rule =
+      std::ranges::find(rules, 9min, &n::transfer_rule::duration_);
+  ASSERT_NE(end(rules), rule);
+  auto const idx =
+      n::transfer_rule_idx_t{static_cast<unsigned>(rule - begin(rules))};
+  auto copied = n::loader::copied_rules_t{};
+  copied[survivor->r_.t_.t_idx_].emplace_back(
+      n::transfer_rule_side_idx{idx, n::event_type::kDep},
+      survivor->stop_range_.from_);
+  n::loader::write_merged_rules(full, {}, copied);
+
+  auto const expected = search_journeys(full, "B", "D", kQueryTime);
+  ASSERT_EQ(1U, expected.size());
+  auto const& journey = *begin(expected);
+  ASSERT_EQ(3U, journey.legs_.size());
+  auto const* transfer = std::get_if<n::footpath>(&journey.legs_[1].uses_);
+  ASSERT_NE(nullptr, transfer);
+  EXPECT_EQ(9min, transfer->duration());
+
+  auto stats = crop_stats{};
+  auto const tt = crop(full, {{kBox}}, &stats);
+  EXPECT_EQ(1U, stats.transfer_rules_dropped_);
+  auto const actual = search_journeys(tt, "B", "D", kQueryTime);
+  ASSERT_EQ(1U, actual.size());
+  EXPECT_EQ(leg_details(full, journey), leg_details(tt, *begin(actual)));
 }
 
 TEST(crop, time_window) {

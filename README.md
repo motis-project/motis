@@ -138,8 +138,9 @@ data.
 
 Runs retain the stops between their first and last in-box stops, even if an
 intermediate stop is outside the boxes. Station parents are also retained.
-Trimmed trips lose their original stop sequence numbers. Transfer rules,
-flex service, and fare leg join rules are dropped, and the translation and
+Transfer rules are retained when their stops and applicable trip qualifiers
+survive the crop. Trimmed trips lose their original stop sequence numbers.
+Flex service and fare leg join rules are dropped, and the translation and
 string pools are not compacted.
 
 ## Developer Setup

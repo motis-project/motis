@@ -10,6 +10,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "utl/erase_duplicates.h"
+
 #include "geo/box.h"
 
 #include "nigiri/loader/compress_stop_times.h"
@@ -113,6 +115,109 @@ struct transport_mapping {
   n::transport_idx_t idx_{n::transport_idx_t::invalid()};
   n::interval<n::stop_idx_t> stops_{};
 };
+
+unsigned copy_transfer_rules(
+    n::timetable const& tt,
+    n::timetable& out,
+    n::vector_map<n::location_idx_t, n::location_idx_t> const& locations,
+    n::vector_map<n::trip_idx_t, n::trip_idx_t> const& trips) {
+  auto const no_trip = n::trip_idx_t::invalid();
+  auto const no_location = n::location_idx_t::invalid();
+  auto const no_rule = n::transfer_rule_idx_t::invalid();
+  auto const& src = tt.transfer_rules_;
+  auto& dst = out.transfer_rules_;
+  dst.is_rule_location_.resize(out.n_locations());
+  dst.max_rule_duration_.resize(out.n_locations(), n::duration_t{0});
+  dst.trip_has_rule_.resize(out.n_trips());
+
+  // Keep the location metadata for the virtual stops and footpaths that were
+  // already compiled during import, even if a rule is no longer applicable.
+  for (auto l = n::location_idx_t{0U}; l != locations.size(); ++l) {
+    if (auto const mapped = locations[l]; mapped != no_location) {
+      if (to_idx(l) < src.is_rule_location_.size()) {
+        dst.is_rule_location_.set(mapped, src.is_rule_location_.test(l));
+      }
+      if (to_idx(l) < src.max_rule_duration_.size()) {
+        dst.max_rule_duration_[mapped] = src.max_rule_duration_[l];
+      }
+    }
+  }
+
+  // Duplicate merging can attach a rule side to surviving trips in addition
+  // to the trip named in the rule. Use one of those if that trip is cropped.
+  auto representatives =
+      n::vector_map<n::transfer_rule_idx_t, std::array<n::trip_idx_t, 2>>(
+          src.rules_.size(), {no_trip, no_trip});
+  for (auto const& entry : src.trip_rules_) {
+    if (auto const trip = trips[entry.qualifier_]; trip != no_trip) {
+      representatives[entry.side_.rule()]
+                     [entry.side_.ev_type() == n::event_type::kArr ? 0U : 1U] =
+                         trip;
+    }
+  }
+
+  auto remapped = n::vector_map<n::transfer_rule_idx_t, n::transfer_rule_idx_t>(
+      src.rules_.size(), no_rule);
+  for (auto i = n::transfer_rule_idx_t{0U}; i != src.rules_.size(); ++i) {
+    auto rule = src.rules_[i];
+    rule.from_stop_ = locations[rule.from_stop_];
+    rule.to_stop_ = locations[rule.to_stop_];
+    auto const map_trip = [&](n::trip_idx_t const trip,
+                              n::trip_idx_t fallback) {
+      return trip == no_trip || trips[trip] == no_trip ? fallback : trips[trip];
+    };
+    auto const [from, to] = representatives[i];
+    if (rule.from_trip_ != no_trip) {
+      rule.from_trip_ = map_trip(rule.from_trip_, from);
+    }
+    if (rule.to_trip_ != no_trip) {
+      rule.to_trip_ = map_trip(rule.to_trip_, to);
+    }
+    if (rule.from_stop_ == no_location || rule.to_stop_ == no_location ||
+        (rule.from_trip_ == no_trip && src.rules_[i].from_trip_ != no_trip) ||
+        (rule.to_trip_ == no_trip && src.rules_[i].to_trip_ != no_trip)) {
+      continue;
+    }
+
+    // Keep source order: Nigiri uses the rule index to break specificity ties.
+    remapped[i] = n::transfer_rule_idx_t{dst.rules_.size()};
+    dst.rules_.push_back(rule);
+    if (rule.is_qualified()) {
+      dst.to_stops_.push_back({rule.from_stop_, rule.to_stop_});
+      dst.from_stops_.push_back({rule.to_stop_, rule.from_stop_});
+    }
+  }
+
+  for (auto const& entry : src.trip_rules_) {
+    auto const trip = trips[entry.qualifier_];
+    auto const rule = remapped[entry.side_.rule()];
+    if (trip != no_trip && rule != no_rule) {
+      dst.trip_rules_.push_back(
+          {trip, locations[entry.root_], {rule, entry.side_.ev_type()}});
+      dst.trip_has_rule_.set(trip);
+    }
+  }
+  std::ranges::sort(dst.trip_rules_);
+  for (auto const& entry : src.route_rules_) {
+    if (auto const rule = remapped[entry.side_.rule()]; rule != no_rule) {
+      dst.route_rules_.push_back({entry.qualifier_,
+                                  locations[entry.root_],
+                                  {rule, entry.side_.ev_type()}});
+      auto const [source, route] = entry.qualifier_;
+      for (auto const trip : out.route_ids_[source].route_id_trips_[route]) {
+        dst.trip_has_rule_.set(trip);
+      }
+    }
+  }
+  for (auto const& [stop, side] : src.stop_rules_) {
+    if (auto const rule = remapped[side.rule()]; rule != no_rule) {
+      dst.stop_rules_.push_back({locations[stop], {rule, side.ev_type()}});
+    }
+  }
+  utl::erase_duplicates(dst.from_stops_);
+  utl::erase_duplicates(dst.to_stops_);
+  return src.rules_.size() - dst.rules_.size();
+}
 
 }  // namespace
 
@@ -230,11 +335,10 @@ n::timetable crop(n::timetable const& tt,
 
   auto out = n::timetable{};
   auto ctx = nl::import_context{out};
-  auto drops =
-      crop_stats{.stop_times_ = stop_times,
-                 .transfer_rules_dropped_ = tt.transfer_rules_.rules_.size(),
-                 .flex_areas_dropped_ = tt.flex_area_id_.size(),
-                 .fare_join_rules_dropped_ = 0U};
+  auto drops = crop_stats{.stop_times_ = stop_times,
+                          .transfer_rules_dropped_ = 0U,
+                          .flex_areas_dropped_ = tt.flex_area_id_.size(),
+                          .fare_join_rules_dropped_ = 0U};
   out.date_range_ = tt.date_range_;
   out.timezones_ = tt.timezones_;
   out.src_end_date_ = tt.src_end_date_;
@@ -519,10 +623,8 @@ n::timetable crop(n::timetable const& tt,
   out.location_areas_ = n::make_sparse_vecvec(ctx.location_areas_);
   out.location_ticketing_identifier_ =
       n::make_sparse_vecvec(ctx.location_ticketing_identifier_);
-  out.transfer_rules_.is_rule_location_.resize(out.n_locations());
-  out.transfer_rules_.max_rule_duration_.resize(out.n_locations(),
-                                                n::duration_t{0});
-  out.transfer_rules_.trip_has_rule_.resize(out.n_trips());
+  drops.transfer_rules_dropped_ =
+      copy_transfer_rules(tt, out, locations, trips);
   if (stats != nullptr) {
     *stats = drops;
   }
