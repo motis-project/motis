@@ -3206,6 +3206,81 @@ paths:
                       The next page is a set of stop times AFTER the last stop time in this result.
                     type: string
 
+  /api/v1/extract:
+    get:
+      tags:
+        - map
+      operationId: extract
+      summary: Download a regional static transit timetable for offline routing.
+      description: |
+        The client must use the exact same MOTIS build as the server. Pair the
+        first `min` with the first `max`, the second with the second, and so on.
+        A retained run keeps every stop between its first and last in-region
+        stops. Enlarge the boxes on the client to include nearby connections.
+        With no `format` specified, the response is ZIP if the source has
+        geocoding data, otherwise it is a standalone tt.bin.
+      parameters:
+        - name: min
+          in: query
+          required: true
+          explode: true
+          description: Repeatable latitude,longitude pair of the lower right corner.
+          schema:
+            type: array
+            minItems: 1
+            items:
+              type: string
+        - name: max
+          in: query
+          required: true
+          explode: true
+          description: Repeatable latitude,longitude pair of the upper left corner.
+          schema:
+            type: array
+            minItems: 1
+            items:
+              type: string
+        - name: startTime
+          in: query
+          description: Optional start of the UTC service-day filter. Requires endTime. The preceding day is kept for overnight trips.
+          schema:
+            type: string
+            format: date-time
+        - name: endTime
+          in: query
+          description: Optional end of the service-day filter (inclusive UTC day). Must be later than startTime.
+          schema:
+            type: string
+            format: date-time
+        - name: format
+          in: query
+          description: Request a raw timetable (tt) or a bundle (zip). A ZIP built without an OSM geocoder indexes transit stops only.
+          schema:
+            type: string
+            enum: [tt, zip]
+      responses:
+        '200':
+          description: A binary attachment. ZIP includes tt.bin, tags.bin, matching forward geocoding files, and binary version metadata.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid box, time window, or format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /api/v6/map/trips:
     get:
       tags:

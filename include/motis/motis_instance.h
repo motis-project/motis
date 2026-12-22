@@ -12,6 +12,7 @@
 #include "motis/endpoints/adr/geocode.h"
 #include "motis/endpoints/adr/reverse_geocode.h"
 #include "motis/endpoints/elevators.h"
+#include "motis/endpoints/extract.h"
 #include "motis/endpoints/graph.h"
 #include "motis/endpoints/gtfsrt.h"
 #include "motis/endpoints/health.h"
@@ -128,6 +129,9 @@ struct motis_instance {
     GET<ep::trips>("/api/v4/map/trips", d);
     GET<ep::trips>("/api/v5/map/trips", d);
     GET<ep::trips>("/api/v6/map/trips", d);
+    if (d.tt_ != nullptr) {
+      qr_.route("GET", "/api/v1/extract", ep::extract{*d.tt_, d.path_});
+    }
     GET<ep::stops>("/api/v1/map/stops", d);
     GET<ep::stops>("/api/v6/map/stops", d);
     GET<ep::route_details>("/api/experimental/map/route-details", d);

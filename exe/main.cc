@@ -40,6 +40,7 @@ int generate(int, char**);
 int batch(int, char**);
 int compare(int, char**);
 int extract(int, char**);
+int crop(int, char**);
 int params(int, char**);
 }  // namespace motis
 
@@ -62,6 +63,7 @@ int main(int ac, char** av) {
         "  import     prepare input data, creates the data directory\n"
         "  server     starts a web server serving the API\n"
         "  extract    trips from a Itinerary to GTFS timetable\n"
+        "  crop       write a regional offline timetable and geocoder\n"
         "  pb2json    convert GTFS-RT protobuf to JSON\n"
         "  json2pb    convert JSON to GTFS-RT protobuf\n"
         "  shapes     print shape segmentation for trips\n",
@@ -82,6 +84,7 @@ int main(int ac, char** av) {
   auto const cmd = std::string_view{av[0]};
   switch (cista::hash(cmd)) {
     case cista::hash("extract"): return_value = extract(ac, av); break;
+    case cista::hash("crop"): return_value = crop(ac, av); break;
     case cista::hash("generate"): return_value = generate(ac, av); break;
     case cista::hash("params"): return_value = params(ac, av); break;
     case cista::hash("batch"): return_value = batch(ac, av); break;

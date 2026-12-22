@@ -101,6 +101,47 @@ Invoke-WebRequest https://opendata.avv.de/current_GTFS/AVV_GTFS_Masten_mit_SPNV.
 
 # Documentation
 
+## Regional offline timetables
+
+Crop an imported timetable without reimporting its feeds:
+
+```sh
+motis crop -d data -o regional -b 43.45,-80.35,43.65,-80.13
+```
+
+Repeat `-b` for additional boxes (`minLat,minLon,maxLat,maxLon`). The CLI
+accepts an optional `--buffer` in metres and a paired `--start` and `--end`
+in ISO date-time format. The service-day filter keeps the start and end UTC
+days, the days between them, and the preceding day for overnight trips.
+
+The equivalent HTTP request is
+`GET /api/v1/extract?min=43.45,-80.13&max=43.65,-80.35`. Repeat `min` (lower
+right) and `max` (upper left) in matching order. Use `startTime` and `endTime`
+for the optional service-day filter. There is no HTTP buffer parameter:
+enlarge the requested boxes on the client.
+
+The CLI writes `tt.bin`, `tags.bin`, forward geocoding data, and binary
+version metadata. HTTP returns those files in a ZIP when source geocoding
+data is available, and otherwise returns a raw `tt.bin`. Use `format=zip`
+to explicitly request a ZIP or `format=tt` to always get just the timetable.
+The geocoder is rebuilt against the extracted stops, using the original OSM
+address index if it is available; otherwise, it indexes transit stops only.
+The OSM address index itself is not geographically cropped.
+
+Use the **exact same MOTIS build** to read the output. `tt.bin` is not a
+stable interchange format. To serve the output with MOTIS, supply your own
+`config.yml` with at least one timetable dataset entry, `railviz: false`,
+`with_shapes: false`, and `geocoding: true` if the geocoder files were
+included. The extract does not
+include street routing, tiles, reverse geocoding, trip shapes, or real-time
+data.
+
+Runs retain the stops between their first and last in-box stops, even if an
+intermediate stop is outside the boxes. Station parents are also retained.
+Trimmed trips lose their original stop sequence numbers. Transfer rules,
+flex service, and fare leg join rules are dropped, and the translation and
+string pools are not compacted.
+
 ## Developer Setup
 
 Build MOTIS from source:
