@@ -7,11 +7,13 @@
 	let {
 		transitModes = $bindable(),
 		ariaLabel = t.selectTransitModes,
-		emptyLabel = ''
+		emptyLabel = '',
+		disabled = false
 	}: {
 		transitModes: TransitMode[];
 		ariaLabel?: string;
 		emptyLabel?: string;
+		disabled?: boolean;
 	} = $props();
 
 	type TranslationKey = keyof typeof t;
@@ -33,7 +35,7 @@
 	);
 </script>
 
-<Select.Root type="multiple" bind:value={transitModes}>
+<Select.Root type="multiple" {disabled} bind:value={transitModes}>
 	<Select.Trigger class="flex items-center w-full overflow-hidden" aria-label={ariaLabel}>
 		<BusFront class="mr-[9px] size-6 text-muted-foreground shrink-0" />
 		{selectTransitModesLabel}

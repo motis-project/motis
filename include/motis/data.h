@@ -46,7 +46,8 @@ struct gpu_search_pool {
   };
 
   gpu_search_pool(nigiri::timetable const&,
-                  std::vector<config::server::gpu> const&);
+                  std::vector<config::server::gpu> const&,
+                  config::limits const&);
   ~gpu_search_pool();
 
   //  mc: waits for a free slot with a device McRAPTOR state.

@@ -41,7 +41,7 @@ struct config {
     struct gpu {
       bool operator==(gpu const&) const = default;
       unsigned states_{2U};
-      unsigned mc_states_{0U};
+      unsigned mc_states_{2U};
     };
     bool operator==(server const&) const = default;
     std::string host_{"0.0.0.0"};
@@ -267,6 +267,11 @@ struct config {
   struct limits {
     bool operator==(limits const&) const = default;
     unsigned geocode_max_suggestions_{512U};
+    std::optional<unsigned> gpu_mc_bag_pool_blocks_{};
+    std::optional<unsigned> gpu_mc_breadcrumbs_{};
+    std::optional<unsigned> gpu_rt_locations_{};
+    std::optional<unsigned> gpu_rt_transports_{};
+    unsigned gpu_timeout_ms_{2'000U};
     unsigned gtfsrt_expose_max_trip_updates_{100U};
     unsigned levels_max_box_diagonal_meters_{20000U};
     double max_max_matching_distance_{250.0};

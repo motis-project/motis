@@ -1184,12 +1184,16 @@ api::plan_response routing::route(api::plan_params const& query,
 
     auto gpu_used = false;
     auto gpu_journeys = std::optional<std::vector<nr::journey>>{};
-    try {
+    auto const run = [&]() {
+      gpu_used = false;
 #if defined(NIGIRI_CUDA)
       if (gpu_pool_ != nullptr && (!is_mc || gpu_pool_->has_mc()) &&
-          nr::gpu::is_gpu_supported(q, rtt) &&
+          nr::gpu::is_gpu_supported(q, rtt,
+                                    gpu_pool_->gtts_.front()->limits_) &&
           (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty())) {
         auto const lease = gpu_pool_->acquire(is_mc);
+        auto const timeout = ctx::timeout{
+            std::chrono::milliseconds{config_.get_limits().gpu_timeout_ms_}};
         gpu_used = true;
         r = search(lease.state_);
         if (use_gpu_cpu_comparison_) {
@@ -1200,6 +1204,22 @@ api::plan_response routing::route(api::plan_params const& query,
       if (!gpu_used || gpu_journeys.has_value()) {
         auto raptor_state = nr::raptor_state{};
         r = search(raptor_state);
+      }
+    };
+
+    try {
+      try {
+        run();
+      } catch (std::exception const& e) {
+        ctx::throw_if_cancelled();  // the request, not just the GPU timeout
+        if (!is_mc || (gpu_used && use_gpu_cpu_comparison_)) {
+          throw;
+        }
+
+        std::cout << "MC SEARCH EXCEPTION: " << e.what() << "\n";
+        metrics_->routing_fallbacks_.Increment();
+        is_mc = false;
+        run();
       }
     } catch (ctx::cancelled_exception const&) {
       throw;

@@ -146,11 +146,10 @@ const translations: Translations = {
 	},
 	elevationCosts: { NONE: 'Keine Umwege', LOW: 'Kleine Umwege', HIGH: 'Große Umwege' },
 	minimize: {
-		title: 'Minimieren',
-		nonTransitTime: 'Wege zu Haltestellen und beim Umsteigen',
-		modeSwitches: 'Verkehrsmittelwechsel',
-		useOf: 'Nutzung von',
-		noModes: 'keinen Verkehrsmitteln'
+		nonTransitTime: 'Fußwege, Radfahren etc. minimieren',
+		modeSwitches: 'Verkehrsmittelwechsel minimieren',
+		avoidModes: 'Möglichst vermeiden',
+		noModes: 'keine Verkehrsmittel'
 	},
 	isochronesOpacity: 'Deckkraft der Isochronen',
 	isochrones: {

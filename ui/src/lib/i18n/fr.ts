@@ -149,10 +149,9 @@ const translations: Translations = {
 		HIGH: 'Grands détours'
 	},
 	minimize: {
-		title: 'Minimiser',
-		nonTransitTime: 'Trajets par vos propres moyens',
-		modeSwitches: 'Changements de mode',
-		useOf: 'Utilisation de',
+		nonTransitTime: 'Minimiser la marche, le vélo, etc.',
+		modeSwitches: 'Minimiser les changements de mode',
+		avoidModes: 'Éviter si possible',
 		noModes: 'aucun mode'
 	},
 	isochronesOpacity: 'Opacité des isochrones',

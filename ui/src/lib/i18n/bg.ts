@@ -149,10 +149,9 @@ const translations: Translations = {
 		HIGH: 'Голям наклон'
 	},
 	minimize: {
-		title: 'Минимизиране',
-		nonTransitTime: 'Пътища до спирките и при прекачване',
-		modeSwitches: 'Смяна на вида транспорт',
-		useOf: 'Използване на',
+		nonTransitTime: 'Минимизиране на ходене, каране на колело и др.',
+		modeSwitches: 'Минимизиране на смените на вида транспорт',
+		avoidModes: 'По възможност избягвай',
 		noModes: 'никакъв вид транспорт'
 	},
 	isochronesOpacity: 'Непрозрачност на периметъра',

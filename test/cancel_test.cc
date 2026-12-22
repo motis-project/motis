@@ -55,6 +55,7 @@ TEST(cancel, no_op_outside_of_operations) {
   EXPECT_EQ(nullptr, ctx::this_cancel_conditions);
   ctx::set_timeout(0s);
   ctx::cancel_when([]() { return true; });
+  auto const timeout = ctx::timeout{0s};
   EXPECT_EQ("", cancel_reason());
 }
 
@@ -70,6 +71,27 @@ TEST(cancel, timeout_is_never_extended) {
     reasons.push_back(cancel_reason());
   });
   EXPECT_EQ((std::vector<std::string>{"", "", "timeout", "timeout"}), reasons);
+}
+
+TEST(cancel, scoped_timeout_restores_previous) {
+  auto reasons = std::vector<std::string>{};
+  run_in_operation([&]() {
+    try {
+      auto const timeout = ctx::timeout{0s};
+      reasons.push_back(cancel_reason());
+      ctx::throw_if_cancelled();
+    } catch (ctx::cancelled_exception const&) {
+      reasons.push_back(cancel_reason());
+    }
+    ctx::set_timeout(0s);
+    {
+      auto const timeout = ctx::timeout{1h};
+      reasons.push_back(cancel_reason());
+    }
+    reasons.push_back(cancel_reason());
+  });
+  EXPECT_EQ((std::vector<std::string>{"timeout", "", "timeout", "timeout"}),
+            reasons);
 }
 
 TEST(cancel, cancel_when) {

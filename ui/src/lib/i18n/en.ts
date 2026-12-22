@@ -159,10 +159,9 @@ const translations: Translations = {
 		HIGH: 'Large detours'
 	},
 	minimize: {
-		title: 'Minimize',
-		nonTransitTime: 'Getting to and between stops',
-		modeSwitches: 'Mode switches',
-		useOf: 'Use of',
+		nonTransitTime: 'Minimize walking, cycling, etc.',
+		modeSwitches: 'Minimize mode switches',
+		avoidModes: 'Avoid if possible',
 		noModes: 'no modes'
 	},
 	isochronesOpacity: 'Isochrones Opacity',

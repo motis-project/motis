@@ -32,7 +32,6 @@
 #include "nigiri/timetable.h"
 
 #if defined(NIGIRI_CUDA)
-#include "nigiri/routing/gpu/mcraptor.h"
 #include "nigiri/routing/gpu/raptor.h"
 #endif
 
@@ -71,20 +70,24 @@ gpu_search_pool::lease::~lease() {
 }
 
 gpu_search_pool::gpu_search_pool(n::timetable const& tt,
-                                 std::vector<config::server::gpu> const& gpus) {
+                                 std::vector<config::server::gpu> const& gpus,
+                                 config::limits const& l) {
+  auto limits = n::routing::gpu::gpu_limits{};
+  limits.rt_locations_ = l.gpu_rt_locations_.value_or(limits.rt_locations_);
+  limits.rt_transports_ = l.gpu_rt_transports_.value_or(limits.rt_transports_);
+  limits.mc_bag_pool_blocks_ = l.gpu_mc_bag_pool_blocks_;
+  limits.mc_breadcrumbs_ = l.gpu_mc_breadcrumbs_;
+
   for (auto const [d, g] : utl::enumerate(gpus)) {
     auto const device = static_cast<int>(d);
 
     auto const& gtt = *gtts_.emplace_back(
-        std::make_unique<n::routing::gpu::gpu_timetable>(tt, device));
+        std::make_unique<n::routing::gpu::gpu_timetable>(tt, device, limits));
 
     auto const n = g.states_;
     for (auto i = 0U; i != n; ++i) {
-      states_.push_back(
-          i >= n - std::min(n, g.mc_states_)
-              ? std::make_unique<n::routing::gpu::gpu_raptor_state>(
-                    gtt, n::routing::gpu::gpu_mcraptor_limits{})
-              : std::make_unique<n::routing::gpu::gpu_raptor_state>(gtt));
+      states_.push_back(std::make_unique<n::routing::gpu::gpu_raptor_state>(
+          gtt, i >= n - std::min(n, g.mc_states_)));
     }
   }
 
@@ -330,7 +333,8 @@ data::data(std::filesystem::path p, config const& c)
 
 #if defined(NIGIRI_CUDA)
   if (c.timetable_) {
-    gpu_pool_ = std::make_unique<gpu_search_pool>(*tt_, c.get_gpus());
+    gpu_pool_ =
+        std::make_unique<gpu_search_pool>(*tt_, c.get_gpus(), c.get_limits());
   }
 #endif
 }
