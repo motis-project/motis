@@ -64,7 +64,8 @@ int crop(int ac, char** av) {
     fs::create_directories(output / "adr");
     fs::create_directories(output / "meta");
     tt.write(output / "tt.bin");
-    fs::copy_file(input / "tags.bin", output / "tags.bin");
+    crop_tags(*tag_lookup::read(input / "tags.bin"), tt)
+        .write(output / "tags.bin");
     auto const write = [&](char const* name, std::string_view bytes) {
       auto file = std::ofstream{};
       file.exceptions(std::ios::badbit | std::ios::failbit);

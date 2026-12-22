@@ -129,6 +129,9 @@ stops only. The CLI geocoder is rebuilt against the extracted stops, using
 the original OSM address index if it is available; otherwise, it indexes
 transit stops only. The OSM address index itself is not geographically
 cropped. Neither extract includes importer filenames or source line numbers.
+Agencies, route IDs, attributes, areas, and ticketing links that no kept trip
+or stop uses are removed, as are the fares and tags of feeds with no service
+left in the boxes.
 
 Use the **exact same MOTIS build** to read the output. HTTP downloads use the
 same binary layout as imported data, but do not preserve padding or unused

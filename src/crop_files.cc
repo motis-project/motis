@@ -22,6 +22,32 @@ bool has_crop_geocoding(fs::path const& data_path) {
   return fs::exists(dir / "t.bin") || fs::exists(dir / "t_ext.bin");
 }
 
+tag_lookup crop_tags(tag_lookup const& tags, nigiri::timetable const& tt) {
+  auto used = std::vector<bool>(tags.src_to_tag_.size());
+  auto const use = [&](nigiri::source_idx_t const src) {
+    if (src != nigiri::source_idx_t::invalid() && to_idx(src) < used.size()) {
+      used[to_idx(src)] = true;
+    }
+  };
+  for (auto const src : tt.locations_.src_) {
+    use(src);
+  }
+  for (auto const src : tt.trip_id_src_) {
+    use(src);
+  }
+  // Source indices must stay stable, so dropped feeds keep an empty tag.
+  auto out = tag_lookup{};
+  for (auto src = nigiri::source_idx_t{0U}; src != tags.src_to_tag_.size();
+       ++src) {
+    auto const tag = used[to_idx(src)] ? tags.get_tag(src) : "";
+    out.src_to_tag_.emplace_back(tag);
+    if (!tag.empty()) {
+      out.tag_to_src_.emplace(std::string{tag}, src);
+    }
+  }
+  return out;
+}
+
 void emit_crop_metadata_and_geocoding(
     nigiri::timetable const& tt,
     std::optional<fs::path> const& base_geocoding_dir,

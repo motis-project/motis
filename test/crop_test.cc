@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <set>
 #include <span>
+#include <string>
 
 #include "gtest/gtest.h"
 
@@ -20,6 +21,7 @@
 #include "nigiri/timetable.h"
 
 #include "motis/crop.h"
+#include "motis/crop_files.h"
 #include "motis/endpoints/extract.h"
 #include "motis/serialize_extract.h"
 
@@ -39,6 +41,7 @@ n::timetable load_crop_fixture() {
 # agency.txt
 agency_id,agency_name,agency_url,agency_timezone
 agency,Test Transit,https://example.com,Etc/UTC
+far,Far Away Transit,https://far.example.com,Etc/UTC
 # stops.txt
 stop_id,stop_name,stop_lat,stop_lon
 A,A,43.00,-80.00
@@ -51,7 +54,7 @@ Y,Y,44.10,-80.00
 # routes.txt
 route_id,agency_id,route_short_name,route_long_name,route_type
 line,agency,1,Line,3
-other,agency,2,Other,3
+other,far,2,Far Line,3
 # trips.txt
 route_id,service_id,trip_id
 line,all,forward
@@ -368,6 +371,70 @@ TEST(crop, keeps_only_the_box) {
       full, {{{43.09, -80.01, 43.11, -79.99}, {43.29, -80.01, 43.31, -79.99}}});
   EXPECT_TRUE(find(continuous, "C"));
   EXPECT_EQ(continuous.n_routes(), tt.n_routes());
+}
+
+TEST(crop, drops_unreferenced_feed_metadata) {
+  auto const text_of = [](n::timetable const& tt) {
+    auto text = std::set<std::string, std::less<>>{};
+    for (auto t = n::translation_idx_t{0U}; t != tt.translations_.size(); ++t) {
+      for (auto const s : tt.translations_[t]) {
+        text.emplace(s.view());
+      }
+    }
+    for (auto const s : tt.strings_) {
+      text.emplace(s.view());
+    }
+    for (auto const& ids : tt.route_ids_) {
+      for (auto const s : ids.ids_) {
+        text.emplace(s.view());
+      }
+    }
+    return text;
+  };
+  auto const src = n::source_idx_t{0U};
+  auto const outside = {"Far Away Transit", "https://far.example.com",
+                        "Far Line", "far", "other"};
+  auto const full = load_crop_fixture();
+  for (auto const s : outside) {
+    ASSERT_TRUE(text_of(full).contains(s)) << s;
+  }
+
+  auto const tt = crop(full, {{kBox}});
+  auto const text = text_of(tt);
+  for (auto const s : outside) {
+    EXPECT_FALSE(text.contains(s)) << s;
+  }
+  EXPECT_EQ(tt.get_provider_idx("far", src), n::provider_idx_t::invalid());
+  EXPECT_EQ(tt.route_ids_[src].ids_.size(), 1U);
+  ASSERT_FALSE(tt.trip_id_to_idx_.empty());
+  for (auto const t : tt.trip_id_to_idx_) {
+    auto const& ids = tt.route_ids_[src];
+    auto const r = tt.trip_route_id_[t];
+    auto const p = tt.providers_[ids.route_id_provider_[r]];
+    EXPECT_EQ(ids.ids_.get(r), "line");
+    EXPECT_EQ(tt.get_default_translation(ids.route_id_long_names_[r]), "Line");
+    EXPECT_EQ(tt.get_default_translation(p.name_), "Test Transit");
+    EXPECT_EQ(tt.get_provider_idx("agency", src), ids.route_id_provider_[r]);
+  }
+  for (auto l = n::location_idx_t{n::kNSpecialStations}; l != tt.n_locations();
+       ++l) {
+    EXPECT_EQ(tt.get_default_translation(tt.locations_.names_[l]),
+              tt.locations_.ids_[l].view());
+  }
+
+  auto const both = crop(full, {{kBox, {43.99, -80.01, 44.11, -79.99}}});
+  for (auto const s : outside) {
+    EXPECT_TRUE(text_of(both).contains(s)) << s;
+  }
+  EXPECT_NE(both.get_provider_idx("far", src), n::provider_idx_t::invalid());
+
+  auto tags = tag_lookup{};
+  tags.add(src, "kept");
+  tags.add(n::source_idx_t{1U}, "dropped");
+  auto const cropped = crop_tags(tags, tt);
+  EXPECT_EQ(cropped.get_src("kept"), src);
+  EXPECT_EQ(cropped.get_src("dropped"), n::source_idx_t::invalid());
+  EXPECT_EQ(cropped.get_tag(n::source_idx_t{1U}), "");
 }
 
 TEST(crop, buffer_keeps_more) {

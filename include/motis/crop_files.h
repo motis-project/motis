@@ -6,10 +6,14 @@
 #include <string_view>
 
 #include "motis/fwd.h"
+#include "motis/tag_lookup.h"
 
 namespace motis {
 
 bool has_crop_geocoding(std::filesystem::path const& data_path);
+
+// Keeps only the tags of feeds that still have stops or trips in the extract.
+tag_lookup crop_tags(tag_lookup const&, nigiri::timetable const&);
 
 void emit_crop_metadata_and_geocoding(
     nigiri::timetable const&,
