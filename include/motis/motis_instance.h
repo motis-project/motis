@@ -7,6 +7,8 @@
 #include "net/web_server/query_router.h"
 #include "net/web_server/responses.h"
 
+#include "openapi/parse.h"
+
 #include "utl/set_thread_name.h"
 
 #include "motis/endpoints/adr/geocode.h"
@@ -45,6 +47,18 @@
 #include "motis/health.h"
 #include "motis/metrics_registry.h"
 #include "motis/rt_update.h"
+
+template <typename T>
+  requires requires(T const& x, motis::api::field_filter const* f) {
+    motis::api::to_json(x, f);
+  }
+struct net::json_writer<T> {
+  static std::string write(T const& x, boost::urls::url_view const& url) {
+    auto const filter = openapi::parse_field_filter(
+        url.params(), motis::api::make_field_filter);
+    return motis::api::to_json(x, filter.has_value() ? &*filter : nullptr);
+  }
+};
 
 namespace motis {
 

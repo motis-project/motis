@@ -414,7 +414,9 @@ TEST(motis, routing_post_client_offsets) {
 
   // exercises the generated JSON parsing the query router uses
   auto const to_body = [](api::PlanPostBody const& b) {
-    return json::value_to<api::PlanPostBody>(json::value_from(b));
+    auto x = api::PlanPostBody{};
+    from_json(to_json(b), x);
+    return x;
   };
 
   constexpr auto const kUrl =

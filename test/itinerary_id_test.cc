@@ -105,8 +105,9 @@ api::RefreshItineraryPostBody make_refresh_itinerary_post_body(
       .mode_ = leg.mode_,
       .scheduled_ = leg.scheduled_,
   });
-  return boost::json::value_to<api::RefreshItineraryPostBody>(
-      boost::json::value_from(body));
+  auto x = api::RefreshItineraryPostBody{};
+  from_json(to_json(body), x);
+  return x;
 }
 
 constexpr auto kSimpleGtfsTemplate = R"(
@@ -1351,7 +1352,7 @@ api::Itinerary refresh_id(data& d, std::string const& id) {
 
 // The refreshed leg is exactly what the id encodes (not re-routed / dummy).
 void expect_as_encoded(motis::LegId const& expected, api::Leg const& l) {
-  EXPECT_EQ(expected.mode(), boost::json::value_from(l.mode_).as_string());
+  EXPECT_EQ(expected.mode(), to_str(l.mode_));
   EXPECT_FALSE(l.cancelled_.value_or(false));
   EXPECT_FALSE(l.alerts_.has_value());
   EXPECT_FALSE(l.tripId_.has_value());

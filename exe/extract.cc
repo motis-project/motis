@@ -273,8 +273,8 @@ int extract(int ac, char** av) {
   for (auto const& x : in) {
     auto const f =
         cista::mmap{x.generic_string().c_str(), cista::mmap::protection::READ};
-    auto const res =
-        boost::json::value_to<api::plan_response>(boost::json::parse(f.view()));
+    auto res = api::plan_response{};
+    from_json(f.view(), res);
 
     fmt::println("found {} itineraries", res.itineraries_.size());
 

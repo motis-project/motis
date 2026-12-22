@@ -547,6 +547,66 @@ TEST(motis, stop_times_reservation) {
   }
 }
 
+// Query times outside of the timetable interval (2019-05-01 + 2 days).
+// kGTFS_RESERVATION has a single service day (2019-05-01): T1 departs at A
+// at 08:00 local time, T2 arrives at C at 08:20 local time.
+// The day index of a query time outside of the interval wraps around (16 bit),
+// so iterating the days from there also reaches the days of the timetable.
+// Only events on the requested side of the query time may be returned.
+TEST(motis, stop_times_outside_timetable) {
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data-outside-tt", ec);
+
+  auto const c =
+      config{.timetable_ = config::timetable{
+                 .first_day_ = "2019-05-01",
+                 .num_days_ = 2,
+                 .datasets_ = {{"test", {.path_ = kGTFS_RESERVATION}}}}};
+  import(c, "test/data-outside-tt");
+  auto d = data{"test/data-outside-tt", c};
+  d.init_rtt(date::sys_days{2019_y / May / 1});
+
+  auto const stop_times = utl::init_from<ep::stop_times>(d).value();
+
+  // Departures after the timetable: all departures (T1 at A) are earlier
+  // than the query time, so there is nothing to return.
+  EXPECT_TRUE(stop_times("/api/v5/stoptimes?stopId=test_A"
+                         "&time=2026-01-28T06:00:00.000Z"
+                         "&n=1")
+                  .stopTimes_.empty());
+
+  // Arrivals before the timetable (arriveBy searches backwards in time): all
+  // arrivals (T2 at C) are later than the query time -> nothing to return.
+  EXPECT_TRUE(stop_times("/api/v5/stoptimes?stopId=test_C"
+                         "&time=2018-01-01T06:00:00.000Z"
+                         "&arriveBy=true"
+                         "&n=1")
+                  .stopTimes_.empty());
+
+  {
+    // Departures before the timetable: the next departure at A is T1 on
+    // 2019-05-01, the first day of the timetable.
+    auto const res = stop_times(
+        "/api/v5/stoptimes?stopId=test_A"
+        "&time=2018-01-01T06:00:00.000Z"
+        "&n=1");
+    ASSERT_EQ(1, res.stopTimes_.size());
+    EXPECT_EQ("20190501_08:00_test_T1", res.stopTimes_[0].tripId_);
+  }
+
+  {
+    // Arrivals after the timetable: the previous arrival at C is T2 on
+    // 2019-05-01.
+    auto const res = stop_times(
+        "/api/v5/stoptimes?stopId=test_C"
+        "&time=2026-01-28T06:00:00.000Z"
+        "&arriveBy=true"
+        "&n=1");
+    ASSERT_EQ(1, res.stopTimes_.size());
+    EXPECT_EQ("20190501_08:10_test_T2", res.stopTimes_[0].tripId_);
+  }
+}
+
 constexpr auto const kGTFS_LOOP_SAME_STOP = R"(
 # agency.txt
 agency_id,agency_name,agency_url,agency_timezone
