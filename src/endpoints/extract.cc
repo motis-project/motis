@@ -7,6 +7,9 @@
 
 #include "miniz.h"
 
+#include "net/too_many_exception.h"
+#include "net/web_server/responses.h"
+
 #include "cista/io.h"
 #include "cista/mmap.h"
 #include "cista/serialization.h"
@@ -24,8 +27,8 @@ namespace {
 
 enum class extract_format { kAuto, kTimetable, kZip };
 
-std::pair<crop_options, extract_format> parse(
-    boost::urls::url_view const& url) {
+std::pair<crop_options, extract_format> parse(boost::urls::url_view const& url,
+                                              unsigned const max_boxes) {
   auto mins = std::vector<std::string>{};
   auto maxes = std::vector<std::string>{};
   auto start = std::optional<std::string>{};
@@ -56,6 +59,11 @@ std::pair<crop_options, extract_format> parse(
     throw net::bad_request_exception{
         "expected one or more matching min/max pairs"};
   }
+  utl::verify<net::too_many_exception>(
+      mins.size() <= max_boxes,
+      "too many extract boxes: {} > {}. Merge boxes or raise "
+      "'extract_max_boxes' in config.yml",
+      mins.size(), max_boxes);
   auto const selection = !format           ? extract_format::kAuto
                          : *format == "tt" ? extract_format::kTimetable
                          : *format == "zip"
@@ -105,11 +113,32 @@ std::string make_zip(nigiri::timetable const& tt,
 
 net::reply extract::operator()(net::route_request const& req, bool) const {
   namespace http = boost::beast::http;
-  auto const [opts, format] = parse(boost::urls::url_view{req.target()});
+  auto [opts, format] = parse(boost::urls::url_view{req.target()}, max_boxes_);
+  opts.max_stop_times_ = max_stop_times_;
+
+  // Fail fast instead of queueing: each extract holds a rebuilt timetable and
+  // its serialized copies in memory.
+  if (active_->fetch_add(1U) >= max_concurrent_) {
+    active_->fetch_sub(1U);
+    auto res = net::string_response(
+        req, R"({"error":"too many concurrent extract requests, retry later"})",
+        http::status::too_many_requests);
+    res.set(http::field::retry_after, "5");
+    res.keep_alive(req.keep_alive());
+    return res;
+  }
+  auto const release = utl::finally{[&] { active_->fetch_sub(1U); }};
+
   auto const zipped =
       format == extract_format::kZip ||
       (format == extract_format::kAuto && has_crop_geocoding(data_path_));
-  auto tt = crop(tt_, opts);
+  auto tt = [&] {
+    try {
+      return crop(tt_, opts);
+    } catch (crop_budget_exceeded const& e) {
+      throw net::too_many_exception{e.what()};
+    }
+  }();
   auto const bytes = cista::serialize<cista::kDefaultMode>(tt);
   auto const view = std::string_view{
       reinterpret_cast<char const*>(bytes.data()), bytes.size()};

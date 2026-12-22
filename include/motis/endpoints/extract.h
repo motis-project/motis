@@ -1,6 +1,9 @@
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <filesystem>
+#include <memory>
 
 #include "net/web_server/query_router.h"
 
@@ -13,6 +16,11 @@ struct extract {
 
   nigiri::timetable const& tt_;
   std::filesystem::path data_path_;
+  unsigned max_boxes_;
+  unsigned max_concurrent_;
+  std::uint64_t max_stop_times_;
+  std::shared_ptr<std::atomic<unsigned>> active_{
+      std::make_shared<std::atomic<unsigned>>(0U)};
 };
 
 }  // namespace motis::ep

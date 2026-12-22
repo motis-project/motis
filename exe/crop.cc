@@ -76,11 +76,11 @@ int crop(int ac, char** av) {
     emit_crop_geocoding(tt, input, write);
     fmt::println(
         "Locations: {} -> {}; routes: {} -> {}; transports: {} -> {}; "
-        "trips: {} -> {}; tt.bin: {} -> {} bytes",
+        "trips: {} -> {}; stop times: {}; tt.bin: {} -> {} bytes",
         full->n_locations(), tt.n_locations(), full->n_routes(), tt.n_routes(),
         full->transport_route_.size(), tt.transport_route_.size(),
-        full->n_trips(), tt.n_trips(), fs::file_size(input / "tt.bin"),
-        fs::file_size(output / "tt.bin"));
+        full->n_trips(), tt.n_trips(), stats.stop_times_,
+        fs::file_size(input / "tt.bin"), fs::file_size(output / "tt.bin"));
     fmt::println("Forward geocoder: {} + {} bytes",
                  fs::file_size(output / "adr" / "t_ext.bin"),
                  fs::file_size(output / "adr" / "location_extra_place.bin"));

@@ -5,6 +5,8 @@
 #include "cista/io.h"
 #include "cista/serialization.h"
 
+#include "net/too_many_exception.h"
+
 #include "nigiri/loader/dir.h"
 #include "nigiri/loader/load.h"
 #include "nigiri/routing/raptor_search.h"
@@ -121,7 +123,11 @@ TEST(crop, parse_boxes_and_window) {
       std::invalid_argument);
 
   auto const tt = load_crop_fixture();
-  auto const endpoint = ep::extract{tt, {}};
+  auto const endpoint = ep::extract{.tt_ = tt,
+                                    .data_path_ = {},
+                                    .max_boxes_ = 16U,
+                                    .max_concurrent_ = 1U,
+                                    .max_stop_times_ = 1'000U};
   for (auto const url :
        {"/api/v1/extract", "/api/v1/extract?min=43,-79",
         "/api/v1/extract?min=43,-80&max=44,-79",
@@ -191,6 +197,52 @@ TEST(crop, buffer_keeps_more) {
   for (auto const t : tt.trip_id_to_idx_) {
     EXPECT_FALSE(tt.trip_stop_seq_numbers_[t].empty());
   }
+}
+
+TEST(crop, extract_limits) {
+  auto const full = load_crop_fixture();
+  auto stats = crop_stats{};
+  crop(full, {{kBox}}, &stats);
+  ASSERT_GT(stats.stop_times_, 0U);
+  auto opts = crop_options{{kBox}};
+  opts.max_stop_times_ = stats.stop_times_;
+  EXPECT_NO_THROW(crop(full, opts));
+  opts.max_stop_times_ = stats.stop_times_ - 1U;
+  EXPECT_THROW(crop(full, opts), crop_budget_exceeded);
+
+  auto const request = [](std::string_view url) {
+    auto req = net::request{};
+    req.target(url);
+    return net::route_request{std::move(req)};
+  };
+  auto const box =
+      std::string{"/api/v1/extract?min=43.09,-79.99&max=43.31,-80.01"};
+  auto endpoint = ep::extract{.tt_ = full,
+                              .data_path_ = {},
+                              .max_boxes_ = 1U,
+                              .max_concurrent_ = 1U,
+                              .max_stop_times_ = stats.stop_times_};
+  EXPECT_THROW(
+      endpoint(request(box + "&min=43.99,-79.99&max=44.11,-80.01"), false),
+      net::too_many_exception);
+
+  endpoint.max_stop_times_ = stats.stop_times_ - 1U;
+  EXPECT_THROW(endpoint(request(box), false), net::too_many_exception);
+  EXPECT_EQ(*endpoint.active_, 0U);
+
+  endpoint.max_stop_times_ = stats.stop_times_;
+  *endpoint.active_ = 1U;
+  auto const busy = endpoint(request(box), false);
+  auto const& rejected = std::get<net::web_server::string_res_t>(busy);
+  EXPECT_EQ(rejected.result(), boost::beast::http::status::too_many_requests);
+  EXPECT_EQ(rejected[boost::beast::http::field::retry_after], "5");
+  EXPECT_EQ(*endpoint.active_, 1U);
+
+  *endpoint.active_ = 0U;
+  auto const ok = endpoint(request(box + "&format=tt"), false);
+  EXPECT_EQ(std::get<net::web_server::string_res_t>(ok).result(),
+            boost::beast::http::status::ok);
+  EXPECT_EQ(*endpoint.active_, 0U);
 }
 
 TEST(crop, routing_matches_full_timetable) {

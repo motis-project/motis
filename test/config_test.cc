@@ -99,6 +99,9 @@ timetable:
 elevators: false
 street_routing: true
 limits:
+  extract_max_boxes: 16
+  extract_max_concurrent: 1
+  extract_max_stop_times: 50000000
   geocode_max_suggestions: 512
   gtfsrt_expose_max_trip_updates: 100
   levels_max_box_diagonal_meters: 20000

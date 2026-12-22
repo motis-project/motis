@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -179,6 +180,7 @@ n::timetable crop(n::timetable const& tt,
   }
   auto keep = in_region;
   auto const mask = traffic_mask(tt, opts);
+  auto stop_times = std::uint64_t{0U};
   auto routes = n::vector_map<n::route_idx_t, route_slice>{};
   routes.resize(tt.n_routes());
   for (auto r = n::route_idx_t{0U}; r != tt.n_routes(); ++r) {
@@ -194,6 +196,16 @@ n::timetable crop(n::timetable const& tt,
     auto& slice = routes[r];
     for (auto const t : tt.route_transport_ranges_[r]) {
       if ((tt.bitfields_[tt.transport_traffic_days_[t]] & mask).any()) {
+        auto const route_stop_times = static_cast<std::uint64_t>(last - first);
+        if (opts.max_stop_times_ &&
+            (route_stop_times > *opts.max_stop_times_ ||
+             stop_times > *opts.max_stop_times_ - route_stop_times)) {
+          throw crop_budget_exceeded{
+              "extract exceeds the stop time budget: use smaller boxes or a "
+              "shorter time window, or raise 'extract_max_stop_times' in "
+              "config.yml"};
+        }
+        stop_times += route_stop_times;
         slice.transports_.push_back(t);
       }
     }
@@ -219,7 +231,8 @@ n::timetable crop(n::timetable const& tt,
   auto out = n::timetable{};
   auto ctx = nl::import_context{out};
   auto drops =
-      crop_stats{.transfer_rules_dropped_ = tt.transfer_rules_.rules_.size(),
+      crop_stats{.stop_times_ = stop_times,
+                 .transfer_rules_dropped_ = tt.transfer_rules_.rules_.size(),
                  .flex_areas_dropped_ = tt.flex_area_id_.size(),
                  .fare_join_rules_dropped_ = 0U};
   out.date_range_ = tt.date_range_;

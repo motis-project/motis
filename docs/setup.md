@@ -122,6 +122,9 @@ gbfs:
 street_routing:                   # enable street routing (default = false; Using boolean values true/false is supported for backward compatibility)
   elevation_data_dir: srtm/       # folder which contains elevation data, e.g. SRTMGL1 data tiles in HGT format
 limits:
+  extract_max_boxes: 16           # maximum number of min/max box pairs per /extract request
+  extract_max_concurrent: 1       # maximum number of /extract requests built at the same time, further requests get 429
+  extract_max_stop_times: 50000000 # maximum retained stop times (transports x stops) per /extract request, larger extracts get 422
   geocode_max_suggestions: 512    # maximum requestable results for /geocode
   gtfsrt_expose_max_trip_updates: 100 # how many trip updates are allowed to be exposed via the gtfsrt endpoint
   levels_max_box_diagonal_meters: 20000 # maximum bounding box diagonal for /map/levels, larger boxes are rejected

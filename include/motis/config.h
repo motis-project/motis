@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <iosfwd>
@@ -266,6 +267,9 @@ struct config {
 
   struct limits {
     bool operator==(limits const&) const = default;
+    unsigned extract_max_boxes_{16U};
+    unsigned extract_max_concurrent_{1U};
+    std::uint64_t extract_max_stop_times_{50'000'000U};
     unsigned geocode_max_suggestions_{512U};
     unsigned gtfsrt_expose_max_trip_updates_{100U};
     unsigned levels_max_box_diagonal_meters_{20000U};

@@ -155,6 +155,10 @@ void config::verify() const {
               nigiri::footpath::kMax.count());
   utl::verify(limits_.value().geocode_max_suggestions_ >= 1U,
               "geocode_max_suggestions must be >= 1");
+  utl::verify(limits_.value().extract_max_boxes_ >= 1U,
+              "extract_max_boxes must be >= 1");
+  utl::verify(limits_.value().extract_max_concurrent_ >= 1U,
+              "extract_max_concurrent must be >= 1");
   utl::verify(limits_.value().reverse_geocode_max_results_ >= 1U,
               "reverse_geocode_max_results must be >= 1");
   utl::verify(!gbfs_ || gbfs_->cache_size_ >= 1U,
