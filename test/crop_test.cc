@@ -206,7 +206,9 @@ TEST(crop, parse_boxes_and_window) {
   EXPECT_THROW(
       parse_crop_window("2019-05-04T00:00:00Zjunk", "2019-05-05T00:00:00Z"),
       std::invalid_argument);
+}
 
+TEST(crop, extract_http_contract) {
   auto const tt = load_crop_fixture();
   auto const endpoint = ep::extract{.tt_ = tt,
                                     .data_path_ = {},
