@@ -11,6 +11,7 @@
 		type PlanData,
 		type PlanError,
 		type PlanResponse,
+		type RequestResult,
 		type Error as ApiError
 	} from '@motis-project/motis-client';
 	import Time from '$lib/Time.svelte';
@@ -20,7 +21,6 @@
 	import { LoaderCircle } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
 	import DirectConnection from '$lib/DirectConnection.svelte';
-	import type { RequestResult } from '@hey-api/client-fetch';
 
 	let {
 		routingResponses,

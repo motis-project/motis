@@ -25,4 +25,8 @@ exports.push(
 );
 
 writeFileSync('openapi/defaults.gen.ts', exports.join('\n'));
-appendFileSync('openapi/index.ts', "\nexport * from './defaults.gen';");
+// Lets consumers get these types from this package instead of depending on @hey-api/client-fetch.
+appendFileSync(
+	'openapi/index.ts',
+	"\nexport * from './defaults.gen';\nexport type { QuerySerializerOptions, RequestResult } from '@hey-api/client-fetch';\n"
+);
