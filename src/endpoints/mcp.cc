@@ -15,7 +15,7 @@
 #include "net/not_found_exception.h"
 
 #include "openapi/bad_request_exception.h"
-#include "openapi/json.h"
+#include "openapi/date_time.h"
 
 namespace json = boost::json;
 namespace http = boost::beast::http;
@@ -162,16 +162,16 @@ json::object strip_stop(api::Place const& p) {
 
 json::object strip_leg(api::Leg const& l) {
   auto o = json::object{};
-  o["mode"] = json::value_from(l.mode_);
+  o["mode"] = to_str(l.mode_);
   if (l.displayName_.has_value()) {
     o["trip"] = *l.displayName_;
   }
   o["from"] = strip_stop(l.from_);
   o["to"] = strip_stop(l.to_);
-  o["departure"] = json::value_from(l.startTime_);
-  o["scheduledDeparture"] = json::value_from(l.scheduledStartTime_);
-  o["arrival"] = json::value_from(l.endTime_);
-  o["scheduledArrival"] = json::value_from(l.scheduledEndTime_);
+  o["departure"] = fmt::to_string(l.startTime_);
+  o["scheduledDeparture"] = fmt::to_string(l.scheduledStartTime_);
+  o["arrival"] = fmt::to_string(l.endTime_);
+  o["scheduledArrival"] = fmt::to_string(l.scheduledEndTime_);
   if (l.cancelled_.value_or(false)) {
     o["cancelled"] = true;
   }
@@ -179,8 +179,8 @@ json::object strip_leg(api::Leg const& l) {
 }
 
 json::object strip_itinerary(api::Itinerary const& it) {
-  return {{"departure", json::value_from(it.startTime_)},
-          {"arrival", json::value_from(it.endTime_)},
+  return {{"departure", fmt::to_string(it.startTime_)},
+          {"arrival", fmt::to_string(it.endTime_)},
           {"transfers", it.transfers_},
           {"legs", utl::transform_to<json::array>(it.legs_, strip_leg)}};
 }

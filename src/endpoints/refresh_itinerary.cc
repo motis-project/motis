@@ -102,8 +102,8 @@ api::Itinerary refresh_itinerary_post::operator()(
       api::refreshItinerary_params{url.params(), /*allow_missing*/ true};
 
   auto parsed = ::motis::ItineraryId{};
-  auto const status = google::protobuf::util::JsonStringToMessage(
-      boost::json::serialize(boost::json::value_from(body.id_)), &parsed);
+  auto const status =
+      google::protobuf::util::JsonStringToMessage(to_json(body.id_), &parsed);
   utl::verify(status.ok(), "Failed to decode itinerary-id JSON: {}",
               status.message());
   auto data = std::string{};

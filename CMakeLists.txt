@@ -115,7 +115,7 @@ endif ()
 
 
 # --- OPENAPI ---
-openapi_generate(openapi.yaml motis-api motis::api)
+openapi_generate(openapi.yaml motis-api motis::api plan_response)
 
 # --- ITINERARY ID PROTOBUF ---
 add_custom_command(

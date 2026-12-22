@@ -483,9 +483,7 @@ struct gbfs_update {
       vehicle_form_factor const ff) {
     return {{"provider_id", provider_id},
             {"provider_group_id", provider_group_id},
-            {"form_factor",
-             static_cast<std::string>(
-                 json::value_from(to_api_form_factor(ff)).as_string())}};
+            {"form_factor", std::string{to_str(to_api_form_factor(ff))}}};
   }
 
   void set_vehicle_count(std::string const& provider_id,

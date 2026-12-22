@@ -33,7 +33,7 @@
 [net]
   url=git@github.com:motis-project/net.git
   branch=master
-  commit=081d58301463e2a144146d5c9364574a2d32054c
+  commit=e45f936ae1f8e76414b083f9ef0b51aa19ea70f1
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
@@ -41,7 +41,7 @@
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
-  commit=3c162a21ccb37f167574750a6be7d7c339c93afe
+  commit=878942d2189d4a8233d8bfdf696a121f98c62c38
 [opentelemetry-cpp]
   url=git@github.com:motis-project/opentelemetry-cpp.git
   branch=main
@@ -74,3 +74,7 @@
   url=git@github.com:motis-project/utl.git
   branch=master
   commit=d61ed1258dd43f4b81bf8608ef267b626a405f55
+[glaze]
+  url=git@github.com:motis-project/glaze.git
+  branch=main
+  commit=76e1c728ebc679a006aecd2a2a9dcf304fe40bb7
