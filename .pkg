@@ -41,7 +41,7 @@
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
-  commit=878942d2189d4a8233d8bfdf696a121f98c62c38
+  commit=005b47c01804c3b53bf31f35db6232e7c814fdf0
 [opentelemetry-cpp]
   url=git@github.com:motis-project/opentelemetry-cpp.git
   branch=main
