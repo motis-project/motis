@@ -126,6 +126,7 @@ limits:
   gpu_timeout_ms: 2000            # maximum time a search may occupy a GPU
   gtfsrt_expose_max_trip_updates: 100 # how many trip updates are allowed to be exposed via the gtfsrt endpoint
   levels_max_box_diagonal_meters: 20000 # maximum bounding box diagonal for /map/levels, larger boxes are rejected
+  map_max_results: 20000          # maximum number of trip segments returned by /map/trips and routes/polylines returned by /map/routes
   max_max_matching_distance: 250  # upper bound (meters) for the maxMatchingDistance API param, larger values are capped to this limit
   onetoall_max_results: 65535     # maximum number of one-to-all results that can be requested
   onetoall_max_travel_minutes: 90 # maximum travel duration for one-to-all query that can be requested

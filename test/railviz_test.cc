@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <chrono>
 
+#include "net/too_many_exception.h"
+
 #include "utl/init_from.h"
 #include "utl/to_vec.h"
 
@@ -202,12 +204,13 @@ std::vector<std::string> segments(data& d,
                                   std::string_view start,
                                   std::string_view end,
                                   std::string_view area = kArea,
-                                  int const zoom = 18) {
+                                  int const zoom = 18,
+                                  std::string_view extra_params = "") {
   auto const trips = utl::init_from<ep::trips>(d).value();
   auto res =
       utl::to_vec(trips(fmt::format("/api/v5/map/trips?zoom={}&{}&precision=5"
-                                    "&startTime={}&endTime={}",
-                                    zoom, area, start, end)),
+                                    "&startTime={}&endTime={}{}",
+                                    zoom, area, start, end, extra_params)),
                   to_str);
   std::ranges::sort(res);
   return res;
@@ -258,6 +261,20 @@ TEST(motis, railviz) {
   EXPECT_EQ(
       strings{"20190501_10:00_test_T A 01 08:00 -> B 01 08:10"},
       segments(d, "2019-05-01T08:05:00Z", "2019-05-01T08:06:00Z", kArea, 4));
+
+  // Modes take precedence over zoom.
+  EXPECT_EQ(strings{"20190501_12:00_test_BUS X 01 10:00 -> Y 01 10:10"},
+            segments(d, "2019-05-01T10:02:00Z", "2019-05-01T10:03:00Z", kArea,
+                     4, "&modes=BUS"));
+  EXPECT_EQ(strings{},
+            segments(d, "2019-05-01T08:05:00Z", "2019-05-01T08:06:00Z", kArea,
+                     18, "&modes=BUS"));
+
+  // Limit from config.
+  d.config_.limits_ = config::limits{.map_max_results_ = 1U};
+  EXPECT_THROW(segments(d, "2019-05-02T00:10:00Z", "2019-05-02T00:15:00Z"),
+               net::too_many_exception);
+  d.config_.limits_ = std::nullopt;
 
   // Real-time: delay.
   {
