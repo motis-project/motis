@@ -15,6 +15,7 @@ struct extract {
   net::reply operator()(net::route_request const&, bool) const;
 
   nigiri::timetable const& tt_;
+  tag_lookup const& tags_;
   std::filesystem::path data_path_;
   unsigned max_boxes_;
   unsigned max_concurrent_;

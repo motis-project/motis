@@ -24,6 +24,7 @@
 #include "motis/crop_files.h"
 #include "motis/endpoints/extract.h"
 #include "motis/serialize_extract.h"
+#include "motis/tag_lookup.h"
 
 namespace motis {
 namespace {
@@ -223,7 +224,9 @@ TEST(crop, extract_http_contract) {
   for (auto& dbg : tt.trip_debug_) {
     dbg = {source, 42U, 43U};
   }
+  auto const tags = tag_lookup{};
   auto const endpoint = ep::extract{.tt_ = tt,
+                                    .tags_ = tags,
                                     .data_path_ = {},
                                     .max_boxes_ = 16U,
                                     .max_concurrent_ = 1U,
@@ -465,8 +468,11 @@ TEST(crop, extract_limits) {
   };
   auto const box =
       std::string{"/api/v1/extract?min=43.09,-79.99&max=43.31,-80.01"};
+  auto tags = tag_lookup{};
+  tags.add(n::source_idx_t{0U}, "kept");
   auto endpoint = ep::extract{.tt_ = full,
-                              .data_path_ = {},
+                              .tags_ = tags,
+                              .data_path_ = "/nonexistent/motis-data",
                               .max_boxes_ = 1U,
                               .max_concurrent_ = 1U,
                               .max_stop_times_ = stats.stop_times_};
@@ -491,6 +497,14 @@ TEST(crop, extract_limits) {
   EXPECT_EQ(std::get<net::web_server::string_res_t>(ok).result(),
             boost::beast::http::status::ok);
   EXPECT_EQ(*endpoint.active_extracts_, 0U);
+
+  // ZIP extracts use the loaded tags instead of reading the data directory.
+  auto const zip = endpoint(request(box + "&format=zip"), false);
+  auto const& zipped = std::get<net::web_server::string_res_t>(zip);
+  EXPECT_EQ(zipped.result(), boost::beast::http::status::ok);
+  EXPECT_TRUE(zipped.body().starts_with("PK"));
+  EXPECT_NE(zipped.body().find("tags.bin"), std::string::npos);
+  EXPECT_EQ(zipped.body().find("/nonexistent"), std::string::npos);
 }
 
 TEST(crop, routing_matches_full_timetable) {

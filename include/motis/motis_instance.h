@@ -133,6 +133,7 @@ struct motis_instance {
       auto const limits = c.get_limits();
       qr_.route("GET", "/api/v1/extract",
                 ep::extract{.tt_ = *d.tt_,
+                            .tags_ = *d.tags_,
                             .data_path_ = d.path_,
                             .max_boxes_ = limits.extract_max_boxes_,
                             .max_concurrent_ = limits.extract_max_concurrent_,

@@ -81,7 +81,7 @@ std::pair<crop_options, extract_format> parse(boost::urls::url_view const& url,
 }
 
 std::string make_zip(nigiri::timetable const& tt,
-                     std::filesystem::path const& data_path,
+                     tag_lookup const& tags,
                      std::string_view timetable) {
   auto zip = mz_zip_archive{};
   utl::verify(mz_zip_writer_init_heap(&zip, 0, 0),
@@ -93,8 +93,7 @@ std::string make_zip(nigiri::timetable const& tt,
                 "cannot add {} to extract ZIP", name);
   };
   add("tt.bin", timetable);
-  auto const tags = tag_lookup::read(data_path / "tags.bin");
-  auto const tag_bytes = serialize_extract(crop_tags(*tags, tt));
+  auto const tag_bytes = serialize_extract(crop_tags(tags, tt));
   add("tags.bin",
       {reinterpret_cast<char const*>(tag_bytes.data()), tag_bytes.size()});
   emit_crop_metadata_and_geocoding(tt, std::nullopt, add);
@@ -147,7 +146,7 @@ net::reply extract::operator()(net::route_request const& req, bool) const {
           zipped ? "attachment; filename=\"motis-extract.zip\""
                  : "attachment; filename=\"tt.bin\"");
   res.keep_alive(req.keep_alive());
-  res.body() = zipped ? make_zip(tt, data_path_, view) : std::string{view};
+  res.body() = zipped ? make_zip(tt, tags_, view) : std::string{view};
   res.prepare_payload();
   return res;
 }
