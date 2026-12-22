@@ -207,14 +207,24 @@ TEST(crop, parse_boxes_and_window) {
     EXPECT_THROW(parse_crop_box(invalid), std::invalid_argument) << invalid;
   }
   EXPECT_EQ(
-      parse_crop_window("2019-05-04T02:00:00+02:00", "2019-05-05T00:00:00")
+      parse_crop_window("2019-05-01T02:00:00+02:00", "2019-05-02T00:00:00")
           ->from_,
-      n::unixtime_t{sys_days{2019_y / May / 4}});
-  EXPECT_THROW(parse_crop_window("2019-05-04T00:00:00Z", std::nullopt),
+      n::unixtime_t{sys_days{2019_y / May / 1}});
+  EXPECT_THROW(parse_crop_window("2019-05-01T00:00:00Z", std::nullopt),
                std::invalid_argument);
   EXPECT_THROW(
-      parse_crop_window("2019-05-04T00:00:00Zjunk", "2019-05-05T00:00:00Z"),
+      parse_crop_window("2019-05-01T00:00:00Zjunk", "2019-05-02T00:00:00Z"),
       std::invalid_argument);
+  for (auto const offset : {"+99:99", "+00:60", "+14:01", "+5", "+0530"}) {
+    EXPECT_THROW(parse_crop_window(std::string{"2019-05-01T00:00:00"} + offset,
+                                   "2019-05-02T00:00:00Z"),
+                 std::invalid_argument)
+        << offset;
+  }
+  auto const max_offset =
+      parse_crop_window("2019-05-01T00:00:00-14:00", "2019-05-03T00:00:00Z");
+  ASSERT_TRUE(max_offset);
+  EXPECT_EQ(max_offset->from_, n::unixtime_t{sys_days{2019_y / May / 1} + 14h});
 }
 
 TEST(crop, extract_http_contract) {
@@ -605,7 +615,7 @@ TEST(crop, time_window) {
 
 TEST(crop, roundtrip_serialization) {
   auto tt = crop(load_crop_fixture(), {{kBox}});
-  auto bytes = cista::serialize<cista::kDefaultMode>(tt);
+  auto bytes = serialize_extract(tt);
   auto const read =
       cista::deserialize<n::timetable, cista::kDefaultMode>(bytes);
   ASSERT_NE(read, nullptr);

@@ -10,6 +10,7 @@
 #include "motis/crop.h"
 #include "motis/crop_files.h"
 #include "motis/hashes.h"
+#include "motis/serialize_extract.h"
 
 #include "./flags.h"
 
@@ -63,9 +64,6 @@ int crop(int ac, char** av) {
     auto const tt = crop(*full, opts, &stats);
     fs::create_directories(output / "adr");
     fs::create_directories(output / "meta");
-    tt.write(output / "tt.bin");
-    crop_tags(*tag_lookup::read(input / "tags.bin"), tt)
-        .write(output / "tags.bin");
     auto const write = [&](char const* name, std::string_view bytes) {
       auto file = std::ofstream{};
       file.exceptions(std::ios::badbit | std::ios::failbit);
@@ -73,6 +71,13 @@ int crop(int ac, char** av) {
       file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
       file.close();
     };
+    auto const write_extract = [&](char const* name, auto const& value) {
+      auto const bytes = serialize_extract(value);
+      write(name, {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
+    };
+    write_extract("tt.bin", tt);
+    write_extract("tags.bin",
+                  crop_tags(*tag_lookup::read(input / "tags.bin"), tt));
     emit_crop_metadata_and_geocoding(tt, input / "adr", write);
     fmt::println(
         "Locations: {} -> {}; routes: {} -> {}; transports: {} -> {}; "

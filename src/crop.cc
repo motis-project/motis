@@ -59,12 +59,31 @@ crop_box checked_box(crop_box const b) {
   return b;
 }
 
+// Accept only RFC 3339 offsets (+hh:mm) within real-world bounds.
+bool valid_utc_offset(std::string_view s) {
+  if (s.size() < 6) {
+    return false;
+  }
+  auto const o = s.substr(s.size() - 6);
+  auto const digit = [](char const c) { return c >= '0' && c <= '9'; };
+  if ((o[0] != '+' && o[0] != '-') || o[3] != ':' || !digit(o[1]) ||
+      !digit(o[2]) || !digit(o[4]) || !digit(o[5])) {
+    return false;
+  }
+  auto const hours = (o[1] - '0') * 10 + (o[2] - '0');
+  auto const minutes = (o[4] - '0') * 10 + (o[5] - '0');
+  return minutes < 60 && hours * 60 + minutes <= 14 * 60;
+}
+
 date::sys_seconds parse_timestamp(std::string_view s) {
   for (auto const* fmt : {"%FT%T%Ez", "%FT%TZ", "%FT%T"}) {
     auto in = std::istringstream{std::string{s}};
     auto t = date::sys_seconds{};
     if ((in >> date::parse(fmt, t)) &&
         in.peek() == std::char_traits<char>::eof()) {
+      if (fmt == std::string_view{"%FT%T%Ez"} && !valid_utc_offset(s)) {
+        throw std::invalid_argument{"invalid extract timestamp"};
+      }
       return t;
     }
   }

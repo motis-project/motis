@@ -133,9 +133,10 @@ Agencies, route IDs, attributes, areas, and ticketing links that no kept trip
 or stop uses are removed, as are the fares and tags of feeds with no service
 left in the boxes.
 
-Use the **exact same MOTIS build** to read the output. HTTP downloads use the
-same binary layout as imported data, but do not preserve padding or unused
-storage bytes. `tt.bin` is not a stable interchange format. To serve the
+Use the **exact same MOTIS build** to read the output. Extracts use the same
+binary layout as imported data, but zero their padding and unused storage
+bytes, so the CLI and HTTP produce identical `tt.bin` and `tags.bin` files for
+the same boxes. `tt.bin` is not a stable interchange format. To serve the
 output with MOTIS, supply your own `config.yml` with at least one timetable
 dataset entry, `railviz: false`,
 `with_shapes: false`, and `geocoding: true` if the geocoder files were
