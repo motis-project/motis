@@ -97,7 +97,7 @@ std::string make_zip(nigiri::timetable const& tt,
   auto const tag_bytes = serialize_extract(*tags);
   add("tags.bin",
       {reinterpret_cast<char const*>(tag_bytes.data()), tag_bytes.size()});
-  emit_crop_metadata_and_geocoding(tt, data_path, add);
+  emit_crop_metadata_and_geocoding(tt, std::nullopt, add);
   auto* raw = static_cast<void*>(nullptr);
   auto size = std::size_t{0};
   utl::verify(mz_zip_writer_finalize_heap_archive(&zip, &raw, &size),

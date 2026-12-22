@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string_view>
 
 #include "motis/fwd.h"
@@ -12,7 +13,7 @@ bool has_crop_geocoding(std::filesystem::path const& data_path);
 
 void emit_crop_metadata_and_geocoding(
     nigiri::timetable const&,
-    std::filesystem::path const& data_path,
+    std::optional<std::filesystem::path> const& base_geocoding_dir,
     std::function<void(char const*, std::string_view)> const& emit);
 
 }  // namespace motis

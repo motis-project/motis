@@ -3219,6 +3219,8 @@ paths:
         stops. Enlarge the boxes on the client to include nearby connections.
         With no `format` specified, the response is ZIP if the source has
         geocoding data, otherwise it is a standalone tt.bin.
+        ZIP geocoding indexes transit stops only. Importer filenames and
+        source line numbers are omitted from the timetable.
       parameters:
         - name: min
           in: query
@@ -3254,7 +3256,7 @@ paths:
             format: date-time
         - name: format
           in: query
-          description: Request a raw timetable (tt) or a bundle (zip). A ZIP built without an OSM geocoder indexes transit stops only.
+          description: Request a raw timetable (tt) or a bundle (zip). A ZIP indexes transit stops only.
           schema:
             type: string
             enum: [tt, zip]

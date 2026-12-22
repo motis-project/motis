@@ -72,7 +72,7 @@ int crop(int ac, char** av) {
       file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
       file.close();
     };
-    emit_crop_metadata_and_geocoding(tt, input, write);
+    emit_crop_metadata_and_geocoding(tt, input / "adr", write);
     fmt::println(
         "Locations: {} -> {}; routes: {} -> {}; transports: {} -> {}; "
         "trips: {} -> {}; stop times: {}; tt.bin: {} -> {} bytes",

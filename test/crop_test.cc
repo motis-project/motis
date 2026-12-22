@@ -214,7 +214,12 @@ TEST(crop, parse_boxes_and_window) {
 }
 
 TEST(crop, extract_http_contract) {
-  auto const tt = load_crop_fixture();
+  auto tt = load_crop_fixture();
+  auto const importer_path = std::string_view{"/private/import/stop_times.txt"};
+  auto const source = tt.register_source_file(importer_path);
+  for (auto& dbg : tt.trip_debug_) {
+    dbg = {source, 42U, 43U};
+  }
   auto const endpoint = ep::extract{.tt_ = tt,
                                     .data_path_ = {},
                                     .max_boxes_ = 16U,
@@ -244,9 +249,19 @@ TEST(crop, extract_http_contract) {
             "application/octet-stream");
   EXPECT_EQ(raw[boost::beast::http::field::content_disposition],
             "attachment; filename=\"tt.bin\"");
+  EXPECT_EQ(raw.body().find(importer_path), std::string::npos);
   auto bytes = cista::byte_buf{begin(raw.body()), end(raw.body())};
   auto const extracted =
       cista::deserialize<n::timetable, cista::kDefaultMode>(bytes);
+  ASSERT_NE(extracted, nullptr);
+  EXPECT_EQ(extracted->source_file_names_.size(), 1U);
+  ASSERT_FALSE(extracted->trip_debug_.empty());
+  for (auto const& dbg : extracted->trip_debug_) {
+    EXPECT_EQ(extracted->source_file_names_[dbg.source_file_idx_].view(),
+              "<extract>");
+    EXPECT_EQ(dbg.line_number_from_, 0U);
+    EXPECT_EQ(dbg.line_number_to_, 0U);
+  }
   EXPECT_TRUE(find(*extracted, "B"));
   EXPECT_TRUE(find(*extracted, "X"));
 }

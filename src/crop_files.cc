@@ -1,7 +1,5 @@
 #include "motis/crop_files.h"
 
-#include <optional>
-
 #include "adr/adr.h"
 #include "adr/area_database.h"
 #include "adr/typeahead.h"
@@ -26,16 +24,17 @@ bool has_crop_geocoding(fs::path const& data_path) {
 
 void emit_crop_metadata_and_geocoding(
     nigiri::timetable const& tt,
-    fs::path const& data_path,
+    std::optional<fs::path> const& base_geocoding_dir,
     std::function<void(char const*, std::string_view)> const& emit) {
-  auto const dir = data_path / "adr";
-  auto const has_base = fs::exists(dir / "t.bin");
+  auto const has_base =
+      base_geocoding_dir && fs::exists(*base_geocoding_dir / "t.bin");
   auto areas =
       has_base
-          ? std::optional<adr::area_database>{std::in_place, dir,
+          ? std::optional<adr::area_database>{std::in_place,
+                                              *base_geocoding_dir,
                                               cista::mmap::protection::READ}
           : std::nullopt;
-  auto index = has_base ? adr::read(dir / "t.bin")
+  auto index = has_base ? adr::read(*base_geocoding_dir / "t.bin")
                         : cista::wrapped<adr::typeahead>{
                               cista::raw::make_unique<adr::typeahead>()};
   auto const cleanup = utl::finally{[&] {

@@ -124,9 +124,11 @@ The CLI writes `tt.bin`, `tags.bin`, forward geocoding data, and binary
 version metadata. HTTP returns those files in a ZIP when source geocoding
 data is available, and otherwise returns a raw `tt.bin`. Use `format=zip`
 to explicitly request a ZIP or `format=tt` to always get just the timetable.
-The geocoder is rebuilt against the extracted stops, using the original OSM
-address index if it is available; otherwise, it indexes transit stops only.
-The OSM address index itself is not geographically cropped.
+The HTTP geocoder is rebuilt against the extracted stops and indexes transit
+stops only. The CLI geocoder is rebuilt against the extracted stops, using
+the original OSM address index if it is available; otherwise, it indexes
+transit stops only. The OSM address index itself is not geographically
+cropped. Neither extract includes importer filenames or source line numbers.
 
 Use the **exact same MOTIS build** to read the output. HTTP downloads use the
 same binary layout as imported data, but do not preserve padding or unused

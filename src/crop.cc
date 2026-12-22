@@ -352,7 +352,8 @@ n::timetable crop(n::timetable const& tt,
   out.n_sources_ = tt.n_sources_;
   out.categories_ = tt.categories_;
   out.route_ids_ = tt.route_ids_;
-  out.source_file_names_ = tt.source_file_names_;
+  // Keep timetable::dbg usable without exporting importer paths.
+  auto const redacted_source = out.register_source_file("<extract>");
   out.attributes_ = tt.attributes_;
   out.attribute_combinations_ = tt.attribute_combinations_;
   out.providers_ = tt.providers_;
@@ -395,7 +396,7 @@ n::timetable crop(n::timetable const& tt,
           out.trip_id_strings_.emplace_back(tt.trip_id_strings_[old]);
           out.trip_id_src_.push_back(tt.trip_id_src_[old]);
           out.trip_route_id_.push_back(tt.trip_route_id_[old]);
-          out.trip_debug_.push_back(tt.trip_debug_[old]);
+          out.trip_debug_.push_back({redacted_source, 0U, 0U});
           out.trip_short_names_.push_back(tt.trip_short_names_[old]);
           out.trip_display_names_.push_back(tt.trip_display_names_[old]);
           ctx.trip_ticketing_identifier_.emplace_back(
