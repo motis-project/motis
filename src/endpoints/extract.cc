@@ -98,8 +98,7 @@ std::string make_zip(nigiri::timetable const& tt,
   auto const tags = cista::mmap{(data_path / "tags.bin").string().c_str(),
                                 cista::mmap::protection::READ};
   add("tags.bin", tags.view());
-  add("meta/tt.json", to_str(meta_t{n_version()}));
-  emit_crop_geocoding(tt, data_path, add);
+  emit_crop_metadata_and_geocoding(tt, data_path, add);
   auto* raw = static_cast<void*>(nullptr);
   auto size = std::size_t{0};
   utl::verify(mz_zip_writer_finalize_heap_archive(&zip, &raw, &size),

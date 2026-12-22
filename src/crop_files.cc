@@ -25,7 +25,7 @@ bool has_crop_geocoding(fs::path const& data_path) {
   return fs::exists(dir / "t.bin") || fs::exists(dir / "t_ext.bin");
 }
 
-void emit_crop_geocoding(
+void emit_crop_metadata_and_geocoding(
     nigiri::timetable const& tt,
     fs::path const& data_path,
     std::function<void(char const*, std::string_view)> const& emit) {
@@ -58,6 +58,7 @@ void emit_crop_geocoding(
     auto const bytes = cista::serialize<cista::kDefaultMode>(value);
     emit(name, {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
   };
+  emit("meta/tt.json", to_str(meta_t{n_version()}));
   serialize("adr/t_ext.bin", *index);
   serialize("adr/location_extra_place.bin", mapping);
   emit("meta/adr.json", to_str(meta_t{adr_version()}));
