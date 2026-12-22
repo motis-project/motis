@@ -61,7 +61,7 @@
 [tg]
   url=git@github.com:triptix-tech/tg.git
   branch=main
-  commit=4ca97d2666c921357c41447e9e92f65794c60a7e
+  commit=bb7f74e8a0f4c1545f37f11e7c198f32f8d0126a
 [tiles]
   url=git@github.com:motis-project/tiles.git
   branch=master
