@@ -111,12 +111,13 @@
 
 	let debug = $state(false);
 	let id = $state<string>();
+	let debugBounds = $derived(
+		debug && bounds && zoom > 15 ? maplibregl.LngLatBounds.convert(bounds) : null
+	);
 	let fps = $derived(
 		id && bounds && debug ? transfers<false>({ query: { id } }).then((x) => x.data) : undefined
 	);
-	let matches = $derived(
-		bounds && debug && zoom > 15 ? getMatches(maplibregl.LngLatBounds.convert(bounds)) : undefined
-	);
+	let matches = $derived(debugBounds ? getMatches(debugBounds) : undefined);
 	let flex = $derived(
 		bounds && debug ? getFlex(maplibregl.LngLatBounds.convert(bounds)) : undefined
 	);
@@ -134,22 +135,33 @@
 	};
 
 	let graph = $state<null | GeoJsonType>(null);
+	$effect(() => {
+		if (!debugBounds) {
+			graph = null;
+			return;
+		}
+
+		let active = true;
+		getGraph(debugBounds, level).then((response: GeoJsonType) => {
+			if (active) {
+				graph = response;
+			}
+		});
+
+		return () => {
+			active = false;
+		};
+	});
+
 	let elevators = $state<null | GeoJsonType>(null);
 	$effect(() => {
-		if (!debug || !bounds || zoom <= 15) {
-			graph = null;
+		if (!debugBounds) {
 			elevators = null;
 			return;
 		}
 
 		let active = true;
-		const mapBounds = maplibregl.LngLatBounds.convert(bounds);
-		getGraph(mapBounds, level).then((response: GeoJsonType) => {
-			if (active) {
-				graph = response;
-			}
-		});
-		getElevators(mapBounds).then((response: GeoJsonType) => {
+		getElevators(debugBounds).then((response: GeoJsonType) => {
 			if (active) {
 				elevators = response;
 			}
