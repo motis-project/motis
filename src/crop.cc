@@ -305,19 +305,19 @@ n::timetable crop(n::timetable const& tt,
     if (last - first < 2) {
       continue;
     }
+    auto const n_stops = static_cast<std::uint64_t>(last - first);
     auto& slice = routes[r];
     for (auto const t : tt.route_transport_ranges_[r]) {
       if ((tt.bitfields_[tt.transport_traffic_days_[t]] & mask).any()) {
-        auto const route_stop_times = static_cast<std::uint64_t>(last - first);
         if (opts.max_stop_times_ &&
-            (route_stop_times > *opts.max_stop_times_ ||
-             stop_times > *opts.max_stop_times_ - route_stop_times)) {
+            (n_stops > *opts.max_stop_times_ ||
+             stop_times > *opts.max_stop_times_ - n_stops)) {
           throw crop_budget_exceeded{
               "extract exceeds the stop time budget: use smaller boxes or a "
               "shorter time window, or raise 'extract_max_stop_times' in "
               "config.yml"};
         }
-        stop_times += route_stop_times;
+        stop_times += n_stops;
         slice.transports_.push_back(t);
       }
     }
