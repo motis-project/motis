@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <utility>
 #include <variant>
@@ -757,40 +758,33 @@ void remove_slower_than_fastest_direct(nr::query& q) {
     return;
   }
 
-  constexpr auto const kMaxDuration =
-      n::duration_t{std::numeric_limits<n::duration_t::rep>::max()};
+  auto const min_duration = [](auto const& offsets, auto const& td_offsets) {
+    auto min = n::duration_t::max();
+    for (auto const& o : offsets | std::views::values) {
+      min = std::min(min, o.duration());
+    }
+    for (auto const& o : td_offsets | std::views::values | std::views::join) {
+      min = std::min(min, o.duration());
+    }
+    return min;
+  };
 
-  auto const worse_than_fastest_direct = [&](n::duration_t const min) {
-    return [&, min](auto const& o) {
+  auto const prune = [&](auto& offsets, auto& td_offsets,
+                         n::duration_t const other_min) {
+    auto const is_slower = [&](auto const& o) {
       return o.duration() < nigiri::kTdFootpathBan &&
-             o.duration() + min >= q.fastest_direct_;
+             o.duration() + other_min >= *q.fastest_direct_;
     };
-  };
-  auto const get_min_duration = [&](auto&& x) {
-    return x.empty() ? kMaxDuration
-                     : utl::min_element(x, [](auto&& a, auto&& b) {
-                         return a.duration() < b.duration();
-                       })->duration();
+    std::erase_if(offsets, [&](auto const& e) { return is_slower(e.second); });
+    for (auto& [_, v] : td_offsets) {
+      utl::erase_if(v, is_slower);
+    }
   };
 
-  auto min_start = get_min_duration(q.start_);
-  for (auto const& [_, v] : q.td_start_) {
-    min_start = std::min(min_start, get_min_duration(v));
-  }
-
-  auto min_dest = get_min_duration(q.destination_);
-  for (auto const& [_, v] : q.td_dest_) {
-    min_dest = std::min(min_dest, get_min_duration(v));
-  }
-
-  utl::erase_if(q.start_, worse_than_fastest_direct(min_dest));
-  utl::erase_if(q.destination_, worse_than_fastest_direct(min_start));
-  for (auto& [k, v] : q.td_start_) {
-    utl::erase_if(v, worse_than_fastest_direct(min_dest));
-  }
-  for (auto& [k, v] : q.td_dest_) {
-    utl::erase_if(v, worse_than_fastest_direct(min_start));
-  }
+  auto const min_start = min_duration(q.start_, q.td_start_);
+  auto const min_dest = min_duration(q.destination_, q.td_dest_);
+  prune(q.start_, q.td_start_, min_dest);
+  prune(q.destination_, q.td_dest_, min_start);
 }
 
 constexpr auto const kMaxEstimatedDirectDistance = 500.0;
@@ -1282,6 +1276,12 @@ api::plan_response routing::route(api::plan_params const& query,
         std::min(static_cast<std::size_t>(
                      std::max(query.numLegAlternatives_, std::int64_t{0})),
                  std::size_t{config_.get_limits().plan_max_leg_alternatives_});
+    auto direct_cache = n::routing::direct_cache{};
+    auto const alternatives = num_leg_alternatives > 0
+                                  ? alternatives_context{query_alternatives{
+                                        q_for_alts, num_leg_alternatives,
+                                        query.arriveBy_, direct_cache}}
+                                  : alternatives_context{};
     auto fares_time = std::chrono::nanoseconds{0};
     auto itineraries = utl::to_vec(
         journeys, [&, cache = street_routing_cache_t{}](auto&& j) mutable {
@@ -1298,12 +1298,7 @@ api::plan_response routing::route(api::plan_params const& query,
               max_matching_distance, api_version,
               query.ignorePreTransitRentalReturnConstraints_,
               query.ignorePostTransitRentalReturnConstraints_, query.language_,
-              true,
-              num_leg_alternatives > 0
-                  ? alternatives_context{query_alternatives{
-                        q_for_alts, num_leg_alternatives, query.arriveBy_}}
-                  : alternatives_context{},
-              &fares_time, one_to_many_view{&otm_searches});
+              true, alternatives, &fares_time, one_to_many_view{&otm_searches});
           if (is_mc) {
             itinerary.criteria_ = api::ItineraryCriteria{
                 .nonTransit_ = criteria.non_transit_

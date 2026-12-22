@@ -503,10 +503,10 @@ api::Itinerary journey_to_response(
                                        std::size_t const j_leg_idx) {
     leg.alternatives_ = utl::visit(
         alternatives, render_alternatives, [&](query_alternatives const& a) {
-          return render_alternatives(
-              n::routing::get_leg_alternatives(tt, rtt, a.query_, j, j_leg_idx,
-                                               a.num_alternatives_),
-              a.arrive_by_);
+          return render_alternatives(n::routing::get_leg_alternatives(
+                                         tt, rtt, a.query_, j, j_leg_idx,
+                                         a.num_alternatives_, a.direct_cache_),
+                                     a.arrive_by_);
         });
   };
 

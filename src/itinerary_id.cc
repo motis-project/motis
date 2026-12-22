@@ -712,7 +712,7 @@ api::Itinerary reconstruct_itinerary(
 
     // For offset legs:
     // all offsets for alternative lookup
-    std::vector<n::routing::offset> offsets_{};
+    n::routing::offset_map_t offsets_{};
     n::routing::td_offsets_t td_offsets_{};
 
     // ODM / ride sharing, or consecutive non-transit legs (ODM wait at stop).
@@ -854,7 +854,7 @@ api::Itinerary reconstruct_itinerary(
 
     auto q = n::routing::query{};
     q.prf_idx_ = safe_prf_idx;
-    auto const offs = std::vector<n::routing::offset>{
+    auto const offs = n::routing::offset_map_t{
         {change_location(*next, false), n::duration_t{0}, kWalkTransportMode}};
 
     auto const fp_leg = n::routing::lookup_footpath(
@@ -949,12 +949,16 @@ api::Itinerary reconstruct_itinerary(
     auto const next_dep =
         has_next_transit ? legs[i + 2U].transit_->dep_time_ : jl.arr_time_;
 
+    auto const direct_candidates =
+        n::routing::get_direct_candidates(stop_times_ep.tt_, rt.rtt_.get(), q);
+
     // First transit leg with a successor:
     // Search backward from the next leg's departure.
     if (!has_prev_transit && has_next_transit) {
       return n::routing::get_leg_alternatives(
-          stop_times_ep.tt_, rt.rtt_.get(), q, n::direction::kBackward,
-          next_dep, std::nullopt, original, prev, next, num_leg_alternatives);
+          stop_times_ep.tt_, rt.rtt_.get(), q, direct_candidates,
+          n::direction::kBackward, next_dep, std::nullopt, original, prev, next,
+          num_leg_alternatives);
     }
 
     // Intermediate / single / last transit leg:
@@ -975,7 +979,8 @@ api::Itinerary reconstruct_itinerary(
       return jl.dep_time_;
     }();
     return n::routing::get_leg_alternatives(
-        stop_times_ep.tt_, rt.rtt_.get(), q, n::direction::kForward, prev_arr,
+        stop_times_ep.tt_, rt.rtt_.get(), q, direct_candidates,
+        n::direction::kForward, prev_arr,
         has_next_transit ? std::optional{next_dep} : std::nullopt, original,
         prev, next, num_leg_alternatives);
   };
