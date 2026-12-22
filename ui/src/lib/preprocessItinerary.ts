@@ -3,11 +3,11 @@ import type {
 	Leg,
 	Place,
 	PlanResponse,
+	RequestResult,
 	Error as ApiError
 } from '@motis-project/motis-client';
 import type { Location } from '$lib/Location';
 import polyline from '@mapbox/polyline';
-import type { RequestResult } from '@hey-api/client-fetch';
 
 export const joinInterlinedLegs = (legs: Leg[]): Leg[] => {
 	const joinedLegs: Leg[] = [];

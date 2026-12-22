@@ -4,7 +4,8 @@
 		type StopTime,
 		stoptimes,
 		type StoptimesError,
-		type StoptimesResponse
+		type StoptimesResponse,
+		type RequestResult
 	} from '@motis-project/motis-client';
 	import { LoaderCircle, ArrowRight, CircleX } from '@lucide/svelte';
 	import ErrorMessage from '$lib/ErrorMessage.svelte';
@@ -13,7 +14,6 @@
 	import { PagedEntries } from '$lib/PagedEntries.svelte';
 	import Route from '$lib/Route.svelte';
 	import { language, t } from '$lib/i18n/translation';
-	import type { RequestResult } from '@hey-api/client-fetch';
 	import { isRealtime, onClickTrip } from '$lib/utils';
 	import { normalizedContains } from '$lib/normalizedContains';
 	import { getModeLabel } from './map/getModeLabel';

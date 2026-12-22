@@ -62,7 +62,6 @@
 		"@deck.gl/core": "~9.4.0",
 		"@deck.gl/layers": "~9.4.0",
 		"@deck.gl/maplibre": "^9.4.0",
-		"@hey-api/client-fetch": "^0.4.4",
 		"@lucide/svelte": "^0.548.0",
 		"@mapbox/polyline": "^1.2.1",
 		"@motis-project/motis-client": "workspace:^",
