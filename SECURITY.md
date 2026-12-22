@@ -21,8 +21,9 @@ credentials and personal data. Do not attach private feeds.
 ## Scope and versions
 
 This policy covers MOTIS and its official releases, including the HTTP API,
-web UI, and data importers. If the issue is specific to a deployment, contact
-its operator. Only test instances you run or have permission to test.
+web UI, data importers, and handling of real-time feeds such as GTFS-RT, SIRI,
+and GBFS. If the issue is specific to a deployment, contact its operator.
+Only test instances you run or have permission to test.
 
 Please check the [latest release](https://github.com/motis-project/motis/releases/latest)
 if possible. You can still report issues in older versions, but fixes may not
