@@ -7,8 +7,6 @@
 #include "adr/typeahead.h"
 
 #include "cista/free_self_allocated.h"
-#include "cista/io.h"
-#include "cista/serialization.h"
 #include "utl/raii.h"
 
 #include "nigiri/special_stations.h"
@@ -16,6 +14,7 @@
 
 #include "motis/adr_extend_tt.h"
 #include "motis/hashes.h"
+#include "motis/serialize_extract.h"
 
 namespace motis {
 namespace fs = std::filesystem;
@@ -54,8 +53,8 @@ void emit_crop_metadata_and_geocoding(
       index->build_ngram_index();
     }
   }
-  auto const serialize = [&](char const* name, auto& value) {
-    auto const bytes = cista::serialize<cista::kDefaultMode>(value);
+  auto const serialize = [&](char const* name, auto const& value) {
+    auto const bytes = serialize_extract(value);
     emit(name, {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
   };
   emit("meta/tt.json", to_str(meta_t{n_version()}));

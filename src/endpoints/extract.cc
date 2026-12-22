@@ -10,9 +10,6 @@
 #include "net/too_many_exception.h"
 #include "net/web_server/responses.h"
 
-#include "cista/io.h"
-#include "cista/mmap.h"
-#include "cista/serialization.h"
 #include "utl/raii.h"
 #include "utl/verify.h"
 
@@ -20,7 +17,8 @@
 
 #include "motis/crop.h"
 #include "motis/crop_files.h"
-#include "motis/hashes.h"
+#include "motis/serialize_extract.h"
+#include "motis/tag_lookup.h"
 
 namespace motis::ep {
 namespace {
@@ -95,9 +93,10 @@ std::string make_zip(nigiri::timetable const& tt,
                 "cannot add {} to extract ZIP", name);
   };
   add("tt.bin", timetable);
-  auto const tags = cista::mmap{(data_path / "tags.bin").string().c_str(),
-                                cista::mmap::protection::READ};
-  add("tags.bin", tags.view());
+  auto const tags = tag_lookup::read(data_path / "tags.bin");
+  auto const tag_bytes = serialize_extract(*tags);
+  add("tags.bin",
+      {reinterpret_cast<char const*>(tag_bytes.data()), tag_bytes.size()});
   emit_crop_metadata_and_geocoding(tt, data_path, add);
   auto* raw = static_cast<void*>(nullptr);
   auto size = std::size_t{0};
@@ -138,7 +137,7 @@ net::reply extract::operator()(net::route_request const& req, bool) const {
       throw net::too_many_exception{e.what()};
     }
   }();
-  auto const bytes = cista::serialize<cista::kDefaultMode>(tt);
+  auto const bytes = serialize_extract(tt);
   auto const view = std::string_view{
       reinterpret_cast<char const*>(bytes.data()), bytes.size()};
   auto res = net::web_server::string_res_t{http::status::ok, req.version()};

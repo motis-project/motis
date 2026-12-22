@@ -1,4 +1,8 @@
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <set>
+#include <span>
 
 #include "gtest/gtest.h"
 
@@ -17,6 +21,7 @@
 
 #include "motis/crop.h"
 #include "motis/endpoints/extract.h"
+#include "motis/serialize_extract.h"
 
 namespace motis {
 namespace {
@@ -246,6 +251,80 @@ TEST(crop, extract_http_contract) {
   EXPECT_TRUE(find(*extracted, "X"));
 }
 
+TEST(crop, extract_serialization_zeros_unused_storage) {
+  struct record {
+    std::uint8_t code_;
+    std::uint32_t count_;
+  };
+  struct sample {
+    cista::raw::vector<record> records_;
+    cista::raw::hash_map<std::uint32_t, std::uint32_t> lookup_;
+    cista::optional<std::uint32_t> limit_;
+  };
+
+  auto input = sample{};
+  input.records_.push_back({3U, 17U});
+  auto const padding = [](auto bytes) {
+    return bytes.subspan(sizeof(record::code_),
+                         offsetof(record, count_) - sizeof(record::code_));
+  };
+  std::ranges::fill(padding(std::as_writable_bytes(std::span{input.records_})),
+                    std::byte{0xA5});
+  for (auto i = 0U; i != 12U; ++i) {
+    input.lookup_[i] = i + 1U;
+  }
+  input.lookup_.erase(6U);
+  input.limit_ = 135U;
+
+  auto bytes = serialize_extract(input);
+  auto const& output = *cista::deserialize<sample, cista::kDefaultMode>(bytes);
+  ASSERT_EQ(output.records_.size(), 1U);
+  EXPECT_EQ(output.records_[0].code_, 3U);
+  EXPECT_EQ(output.records_[0].count_, 17U);
+  EXPECT_TRUE(
+      std::ranges::all_of(padding(std::as_bytes(std::span{output.records_})),
+                          [](auto byte) { return byte == std::byte{0}; }));
+  EXPECT_EQ(output.limit_.value(), 135U);
+  EXPECT_EQ(output.lookup_.size(), 11U);
+  auto const found = output.lookup_.find(7U);
+  ASSERT_NE(found, output.lookup_.end());
+  EXPECT_EQ(found->second, 8U);
+  EXPECT_EQ(output.lookup_.find(6U), output.lookup_.end());
+
+  auto const& map = output.lookup_;
+  using map_type = std::decay_t<decltype(map)>;
+  ASSERT_GT(map.capacity_, map.size_);
+  for (auto i = 0U; i != map.capacity_; ++i) {
+    if (!map_type::is_full(map.ctrl_[i])) {
+      auto const* slot = reinterpret_cast<std::byte const*>(map.entries_ + i);
+      EXPECT_TRUE(
+          std::ranges::all_of(std::span{slot, sizeof(*map.entries_)},
+                              [](auto byte) { return byte == std::byte{0}; }));
+    }
+  }
+}
+
+TEST(crop, extract_serialization_preserves_spatial_index) {
+  using tree_type = decltype(n::timetable::locations::rtree_);
+  auto tree = tree_type{};
+  auto const expected = std::set<n::location_idx_t>{
+      n::location_idx_t{68U}, n::location_idx_t{69U}, n::location_idx_t{70U}};
+  for (auto i = 0U; i != 100U; ++i) {
+    auto const point = tree_type::coord_t{static_cast<float>(i), 0.0F};
+    tree.insert(point, point, n::location_idx_t{i});
+  }
+  auto bytes = serialize_extract(tree);
+  auto const& output =
+      *cista::deserialize<tree_type, cista::kDefaultMode>(bytes);
+  auto actual = std::set<n::location_idx_t>{};
+  output.search({68.0F, 0.0F}, {70.0F, 0.0F},
+                [&](auto const&, auto const&, auto idx) {
+                  actual.insert(idx);
+                  return true;
+                });
+  EXPECT_EQ(actual, expected);
+}
+
 TEST(crop, keeps_only_the_box) {
   auto const full = load_crop_fixture();
   auto const tt = crop(full, {{kBox}});
@@ -351,8 +430,8 @@ TEST(crop, routing_matches_full_timetable) {
 TEST(crop, qualified_transfer_legs_match_after_roundtrip) {
   auto const full = load_transfer_fixture();
   auto stats = crop_stats{};
-  auto tt = crop(full, {{kBox}}, &stats);
-  auto bytes = cista::serialize<cista::kDefaultMode>(tt);
+  auto const tt = crop(full, {{kBox}}, &stats);
+  auto bytes = serialize_extract(tt);
   auto const extracted =
       cista::deserialize<n::timetable, cista::kDefaultMode>(bytes);
   ASSERT_NE(extracted, nullptr);

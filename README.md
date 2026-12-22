@@ -128,9 +128,11 @@ The geocoder is rebuilt against the extracted stops, using the original OSM
 address index if it is available; otherwise, it indexes transit stops only.
 The OSM address index itself is not geographically cropped.
 
-Use the **exact same MOTIS build** to read the output. `tt.bin` is not a
-stable interchange format. To serve the output with MOTIS, supply your own
-`config.yml` with at least one timetable dataset entry, `railviz: false`,
+Use the **exact same MOTIS build** to read the output. HTTP downloads use the
+same binary layout as imported data, but do not preserve padding or unused
+storage bytes. `tt.bin` is not a stable interchange format. To serve the
+output with MOTIS, supply your own `config.yml` with at least one timetable
+dataset entry, `railviz: false`,
 `with_shapes: false`, and `geocoding: true` if the geocoder files were
 included. The extract does not
 include street routing, tiles, reverse geocoding, trip shapes, or real-time
