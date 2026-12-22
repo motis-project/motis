@@ -117,8 +117,8 @@ net::reply extract::operator()(net::route_request const& req, bool) const {
 
   // Fail fast instead of queueing: each extract holds a rebuilt timetable and
   // its serialized copies in memory.
-  if (active_->fetch_add(1U) >= max_concurrent_) {
-    active_->fetch_sub(1U);
+  if (active_extracts_->fetch_add(1U) >= max_concurrent_) {
+    active_extracts_->fetch_sub(1U);
     auto res = net::string_response(
         req, R"({"error":"too many concurrent extract requests, retry later"})",
         http::status::too_many_requests);
@@ -126,7 +126,7 @@ net::reply extract::operator()(net::route_request const& req, bool) const {
     res.keep_alive(req.keep_alive());
     return res;
   }
-  auto const release = utl::finally{[&] { active_->fetch_sub(1U); }};
+  auto const release = utl::finally{[&] { active_extracts_->fetch_sub(1U); }};
 
   auto const zipped =
       format == extract_format::kZip ||

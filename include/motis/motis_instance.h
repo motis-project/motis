@@ -131,14 +131,12 @@ struct motis_instance {
     GET<ep::trips>("/api/v6/map/trips", d);
     if (d.tt_ != nullptr) {
       auto const limits = c.get_limits();
-      qr_.route(
-          "GET", "/api/v1/extract",
-          ep::extract{.tt_ = *d.tt_,
-                      .data_path_ = d.path_,
-                      .max_boxes_ = limits.extract_max_boxes_,
-                      .max_concurrent_ = limits.extract_max_concurrent_,
-                      .max_stop_times_ = limits.extract_max_stop_times_,
-                      .active_ = std::make_shared<std::atomic<unsigned>>(0U)});
+      qr_.route("GET", "/api/v1/extract",
+                ep::extract{.tt_ = *d.tt_,
+                            .data_path_ = d.path_,
+                            .max_boxes_ = limits.extract_max_boxes_,
+                            .max_concurrent_ = limits.extract_max_concurrent_,
+                            .max_stop_times_ = limits.extract_max_stop_times_});
     }
     GET<ep::stops>("/api/v1/map/stops", d);
     GET<ep::stops>("/api/v6/map/stops", d);

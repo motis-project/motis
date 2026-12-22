@@ -313,21 +313,21 @@ TEST(crop, extract_limits) {
 
   endpoint.max_stop_times_ = stats.stop_times_ - 1U;
   EXPECT_THROW(endpoint(request(box), false), net::too_many_exception);
-  EXPECT_EQ(*endpoint.active_, 0U);
+  EXPECT_EQ(*endpoint.active_extracts_, 0U);
 
   endpoint.max_stop_times_ = stats.stop_times_;
-  *endpoint.active_ = 1U;
+  *endpoint.active_extracts_ = 1U;
   auto const busy = endpoint(request(box), false);
   auto const& rejected = std::get<net::web_server::string_res_t>(busy);
   EXPECT_EQ(rejected.result(), boost::beast::http::status::too_many_requests);
   EXPECT_EQ(rejected[boost::beast::http::field::retry_after], "5");
-  EXPECT_EQ(*endpoint.active_, 1U);
+  EXPECT_EQ(*endpoint.active_extracts_, 1U);
 
-  *endpoint.active_ = 0U;
+  *endpoint.active_extracts_ = 0U;
   auto const ok = endpoint(request(box + "&format=tt"), false);
   EXPECT_EQ(std::get<net::web_server::string_res_t>(ok).result(),
             boost::beast::http::status::ok);
-  EXPECT_EQ(*endpoint.active_, 0U);
+  EXPECT_EQ(*endpoint.active_extracts_, 0U);
 }
 
 TEST(crop, routing_matches_full_timetable) {
