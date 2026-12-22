@@ -9,7 +9,7 @@
 [cista]
   url=git@github.com:felixguendling/cista.git
   branch=master
-  commit=f89fd090dadf63db8b6aa651c20336eea7186464
+  commit=90a98c6ef27e82553afd168e1c4e7414570b2d3b
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
@@ -37,7 +37,7 @@
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=18bf63c29457e78761428c1383bc5abbe78235ae
+  commit=78c00287a68fdf422290dc4563033f58c45cc6a3
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
