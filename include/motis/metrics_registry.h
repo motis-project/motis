@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <map>
-#include <mutex>
 #include <vector>
 
 #include "prometheus/counter.h"
@@ -81,7 +80,6 @@ struct metrics_registry {
   prometheus::Family<prometheus::Counter>& gbfs_skipped_entries_total_;
   prometheus::Gauge& gpu_rt_timetable_;
 
-  std::mutex running_trips_mutex_;
   std::map<std::pair<std::uint32_t, std::uint8_t>, running_trips_metrics>
       running_trips_by_provider_clasz_;
 

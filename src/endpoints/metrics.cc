@@ -5,7 +5,6 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
-#include <mutex>
 #include <optional>
 
 #include "fmt/ostream.h"
@@ -274,7 +273,11 @@ void update_all_runs_metrics(nigiri::timetable const& tt,
       }
     }
   }
+}
 
+void update_timetable_metrics(nigiri::timetable const& tt,
+                              tag_lookup const& tags,
+                              metrics_registry& metrics) {
   if (metrics.timetable_first_day_timestamp_.Collect().empty()) {
     auto const m = get_metrics(tt);
     constexpr auto const kEndOfDay =
@@ -300,13 +303,14 @@ void update_all_runs_metrics(nigiri::timetable const& tt,
 
 net::reply metrics::operator()(net::route_request const& req, bool) const {
   utl::verify(metrics_ != nullptr, "no metrics initialized");
-  auto const lock = std::scoped_lock{metrics_->running_trips_mutex_};
+  auto running_trips = metrics_registry{};
   auto const rt = std::atomic_load(&rt_);
   if (tt_ != nullptr && tags_ != nullptr) {
     update_all_runs_metrics(
-        *tt_, rt->rtt_.get(), *tags_, *metrics_,
+        *tt_, rt->rtt_.get(), *tags_, running_trips,
         std::chrono::time_point_cast<n::unixtime_t::duration>(
             now_.value_or(std::chrono::system_clock::now())));
+    update_timetable_metrics(*tt_, *tags_, *metrics_);
   }
   if (rt != nullptr && rt->rtt_ != nullptr) {
     metrics_->total_trips_with_realtime_count_.Set(
@@ -316,9 +320,18 @@ net::reply metrics::operator()(net::route_request const& req, bool) const {
                                            req.version()};
   res.insert(boost::beast::http::field::content_type,
              "text/plain; version=0.0.4");
-  set_response_body(
-      res, req,
-      prometheus::TextSerializer{}.Serialize(metrics_->registry_.Collect()));
+  auto families = metrics_->registry_.Collect();
+  auto const append = [&](auto const& family) {
+    auto const x = family.Collect();
+    families.insert(end(families), begin(x), end(x));
+  };
+  append(running_trips.current_trips_running_scheduled_count_);
+  append(running_trips.current_trips_running_scheduled_with_realtime_count_);
+  append(running_trips.current_trips_running_added_count_);
+  append(running_trips.current_trips_running_delay_minutes_);
+  append(running_trips.total_rt_events_delay_headway_count_);
+  append(running_trips.total_rt_events_count_);
+  set_response_body(res, req, prometheus::TextSerializer{}.Serialize(families));
   res.keep_alive(req.keep_alive());
   return res;
 }
