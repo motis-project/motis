@@ -9,7 +9,7 @@
 [cista]
   url=git@github.com:felixguendling/cista.git
   branch=master
-  commit=5e158bdffe1459389b89a0b739da59411ec26f3c
+  commit=4d944895df53532dda89415d2ffbf3880001dad9
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
@@ -17,7 +17,7 @@
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
-  commit=22410d4b1a73d7b1841837264c9632ddcbe5dbf6
+  commit=bd4ef9f711b146852e30e2fa68f5dbf9546d32bc
 [googletest]
   url=git@github.com:motis-project/googletest.git
   branch=master
@@ -49,7 +49,7 @@
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=master
-  commit=b787d10fd9399b833ba92d9555149f49d617a563
+  commit=e4ded94222072897fb33ae010f15a9bd15d6b198
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master
