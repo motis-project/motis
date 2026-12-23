@@ -24,6 +24,7 @@
 #include "adr/typeahead.h"
 
 #include "motis/timetable/clasz_to_mode.h"
+#include "motis/tt_location_rtree.h"
 #include "motis/types.h"
 
 namespace a = adr;
@@ -34,6 +35,14 @@ namespace motis {
 
 constexpr auto const kClaszMax =
     static_cast<std::underlying_type_t<n::clasz>>(n::kNumClasses);
+
+constexpr auto const kTrainMask = n::routing::to_mask(n::clasz::kHighSpeed) |
+                                  n::routing::to_mask(n::clasz::kLongDistance) |
+                                  n::routing::to_mask(n::clasz::kNight) |
+                                  n::routing::to_mask(n::clasz::kRegional) |
+                                  n::routing::to_mask(n::clasz::kSuburban);
+
+constexpr auto const kTrainStationRadius = 200.F;
 
 date::time_zone const* get_tz(n::timetable const& tt,
                               adr_ext const* ae,
@@ -51,42 +60,33 @@ date::time_zone const* get_tz(n::timetable const& tt,
   return nullptr;
 }
 
-void normalize(std::string& x) {
-  auto const replace_str = [&](std::string_view search,
-                               std::string_view replace) {
-    auto const pos = x.find(search);
-    if (pos != std::string::npos) {
-      x.replace(pos, search.size(), replace);
-    }
-  };
-
-  replace_str("Int.", "Hbf");
-
-  x = adr::normalize(x);
-
-  auto const removals = std::initializer_list<std::string_view>{
-      "tief", "oben",    "gleis", "platform", "gl",   "gare de",
-      "gare", "bahnhof", "bhf",   "strasse",  "gasse"};
-  for (auto const r : removals) {
-    auto const pos = x.find(r);
-    if (pos != std::string::npos) {
-      x.erase(pos, r.size());
-    }
-  }
-
-  auto const replacements =
-      std::initializer_list<std::pair<std::string_view, std::string_view>>{
-          {"flixtrain", "hbf"}, {"hauptbf", "hbf"},       {"haupt", "hbf"},
-          {"centrale", "hbf"},  {"station", "hbf"},       {"zob", "hbf"},
-          {"int", "hbf"},       {"international", "hbf"}, {"anleger", "fähre"}};
-  for (auto const& [search, replace] : replacements) {
-    replace_str(search, replace);
-  }
-}
-
 std::string normalize_name(std::string_view s) {
-  auto x = std::string{adr::normalize(s)};
-  normalize(x);
+  // Whole words that mark a station (or pier) or a stop next to it.
+  static auto const kStationWords = hash_set<std::string_view>{
+      "bahnhof",       "hauptbahnhof", "busbahnhof",
+      "bhf",           "bf",           "hbf",
+      "hauptbf",       "haupt",        "zob",
+      "p+r",           "flixtrain",    "anleger",
+      "fahre",         "fahranleger",  "schiffsanleger",
+      "schiffanleger", "station",      "stn",
+      "rail",          "railway",      "interchange",
+      "international", "int",          "central",
+      "centrale",      "centraal",     "gare",
+      "stazione",      "estacion",     "estacio",
+      "estacao",       "dworzec",      "pkp",
+      "nadrazi",       "stanica",      "zel",
+      "vasutallomas",  "asema",        "matkakeskus"};
+
+  auto x = std::string{};
+  adr::for_each_token(
+      adr::normalize(s),
+      [&](std::string_view token) {
+        if (!token.empty()) {
+          x.append(kStationWords.contains(token) ? "hbf" : token).append(" ");
+        }
+        return utl::continue_t::kContinue;
+      },
+      ' ', '-', ',', ';', '/', '(', ')', '.');
   return x;
 }
 
@@ -95,10 +95,6 @@ adr::score_t get_diff(std::string const& str1,
                       std::string const& str2,
                       std::vector<adr::sift_offset>& sift4_offset_arr) {
   if (str1.empty() && str2.empty()) {
-    return 0;
-  }
-
-  if (str1.contains("hbf") && str2.contains("hbf")) {
     return 0;
   }
 
@@ -124,6 +120,12 @@ adr::score_t get_diff(std::string const& str1,
       },
       ' ', '-');
 
+  std::erase(a, "hbf");
+  std::erase(b, "hbf");
+  if (a.size() > b.size()) {
+    std::swap(a, b);
+  }
+
   auto covered = std::uint32_t{};
   auto score = adr::score_t{0U};
 
@@ -136,7 +138,7 @@ adr::score_t get_diff(std::string const& str1,
       }
 
       auto const dist = std::min(
-          static_cast<adr::edit_dist_t>(std::max(a[i].size(), b[i].size())),
+          static_cast<adr::edit_dist_t>(std::max(a[i].size(), b[j].size())),
           adr::sift4(a[i], b[j], 3,
                      static_cast<adr::edit_dist_t>(
                          std::min(a[i].size(), b[j].size()) / 2U + 2U),
@@ -153,7 +155,7 @@ adr::score_t get_diff(std::string const& str1,
 
   for (auto j = 0U; j != b.size(); ++j) {
     if ((covered & (1U << j)) == 0U) {
-      score += b[j].size();
+      score += 0.5F * b[j].size();  // e.g. town prefix
     }
   }
 
@@ -232,8 +234,26 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
                   : norm.emplace(normalize_name(
                         tt.get_default_translation(tt.locations_.names_[x])));
     };
+
+    auto const rtree = create_location_rtree(tt);
+
+    // Start with the biggest train stations.
+    auto n_train_routes =
+        vector_map<n::location_idx_t, unsigned>(tt.n_locations());
+    auto order = std::vector<n::location_idx_t>{};
     for (auto l = n::location_idx_t{nigiri::kNSpecialStations};
          l != tt.n_locations(); ++l) {
+      order.push_back(l);
+      n_train_routes[tt.locations_.get_root_idx(l)] +=
+          utl::count_if(tt.location_routes_[l], [&](n::route_idx_t const r) {
+            return (n::routing::to_mask(tt.route_clasz_[r]) & kTrainMask) != 0U;
+          });
+    }
+    std::ranges::stable_sort(
+        order, std::greater<>{},
+        [&](n::location_idx_t const l) { return n_train_routes[l]; });
+
+    for (auto const l : order) {
       if (ret.location_place_[l] != adr_extra_place_idx_t::invalid() ||
           tt.locations_.parents_[l] != n::location_idx_t::invalid()) {
         continue;
@@ -241,27 +261,46 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
 
       auto const place_idx = add_place(l);
 
-      auto const name = tt.get_default_translation(tt.locations_.names_[l]);
-      for (auto const eq : get_transitive_equivalences(l)) {
-        if (ret.location_place_[eq] != adr_extra_place_idx_t::invalid() ||
-            tt.locations_.parents_[eq] != n::location_idx_t::invalid()) {
-          continue;
-        }
+      auto candidates = get_transitive_equivalences(l);
+      if (n_train_routes[l] != 0U) {
+        rtree.in_radius(tt.locations_.coordinates_[l], kTrainStationRadius,
+                        [&](n::location_idx_t const x) {
+                          if (!candidates.contains(x)) {
+                            auto const eqs = get_transitive_equivalences(x);
+                            candidates.insert(begin(eqs), end(eqs));
+                          }
+                        });
+      }
 
-        if (tt.get_default_translation(tt.locations_.names_[eq]) == name) {
-          ret.location_place_[eq] = place_idx;
-          place_location.back().push_back(eq);
-        } else {
-          auto const dist = geo::distance(tt.locations_.coordinates_[l],
-                                          tt.locations_.coordinates_[eq]);
-          auto const str_diff =
-              get_diff(get_normalized(l), get_normalized(eq), sift4_dist);
-          auto const cutoff = (500.F - 1750.F * str_diff);
-          auto const good = dist < cutoff;
+      for (auto i = 0U; i != place_location.back().size(); ++i) {
+        auto const x = n::location_idx_t{place_location.back()[i]};
+        auto const name = tt.get_default_translation(tt.locations_.names_[x]);
+        for (auto const eq : candidates) {
+          if (ret.location_place_[eq] != adr_extra_place_idx_t::invalid() ||
+              tt.locations_.parents_[eq] != n::location_idx_t::invalid()) {
+            continue;
+          }
 
-          if (good) {
+          if (tt.get_default_translation(tt.locations_.names_[eq]) == name) {
             ret.location_place_[eq] = place_idx;
             place_location.back().push_back(eq);
+          } else if (x == l) {
+            auto const dist = geo::distance(tt.locations_.coordinates_[l],
+                                            tt.locations_.coordinates_[eq]);
+            auto const are_stations = n_train_routes[l] != 0U &&
+                                      (n_train_routes[eq] != 0U ||
+                                       get_normalized(eq).contains("hbf "));
+            auto const cutoff =
+                are_stations
+                    ? kTrainStationRadius
+                    : 150.F - 450.F * get_diff(get_normalized(l),
+                                               get_normalized(eq), sift4_dist);
+            auto const good = dist < cutoff;
+
+            if (good) {
+              ret.location_place_[eq] = place_idx;
+              place_location.back().push_back(eq);
+            }
           }
         }
       }
