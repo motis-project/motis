@@ -169,7 +169,7 @@ export const stoptimes = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Given a area frame (box defined by top right and bottom left corner) and a time frame,
  * it returns all trips and their respective shapes that operate in this area + time frame.
- * Trips are filtered by zoom level, unless `modes` is set. On low zoom levels, only long distance trains will be shown
+ * Trips are filtered by zoom level. On low zoom levels, only long distance trains will be shown
  * while on high zoom levels, also metros, buses and trams will be returned.
  *
  */
