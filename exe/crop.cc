@@ -18,6 +18,32 @@ namespace motis {
 namespace fs = std::filesystem;
 namespace po = boost::program_options;
 
+namespace {
+
+void write_crop_output(fs::path const& input,
+                       fs::path const& output,
+                       nigiri::timetable const& cropped_tt) {
+  fs::create_directories(output / "adr");
+  fs::create_directories(output / "meta");
+  auto const write = [&](char const* name, std::string_view bytes) {
+    auto file = std::ofstream{};
+    file.exceptions(std::ios::badbit | std::ios::failbit);
+    file.open(output / name, std::ios::binary);
+    file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    file.close();
+  };
+  auto const write_extract = [&](char const* name, auto const& value) {
+    auto const bytes = serialize_extract(value);
+    write(name, {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
+  };
+  write_extract("tt.bin", cropped_tt);
+  write_extract("tags.bin",
+                crop_tags(*tag_lookup::read(input / "tags.bin"), cropped_tt));
+  emit_crop_metadata_and_geocoding(cropped_tt, input / "adr", write);
+}
+
+}  // namespace
+
 int crop(int ac, char** av) {
   try {
     auto input = fs::path{"data"};
@@ -58,32 +84,17 @@ int crop(int ac, char** av) {
     utl::verify(
         meta.contains(key) && meta.at(key) == version,
         "input timetable metadata is missing or incompatible; re-run import");
-    auto const full = nigiri::timetable::read(input / "tt.bin");
+    auto const source_tt = nigiri::timetable::read(input / "tt.bin");
     auto stats = crop_stats{};
-    auto const tt = crop(*full, opts, &stats);
-    fs::create_directories(output / "adr");
-    fs::create_directories(output / "meta");
-    auto const write = [&](char const* name, std::string_view bytes) {
-      auto file = std::ofstream{};
-      file.exceptions(std::ios::badbit | std::ios::failbit);
-      file.open(output / name, std::ios::binary);
-      file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-      file.close();
-    };
-    auto const write_extract = [&](char const* name, auto const& value) {
-      auto const bytes = serialize_extract(value);
-      write(name, {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
-    };
-    write_extract("tt.bin", tt);
-    write_extract("tags.bin",
-                  crop_tags(*tag_lookup::read(input / "tags.bin"), tt));
-    emit_crop_metadata_and_geocoding(tt, input / "adr", write);
+    auto const cropped_tt = crop(*source_tt, opts, &stats);
+    write_crop_output(input, output, cropped_tt);
     fmt::println(
         "Locations: {} -> {}; routes: {} -> {}; transports: {} -> {}; "
         "trips: {} -> {}; stop times: {}; tt.bin: {} -> {} bytes",
-        full->n_locations(), tt.n_locations(), full->n_routes(), tt.n_routes(),
-        full->transport_route_.size(), tt.transport_route_.size(),
-        full->n_trips(), tt.n_trips(), stats.stop_times_,
+        source_tt->n_locations(), cropped_tt.n_locations(),
+        source_tt->n_routes(), cropped_tt.n_routes(),
+        source_tt->transport_route_.size(), cropped_tt.transport_route_.size(),
+        source_tt->n_trips(), cropped_tt.n_trips(), stats.stop_times_,
         fs::file_size(input / "tt.bin"), fs::file_size(output / "tt.bin"));
     fmt::println("Forward geocoder: {} + {} bytes",
                  fs::file_size(output / "adr" / "t_ext.bin"),
