@@ -13,7 +13,7 @@
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
-  commit=f016454952f5f0e4d58a69625b84f34b631e13dd
+  commit=cd55f34f934be1c68b13ae24e02155c10f059bc9
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
