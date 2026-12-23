@@ -9,29 +9,25 @@ const gitignorePath = fileURLToPath(new URL('./.gitignore', import.meta.url));
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	js.configs.recommended,
-	...ts.configs.recommended,
-	...svelte.configs['flat/recommended'],
-	prettier,
-	...svelte.configs['flat/prettier'],
 	{
+		plugins: {
+			js,
+			'@typescript-eslint': ts.plugin,
+			svelte
+		},
+		extends: [
+			'js/recommended',
+			'@typescript-eslint/recommended',
+			'svelte/recommended',
+			prettier,
+			'svelte/prettier'
+		],
 		languageOptions: {
 			globals: {
 				...globals.browser,
 				...globals.node
 			}
-		}
-	},
-	{
-		files: ['**/*.svelte', '**/*.svelte.ts'],
-
-		languageOptions: {
-			parserOptions: {
-				parser: ts.parser
-			}
-		}
-	},
-	{
+		},
 		rules: {
 			'@typescript-eslint/no-unused-vars': [
 				'error',
@@ -46,6 +42,14 @@ export default defineConfig(
 				}
 			],
 			'svelte/no-navigation-without-resolve': 'off'
+		}
+	},
+	{
+		files: ['**/*.svelte', '**/*.svelte.ts'],
+		languageOptions: {
+			parserOptions: {
+				parser: ts.parser
+			}
 		}
 	}
 );
