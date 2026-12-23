@@ -819,9 +819,9 @@
 							{/if}
 						</td>
 						<td class="px-1 py-1 pr-2 align-top whitespace-nowrap">{entry.route.routeIdx}</td>
-						<td class="px-1 py-1 pr-2 align-top whitespace-nowrap"
-							>{getRouteModeName(entry.route.mode)}</td
-						>
+						<td class="px-1 py-1 pr-2 align-top whitespace-nowrap">
+							{getRouteModeName(entry.route.mode)}
+						</td>
 						<td class="px-1 py-1 pr-2 align-top">
 							{#if entry.route.transitRoutes.length}
 								<div class="flex flex-col items-start gap-1">
