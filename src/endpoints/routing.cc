@@ -372,6 +372,7 @@ std::vector<nr::offset> get_offsets(
           }
         }
         if (!dest_idx.empty()) {
+          state->prune();
           states->by_mode_[mode] = states->searches_.size();
           states->searches_.emplace_back(
               one_to_many_search{std::move(state), std::move(dest_idx), {}});
