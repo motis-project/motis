@@ -19,7 +19,6 @@
 		"update-api": "pnpm --filter @motis-project/motis-client build"
 	},
 	"devDependencies": {
-		"@eslint/compat": "^2.1.1",
 		"@eslint/eslintrc": "^3.3.7",
 		"@eslint/js": "^10.0.1",
 		"@hey-api/openapi-ts": "^0.53.12",
