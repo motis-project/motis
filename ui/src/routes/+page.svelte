@@ -248,8 +248,7 @@
 			language: getUrlArray('language', [language]),
 			transitModes: transitModesUrl.length ? (transitModesUrl as Mode[]) : undefined,
 			pedestrianProfile: (urlParams?.get('pedestrianProfile') ?? undefined) as
-				| PedestrianProfile
-				| undefined,
+				PedestrianProfile | undefined,
 			useRoutedTransfers: boolParam('useRoutedTransfers'),
 			requireBikeTransport: boolParam('requireBikeTransport'),
 			requireCarTransport: boolParam('requireCarTransport'),
@@ -257,11 +256,9 @@
 			preTransitModes: arrParam('preTransitModes') as Mode[] | undefined,
 			postTransitModes: arrParam('postTransitModes') as Mode[] | undefined,
 			preTransitRentalFormFactors: arrParam('preTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			postTransitRentalFormFactors: arrParam('postTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			preTransitRentalProviderGroups: arrParam('preTransitRentalProviderGroups'),
 			postTransitRentalProviderGroups: arrParam('postTransitRentalProviderGroups'),
 			ignorePreTransitRentalReturnConstraints: boolParam('ignorePreTransitRentalReturnConstraints'),
@@ -441,8 +438,7 @@
 			: defaultQuery.pedestrianProfile) as PedestrianProfile
 	);
 	let pedestrianSpeed = $state(parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined)) as
-		| PedestrianSpeed
-		| undefined;
+		PedestrianSpeed | undefined;
 	let cyclingSpeed = $state(
 		parseFloatOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
 	) as CyclingSpeed;
@@ -1102,9 +1098,9 @@
 		>
 			<Tabs.List class="grid shrink-0 grid-cols-3">
 				<Tabs.Trigger value="connections">{t.connections}</Tabs.Trigger>
-				<Tabs.Trigger value="departures"
-					>{page.state.stopArriveBy ? t.arrivals : t.departures}</Tabs.Trigger
-				>
+				<Tabs.Trigger value="departures">
+					{page.state.stopArriveBy ? t.arrivals : t.departures}
+				</Tabs.Trigger>
 				<Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="connections" class="min-h-0 overflow-hidden">
