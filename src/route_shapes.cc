@@ -395,6 +395,32 @@ void route_shapes(osr::ways const& w,
   shapes.route_bboxes_.resize(tt.n_routes());
   shapes.route_segment_bboxes_.resize(tt.n_routes());
 
+  auto route_has_timetable_shapes = n::bitvec_map<n::route_idx_t>{};
+  if (conf.mode_ == config::timetable::route_shapes::mode::missing) {
+    route_has_timetable_shapes.resize(tt.n_routes());
+    for (auto r = n::route_idx_t{0U}; r != tt.n_routes(); ++r) {
+      auto existing_shapes = true;
+      for (auto const transport_idx : tt.route_transport_ranges_[r]) {
+        n::rt::frun::from_t(tt, nullptr,
+                            n::transport{transport_idx, n::day_idx_t{0}})
+            .for_each_trip(
+                [&](n::trip_idx_t const trip_idx, n::interval<n::stop_idx_t>) {
+                  auto const shape_idx = shapes.get_shape_idx(trip_idx);
+                  if (shape_idx == n::scoped_shape_idx_t::invalid() ||
+                      n::get_shape_source(shape_idx) !=
+                          n::shape_source::kTimetable) {
+                    existing_shapes = false;
+                  }
+                });
+        if (!existing_shapes) {
+          break;
+        }
+      }
+      // skip the route only if all its trips have a timetable shape
+      route_has_timetable_shapes.set(r, existing_shapes);
+    }
+  }
+
   auto shapes_mutex = std::mutex{};
 
   auto const store_shape =
@@ -496,36 +522,12 @@ void route_shapes(osr::ways const& w,
 
     auto const transports = tt.route_transport_ranges_[r];
 
-    if (conf.mode_ == config::timetable::route_shapes::mode::missing) {
-      // trips can be shared between routes: their shapes may be written
-      // concurrently by store_shape for another route
+    if (conf.mode_ == config::timetable::route_shapes::mode::missing &&
+        route_has_timetable_shapes.test(r)) {
       auto const l = std::scoped_lock{shapes_mutex};
-      auto existing_shapes = true;
-      for (auto const transport_idx : transports) {
-        auto const frun = n::rt::frun{
-            tt, nullptr,
-            n::rt::run{.t_ = n::transport{transport_idx, n::day_idx_t{0}},
-                       .stop_range_ = n::interval{n::stop_idx_t{0U},
-                                                  static_cast<n::stop_idx_t>(
-                                                      stops.size())},
-                       .rt_ = n::rt_transport_idx_t::invalid()}};
-        frun.for_each_trip(
-            [&](n::trip_idx_t const trip_idx, n::interval<n::stop_idx_t>) {
-              auto const shape_idx = shapes.get_shape_idx(trip_idx);
-              if (shape_idx == n::scoped_shape_idx_t::invalid()) {
-                existing_shapes = false;
-              }
-            });
-        if (!existing_shapes) {
-          break;
-        }
-      }
-      // skip the route only if all its trips have a shape
-      if (existing_shapes) {
-        ++routes_with_existing_shapes;
-        progress_tracker->increment();
-        return;
-      }
+      ++routes_with_existing_shapes;
+      progress_tracker->increment();
+      return;
     }
 
     auto const match_points = utl::to_vec(stops, [&](auto const stop_idx) {
@@ -545,6 +547,7 @@ void route_shapes(osr::ways const& w,
 
       if (cache != nullptr) {
         if (auto const ce = cache->get(*cache_key); ce.has_value()) {
+          auto const l = std::scoped_lock{shapes_mutex};
           ++cache_hits;
           auto const local_shape_idx = n::get_local_shape_idx(ce->shape_idx_);
           utl::verify(ce->shape_idx_ != n::scoped_shape_idx_t::invalid() &&
@@ -558,7 +561,6 @@ void route_shapes(osr::ways const& w,
                       shapes.routed_data_.size(),
               "[route_shapes] cache routed shape idx out of bounds: {} >= {}",
               local_shape_idx, shapes.routed_data_.size());
-          auto const l = std::scoped_lock{shapes_mutex};
           store_shape(r, ce->shape_idx_, ce->offsets_, ce->route_bbox_,
                       ce->segment_bboxes_, match_points, transports);
           progress_tracker->increment();
@@ -568,13 +570,14 @@ void route_shapes(osr::ways const& w,
 
       auto rsr = route_shape(w, lookup, tt, match_points, *profile,
                              profile_params, clasz, r, debug, debug_enabled);
+
+      auto const l = std::scoped_lock{shapes_mutex};
+
       ++routes_matched;
       segments_routed += rsr.segments_routed_;
       segments_beelined += rsr.segments_beelined_;
       dijkstra_early_terminations += rsr.dijkstra_early_terminations_;
       dijkstra_full_runs += rsr.dijkstra_full_runs_;
-
-      auto const l = std::scoped_lock{shapes_mutex};
 
       auto const local_shape_idx =
           static_cast<n::shape_idx_t>(shapes.routed_data_.size());
