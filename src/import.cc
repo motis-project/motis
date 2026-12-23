@@ -381,7 +381,15 @@ void import(config const& c,
                           d.elevations_.get(), profiles);
       };
 
-  auto tt_hashes = meta_t{tt_hash, n_version()};
+  auto tt_hashes =
+      meta_t{tt_hash,
+             n_version(),
+             route_shapes_clasz_hash,
+             {"route_shapes_mode",
+              static_cast<std::uint64_t>(
+                  c.get_timetable()
+                      .route_shapes_.value_or(config::timetable::route_shapes{})
+                      .mode_)}};
   if (c.use_street_routing()) {
     auto const& t = c.get_timetable();
     tt_hashes = join_meta(
@@ -570,13 +578,6 @@ void import(config const& c,
       join_meta(
           tt_hashes, osr_hashes,
           meta_t{routed_shapes_version(),
-                 route_shapes_clasz_hash,
-                 {"route_shapes_mode",
-                  static_cast<std::uint64_t>(
-                      c.get_timetable()
-                          .route_shapes_
-                          .value_or(config::timetable::route_shapes{})
-                          .mode_)},
                  {"cache_reuse_old_osm_data",
                   c.get_timetable()
                       .route_shapes_.value_or(config::timetable::route_shapes{})

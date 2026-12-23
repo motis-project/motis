@@ -14,7 +14,7 @@
 using namespace motis;
 namespace n = nigiri;
 
-namespace {
+namespace motis {
 
 // Two trips of the same route (same stops): only the trip of its first
 // transport has a shape in the timetable (shapes.txt).
@@ -58,6 +58,21 @@ service_id,date,exception_type
 S1,20190501,1
 )";
 
+config route_shapes_config(config::timetable::route_shapes::mode const mode,
+                           char const* gtfs) {
+  return config{
+      .osm_ = {"test/resources/test_case.osm.pbf"},
+      .timetable_ =
+          config::timetable{
+              .first_day_ = "2019-05-01",
+              .num_days_ = 2,
+              .with_shapes_ = true,
+              .datasets_ = {{"test", {.path_ = gtfs}}},
+              .route_shapes_ = {{.mode_ = mode,
+                                 .cache_db_size_ = 1024U * 1024U * 5U}}},
+      .street_routing_ = true};
+}
+
 n::trip_idx_t trip_idx(data const& d, std::string_view const id) {
   for (auto i = n::trip_idx_t{0U}; i != d.tt_->n_trips(); ++i) {
     if (d.tt_->trip_id_strings_[i].view() == id) {
@@ -77,24 +92,28 @@ std::optional<n::shape_source> trip_shape_source(data const& d,
   return n::get_shape_source(shape_idx);
 }
 
-}  // namespace
+}  // namespace motis
 
 TEST(motis, route_shapes_missing_routes_trips_without_shape) {
   auto ec = std::error_code{};
   std::filesystem::remove_all("test/data_route_shapes_missing", ec);
 
-  auto const c = config{
-      .osm_ = {"test/resources/test_case.osm.pbf"},
-      .timetable_ =
-          config::timetable{
-              .first_day_ = "2019-05-01",
-              .num_days_ = 2,
-              .with_shapes_ = true,
-              .datasets_ = {{"test", {.path_ = kGTFS}}},
-              .route_shapes_ =
-                  {{.mode_ = config::timetable::route_shapes::mode::missing,
-                    .cache_db_size_ = 1024U * 1024U * 5U}}},
-      .street_routing_ = true};
+  // First an import with mode "all" into the same data directory: every trip
+  // gets a routed shape, also the trip with a timetable shape.
+  {
+    auto const c =
+        route_shapes_config(config::timetable::route_shapes::mode::all, kGTFS);
+    import(c, "test/data_route_shapes_missing");
+    auto const d = data{"test/data_route_shapes_missing", c};
+    EXPECT_EQ(trip_shape_source(d, "T1_WITH_SHAPE"), n::shape_source::kRouted);
+    EXPECT_EQ(trip_shape_source(d, "T1_WITHOUT_SHAPE"),
+              n::shape_source::kRouted);
+  }
+
+  // Then mode "missing": the timetable is imported again, the route shapes
+  // start from the timetable shapes, not from the routed shapes above.
+  auto const c = route_shapes_config(
+      config::timetable::route_shapes::mode::missing, kGTFS);
   import(c, "test/data_route_shapes_missing");
   auto const d = data{"test/data_route_shapes_missing", c};
 
@@ -113,6 +132,7 @@ TEST(motis, route_shapes_missing_routes_trips_without_shape) {
   // one
   EXPECT_EQ(trip_shape_source(d, "T1_WITHOUT_SHAPE"), n::shape_source::kRouted);
 
-  // the trip with a timetable shape keeps it
+  // the trip with a timetable shape keeps it (has it again after the import
+  // with mode "all")
   EXPECT_EQ(trip_shape_source(d, "T1_WITH_SHAPE"), n::shape_source::kTimetable);
 }
