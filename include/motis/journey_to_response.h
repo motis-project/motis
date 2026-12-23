@@ -1,10 +1,13 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 #include <variant>
 #include <vector>
 
+#include "nigiri/fares.h"
 #include "nigiri/routing/journey.h"
 #include "nigiri/routing/leg_alternatives.h"
 #include "nigiri/rt/frun.h"
@@ -36,6 +39,25 @@ std::optional<std::vector<api::Alert>> get_alerts(
     nigiri::rt::frun const&,
     nigiri::alert_stop_match,
     std::optional<std::vector<std::string>> const& language);
+
+struct fare_indices {
+  std::int64_t transfer_idx_;
+  std::int64_t effective_fare_leg_idx_;
+};
+
+std::optional<fare_indices> get_fare_indices(
+    std::vector<nigiri::fare_transfer> const&,
+    nigiri::routing::journey::leg const&);
+
+struct fares_response {
+  std::vector<api::FareTransfer> fare_transfers_;
+  std::vector<api::FareOption> fare_options_;
+  std::vector<nigiri::fare_transfer> transfers_;
+};
+
+fares_response get_fares(nigiri::timetable const&,
+                         nigiri::rt_timetable const*,
+                         nigiri::routing::journey const&);
 
 struct query_alternatives {
   nigiri::routing::query const& query_;

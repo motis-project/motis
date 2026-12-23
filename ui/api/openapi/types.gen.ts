@@ -1642,6 +1642,49 @@ export type FareTransfer = {
     effectiveFareLegProducts: Array<Array<Array<FareProduct>>>;
 };
 
+/**
+ * A combination of rider category and fare media.
+ */
+export type FareProfile = {
+    /**
+     * Not set for the default rider category.
+     */
+    riderCategory?: RiderCategory;
+    /**
+     * Not set if any fare media can be used.
+     */
+    media?: FareMedia;
+    /**
+     * Price of the cheapest products for this profile with the grouping of the `FareOption`.
+     * For itineraries with legs of several fare sources, only the legs of the profile's fare source
+     * are included (for the default profile: all legs).
+     * Not set if the products use different currencies.
+     *
+     */
+    totalAmount?: number;
+    /**
+     * ISO 4217 currency code of `totalAmount`.
+     * Not set if no product has to be bought.
+     *
+     */
+    currency?: string;
+};
+
+/**
+ * One way to group the effective fare legs of the itinerary into fare transfers,
+ * together with the combinations of rider category and fare media for which it is the cheapest.
+ *
+ * `fareTransfers` covers the same effective fare legs in the same order as `Itinerary.fareTransfers`
+ * (counted through all fare transfers), so legs can be matched by this position.
+ * For itineraries with legs of several fare sources, an option differs from `Itinerary.fareTransfers`
+ * only in the legs of one fare source.
+ *
+ */
+export type FareOption = {
+    profiles: Array<FareProfile>;
+    fareTransfers: Array<FareTransfer>;
+};
+
 export type LegId = {
     displayName: string;
     tripId: string;
@@ -1809,6 +1852,13 @@ export type Itinerary = {
      * Fare information
      */
     fareTransfers?: Array<FareTransfer>;
+    /**
+     * Experimental. The cheapest grouping into fare transfers per combination of rider category and fare media.
+     * The first option has the grouping of `fareTransfers`. Its first profile is the default profile
+     * (`FareProfile` without rider category and fare media).
+     *
+     */
+    fareOptions?: Array<FareOption>;
     criteria?: ItineraryCriteria;
 };
 

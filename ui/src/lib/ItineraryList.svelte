@@ -20,6 +20,7 @@
 	import { isRealtime } from '$lib/utils';
 	import { LoaderCircle } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
+	import { defaultFare } from '$lib/fares';
 	import DirectConnection from '$lib/DirectConnection.svelte';
 
 	let {
@@ -181,6 +182,11 @@
 										{#each it.legs.filter((l, i) => (i == 0 && l.duration > 1) || (i == it.legs.length - 1 && l.duration > 1) || l.displayName || l.mode != 'WALK') as l, i (i)}
 											{@render legSummary(l)}
 										{/each}
+										{#if defaultFare(it)}
+											<div class="ml-auto self-center text-sm font-semibold tabular-nums">
+												{defaultFare(it)}
+											</div>
+										{/if}
 									</div>
 								</Card>
 							</button>
