@@ -724,19 +724,15 @@ std::optional<n::interval<n::unixtime_t>> parse_crop_window(
 n::timetable crop(n::timetable const& tt,
                   crop_options const& opts,
                   crop_stats* stats) {
-  if (opts.boxes_.empty() || !std::isfinite(opts.buffer_m_) ||
-      opts.buffer_m_ < 0 ||
+  if (opts.boxes_.empty() ||
       (opts.window_ && opts.window_->from_ > opts.window_->to_)) {
     throw std::invalid_argument{"invalid crop options"};
   }
   auto boxes = std::vector<geo::box>{};
   for (auto const& input : opts.boxes_) {
     auto const b = checked_box(input);
-    auto box = geo::box{{b.min_lat_, b.min_lon_}, {b.max_lat_, b.max_lon_}};
-    if (opts.buffer_m_ != 0.0) {
-      box.extend(opts.buffer_m_);
-    }
-    boxes.push_back(box);
+    boxes.emplace_back(geo::box{{b.min_lat_, b.min_lon_},
+                                {b.max_lat_, b.max_lon_}});
   }
   auto in_region = n::bitvec_map<n::location_idx_t>{};
   in_region.resize(tt.n_locations());

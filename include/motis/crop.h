@@ -21,7 +21,6 @@ struct crop_box {
 
 struct crop_options {
   std::vector<crop_box> boxes_;
-  double buffer_m_{0.0};
   std::optional<nigiri::interval<nigiri::unixtime_t>> window_{};
 
   // Rejects the crop before building the output timetable if the selected

@@ -33,7 +33,6 @@ int crop(int ac, char** av) {
         ("out,o", po::value(&output), "New or empty output directory")  //
         ("box,b", po::value(&boxes)->composing(),
          "minLat,minLon,maxLat,maxLon (repeatable)")  //
-        ("buffer", po::value(&opts.buffer_m_), "Box expansion in metres")  //
         ("start", po::value(&start),
          "Start of service-day filter (ISO time)")  //
         ("end", po::value(&end), "End of service-day filter (ISO time)");

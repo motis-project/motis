@@ -488,16 +488,6 @@ TEST(crop, drops_unreferenced_feed_metadata) {
   EXPECT_EQ(cropped.get_tag(n::source_idx_t{1U}), "");
 }
 
-TEST(crop, buffer_keeps_more) {
-  auto const tt = crop(load_crop_fixture(), {{kBox}, 12000.0});
-  EXPECT_TRUE(find(tt, "A"));
-  EXPECT_TRUE(find(tt, "E"));
-  EXPECT_FALSE(find(tt, "X"));
-  for (auto const t : tt.trip_id_to_idx_) {
-    EXPECT_FALSE(tt.trip_stop_seq_numbers_[t].empty());
-  }
-}
-
 TEST(crop, extract_limits) {
   auto const full = load_crop_fixture();
   auto stats = crop_stats{};
@@ -672,7 +662,6 @@ TEST(crop, time_window) {
   auto const tt =
       crop(full,
            {{kBox},
-            0.0,
             parse_crop_window("2019-05-04T00:00:00Z", "2019-05-05T00:00:00Z")});
   EXPECT_TRUE(search(tt, "B", "D", kQueryTime - 24h).empty());
   EXPECT_TRUE(search(tt, "B", "D", kQueryTime).empty());
