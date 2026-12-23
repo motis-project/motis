@@ -25,7 +25,7 @@ struct crop_options {
 
   // Rejects the crop before building the output timetable if the selected
   // transports would retain more stop times (transports x stops) than this.
-  std::optional<std::uint64_t> max_stop_times_{};
+  std::optional<std::uint64_t> max_retained_stop_times_{};
 };
 
 struct crop_budget_exceeded : public std::runtime_error {

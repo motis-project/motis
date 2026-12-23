@@ -19,7 +19,7 @@ struct extract {
   std::filesystem::path data_path_;
   unsigned max_boxes_;
   unsigned max_concurrent_;
-  std::uint64_t max_stop_times_;
+  std::uint64_t max_retained_stop_times_;
   std::shared_ptr<std::atomic<unsigned>> active_extracts_{
       std::make_shared<std::atomic<unsigned>>(0U)};
 };

@@ -111,7 +111,7 @@ std::string make_zip(nigiri::timetable const& tt,
 net::reply extract::operator()(net::route_request const& req, bool) const {
   namespace http = boost::beast::http;
   auto [opts, format] = parse(boost::urls::url_view{req.target()}, max_boxes_);
-  opts.max_stop_times_ = max_stop_times_;
+  opts.max_retained_stop_times_ = max_retained_stop_times_;
 
   // Fail fast instead of queueing: each extract holds a rebuilt timetable and
   // its serialized copies in memory.

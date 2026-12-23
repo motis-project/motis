@@ -731,8 +731,8 @@ n::timetable crop(n::timetable const& tt,
   auto boxes = std::vector<geo::box>{};
   for (auto const& input : opts.boxes_) {
     auto const b = checked_box(input);
-    boxes.emplace_back(geo::box{{b.min_lat_, b.min_lon_},
-                                {b.max_lat_, b.max_lon_}});
+    boxes.emplace_back(
+        geo::box{{b.min_lat_, b.min_lon_}, {b.max_lat_, b.max_lon_}});
   }
   auto in_region = n::bitvec_map<n::location_idx_t>{};
   in_region.resize(tt.n_locations());
@@ -762,13 +762,13 @@ n::timetable crop(n::timetable const& tt,
     auto& slice = routes[r];
     for (auto const t : tt.route_transport_ranges_[r]) {
       if ((tt.bitfields_[tt.transport_traffic_days_[t]] & mask).any()) {
-        if (opts.max_stop_times_ &&
-            (n_stops > *opts.max_stop_times_ ||
-             stop_times > *opts.max_stop_times_ - n_stops)) {
+        if (opts.max_retained_stop_times_ &&
+            (n_stops > *opts.max_retained_stop_times_ ||
+             stop_times > *opts.max_retained_stop_times_ - n_stops)) {
           throw crop_budget_exceeded{
               "extract exceeds the stop time budget: use smaller boxes or a "
-              "shorter time window, or raise 'extract_max_stop_times' in "
-              "config.yml"};
+              "shorter time window, or raise "
+              "'extract_max_retained_stop_times' in config.yml"};
         }
         stop_times += n_stops;
         slice.transports_.push_back(t);

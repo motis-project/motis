@@ -137,7 +137,8 @@ struct motis_instance {
                             .data_path_ = d.path_,
                             .max_boxes_ = limits.extract_max_boxes_,
                             .max_concurrent_ = limits.extract_max_concurrent_,
-                            .max_stop_times_ = limits.extract_max_stop_times_});
+                            .max_retained_stop_times_ =
+                                limits.extract_max_retained_stop_times_});
     }
     GET<ep::stops>("/api/v1/map/stops", d);
     GET<ep::stops>("/api/v6/map/stops", d);

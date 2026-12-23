@@ -278,7 +278,7 @@ TEST(crop, extract_http_contract) {
                                     .data_path_ = {},
                                     .max_boxes_ = 16U,
                                     .max_concurrent_ = 1U,
-                                    .max_stop_times_ = 1'000U};
+                                    .max_retained_stop_times_ = 1'000U};
   for (auto const url :
        {"/api/v1/extract", "/api/v1/extract?min=43,-79",
         "/api/v1/extract?min=43,-80&max=44,-79",
@@ -494,9 +494,9 @@ TEST(crop, extract_limits) {
   crop(full, {{kBox}}, &stats);
   ASSERT_GT(stats.stop_times_, 0U);
   auto opts = crop_options{{kBox}};
-  opts.max_stop_times_ = stats.stop_times_;
+  opts.max_retained_stop_times_ = stats.stop_times_;
   EXPECT_NO_THROW(crop(full, opts));
-  opts.max_stop_times_ = stats.stop_times_ - 1U;
+  opts.max_retained_stop_times_ = stats.stop_times_ - 1U;
   EXPECT_THROW(crop(full, opts), crop_budget_exceeded);
 
   auto const request = [](std::string_view url) {
@@ -513,16 +513,16 @@ TEST(crop, extract_limits) {
                               .data_path_ = "/nonexistent/motis-data",
                               .max_boxes_ = 1U,
                               .max_concurrent_ = 1U,
-                              .max_stop_times_ = stats.stop_times_};
+                              .max_retained_stop_times_ = stats.stop_times_};
   EXPECT_THROW(
       endpoint(request(box + "&min=43.99,-79.99&max=44.11,-80.01"), false),
       net::too_many_exception);
 
-  endpoint.max_stop_times_ = stats.stop_times_ - 1U;
+  endpoint.max_retained_stop_times_ = stats.stop_times_ - 1U;
   EXPECT_THROW(endpoint(request(box), false), net::too_many_exception);
   EXPECT_EQ(*endpoint.active_extracts_, 0U);
 
-  endpoint.max_stop_times_ = stats.stop_times_;
+  endpoint.max_retained_stop_times_ = stats.stop_times_;
   *endpoint.active_extracts_ = 1U;
   auto const busy = endpoint(request(box), false);
   auto const& rejected = std::get<net::web_server::string_res_t>(busy);
