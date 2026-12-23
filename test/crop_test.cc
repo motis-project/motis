@@ -92,6 +92,40 @@ auto find(n::timetable const& tt, std::string_view id) {
   return tt.find({.id_ = id, .src_ = n::source_idx_t{0U}});
 }
 
+auto load_equal_quality_alternatives_fixture() {
+  auto const feed = n::loader::mem_dir::read(R"(
+# agency.txt
+agency_id,agency_name,agency_url,agency_timezone
+agency,Test Transit,https://example.com,Etc/UTC
+# stops.txt
+stop_id,stop_name,stop_lat,stop_lon
+A,A,43.10,-80.00
+B,B,43.20,-80.00
+D,D,43.20,-80.01
+Z,Z,43.30,-80.00
+# routes.txt
+route_id,agency_id,route_short_name,route_type
+via-b,agency,1,3
+via-d,agency,2,3
+# trips.txt
+route_id,service_id,trip_id
+via-b,all,via-b
+via-d,all,via-d
+# calendar.txt
+service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+all,1,1,1,1,1,1,1,20190501,20190505
+# stop_times.txt
+trip_id,arrival_time,departure_time,stop_id,stop_sequence
+via-b,08:00:00,08:00:00,A,1
+via-b,08:10:00,08:10:00,B,2
+via-b,08:20:00,08:20:00,Z,3
+via-d,08:00:00,08:00:00,A,1
+via-d,08:10:00,08:10:00,D,2
+via-d,08:20:00,08:20:00,Z,3
+)");
+  return n::loader::load(feed, {2019_y / May / 1, 2019_y / May / 6});
+}
+
 n::timetable load_transfer_fixture() {
   auto const feed = n::loader::mem_dir::read(R"(
 # agency.txt
@@ -148,11 +182,15 @@ X,X,2,600,,,,
 auto search_journeys(n::timetable const& tt,
                      std::string_view from,
                      std::string_view to,
-                     n::unixtime_t time) {
+                     n::unixtime_t time,
+                     std::vector<std::string_view> via_stops = {}) {
   auto q = nr::query{};
   q.start_time_ = n::interval{time, time + 2h};
   q.start_.emplace_back(find(tt, from).value(), n::duration_t{0}, 0U);
   q.destination_.emplace_back(find(tt, to).value(), n::duration_t{0}, 0U);
+  for (auto const via : via_stops) {
+    q.via_stops_.emplace_back(find(tt, via).value(), n::duration_t{0});
+  }
   auto state = nr::search_state{};
   auto algo_state = nr::raptor_state{};
   auto const result = nr::raptor_search(tt, nullptr, state, algo_state,
@@ -530,6 +568,38 @@ TEST(crop, routing_matches_full_timetable) {
       EXPECT_EQ(expected, search(tt, from, to, kQueryTime))
           << from << " to " << to;
     }
+  }
+}
+
+TEST(crop, equal_quality_alternatives_survive_roundtrip) {
+  auto const full = load_equal_quality_alternatives_fixture();
+  auto const tt = crop(full, {{kBox}});
+  auto bytes = serialize_extract(tt);
+  auto const extracted =
+      cista::deserialize<n::timetable, cista::kDefaultMode>(bytes);
+  ASSERT_NE(extracted, nullptr);
+
+  EXPECT_EQ(search(full, "A", "Z", kQueryTime),
+            search(*extracted, "A", "Z", kQueryTime));
+
+  auto const via_b = search_journeys(full, "A", "Z", kQueryTime, {"B"});
+  auto const via_d = search_journeys(full, "A", "Z", kQueryTime, {"D"});
+  ASSERT_EQ(1U, via_b.size());
+  ASSERT_EQ(1U, via_d.size());
+  auto const& journey_via_b = *begin(via_b);
+  auto const& journey_via_d = *begin(via_d);
+  EXPECT_EQ(journey_via_b.start_time_, journey_via_d.start_time_);
+  EXPECT_EQ(journey_via_b.dest_time_, journey_via_d.dest_time_);
+  EXPECT_EQ(journey_via_b.transfers_, journey_via_d.transfers_);
+  EXPECT_NE(leg_details(full, *begin(via_b)), leg_details(full, *begin(via_d)));
+  for (auto const& [via, expected] :
+       {std::pair{"B", &via_b}, std::pair{"D", &via_d}}) {
+    SCOPED_TRACE(via);
+    auto const actual =
+        search_journeys(*extracted, "A", "Z", kQueryTime, {via});
+    ASSERT_EQ(1U, actual.size());
+    EXPECT_EQ(leg_details(full, *begin(*expected)),
+              leg_details(*extracted, *begin(actual)));
   }
 }
 
