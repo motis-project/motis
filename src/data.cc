@@ -15,7 +15,6 @@
 #include "utl/verify.h"
 
 #include "adr/adr.h"
-#include "adr/cache.h"
 #include "adr/formatter.h"
 #include "adr/reverse.h"
 #include "adr/typeahead.h"
@@ -132,9 +131,8 @@ rt::rt(ptr<nigiri::rt_timetable>&& rtt,
 rt::~rt() = default;
 
 std::ostream& operator<<(std::ostream& out, data const& d) {
-  return out << "\nt=" << d.t_.get() << "\nr=" << d.r_ << "\ntc=" << d.tc_
-             << "\nw=" << d.w_ << "\npl=" << d.pl_ << "\nl=" << d.l_
-             << "\ntt=" << d.tt_.get()
+  return out << "\nt=" << d.t_.get() << "\nr=" << d.r_ << "\nw=" << d.w_
+             << "\npl=" << d.pl_ << "\nl=" << d.l_ << "\ntt=" << d.tt_.get()
              << "\nlocation_rtee=" << d.location_rtree_
              << "\nelevator_nodes=" << d.elevator_nodes_
              << "\nmatches=" << d.matches_ << "\nrt=" << d.rt_ << "\n";
@@ -398,7 +396,6 @@ void data::load_railviz() {
 void data::load_geocoder() {
   t_ = adr::read(path_ / "adr" /
                  (config_.timetable_.has_value() ? "t_ext.bin" : "t.bin"));
-  tc_ = std::make_unique<adr::cache>(t_->strings_.size(), 100U);
 
   if (config_.timetable_.has_value()) {
     adr_ext_ = cista::read<adr_ext>(path_ / "adr" / "location_extra_place.bin");

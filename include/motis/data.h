@@ -104,8 +104,8 @@ struct data {
 
   auto cista_members() {
     // !!! Remember to add all new members !!!
-    return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, tc_,
-                    w_, pl_, l_, elevations_, tt_, tags_, location_rtree_,
+    return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, w_,
+                    pl_, l_, elevations_, tt_, tags_, location_rtree_,
                     elevator_nodes_, elevator_osm_mapping_, shapes_,
                     railviz_static_, matches_, way_matches_, rt_, gbfs_,
                     odm_bounds_, ride_sharing_bounds_, flex_areas_, metrics_,
@@ -126,7 +126,6 @@ struct data {
   ptr<adr::formatter> f_;
   ptr<vector_map<adr_extra_place_idx_t, date::time_zone const*>> tz_;
   ptr<adr::reverse> r_;
-  ptr<adr::cache> tc_;
   ptr<osr::ways> w_;
   ptr<osr::platforms> pl_;
   ptr<osr::lookup> l_;

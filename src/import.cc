@@ -494,50 +494,49 @@ void import(config const& c,
       },
       tt_hashes};
 
-  auto adr_extend = task{
-      "adr_extend",
-      c.osm_.has_value() ? std::vector<task*>{&adr, &tt}
-                         : std::vector<task*>{&tt},
-      c.timetable_.has_value() && (c.geocoding_ || c.reverse_geocoding_),
-      [&]() {
-        auto d = data{data_path};
-        d.load_tt("tt.bin");
-        if (c.osm_) {
-          d.t_ = adr::read(data_path / "adr" / "t.bin");
-          d.tc_ = std::make_unique<adr::cache>(d.t_->strings_.size(), 100U);
-          d.f_ = std::make_unique<adr::formatter>();
-        }
+  auto adr_extend =
+      task{"adr_extend",
+           c.osm_.has_value() ? std::vector<task*>{&adr, &tt}
+                              : std::vector<task*>{&tt},
+           c.timetable_.has_value() && (c.geocoding_ || c.reverse_geocoding_),
+           [&]() {
+             auto d = data{data_path};
+             d.load_tt("tt.bin");
+             if (c.osm_) {
+               d.t_ = adr::read(data_path / "adr" / "t.bin");
+               d.f_ = std::make_unique<adr::formatter>();
+             }
 
-        auto const area_db = d.t_ ? (std::optional<adr::area_database>{
-                                        std::in_place, data_path / "adr",
-                                        cista::mmap::protection::READ})
-                                  : std::nullopt;
-        if (!d.t_) {
-          d.t_ = cista::wrapped<adr::typeahead>{
-              cista::raw::make_unique<adr::typeahead>()};
-        }
-        auto const location_extra_place = adr_extend_tt(
-            *d.tt_, area_db.has_value() ? &*area_db : nullptr, *d.t_);
-        auto ec = std::error_code{};
-        std::filesystem::create_directories(data_path / "adr", ec);
-        cista::write(data_path / "adr" / "t_ext.bin", *d.t_);
-        cista::write(data_path / "adr" / "location_extra_place.bin",
-                     location_extra_place);
-        {
-          auto r =
-              adr::reverse{data_path / "adr", cista::mmap::protection::WRITE};
-          r.build_rtree(*d.t_);
-          r.write();
-        }
+             auto const area_db = d.t_ ? (std::optional<adr::area_database>{
+                                             std::in_place, data_path / "adr",
+                                             cista::mmap::protection::READ})
+                                       : std::nullopt;
+             if (!d.t_) {
+               d.t_ = cista::wrapped<adr::typeahead>{
+                   cista::raw::make_unique<adr::typeahead>()};
+             }
+             auto const location_extra_place = adr_extend_tt(
+                 *d.tt_, area_db.has_value() ? &*area_db : nullptr, *d.t_);
+             auto ec = std::error_code{};
+             std::filesystem::create_directories(data_path / "adr", ec);
+             cista::write(data_path / "adr" / "t_ext.bin", *d.t_);
+             cista::write(data_path / "adr" / "location_extra_place.bin",
+                          location_extra_place);
+             {
+               auto r = adr::reverse{data_path / "adr",
+                                     cista::mmap::protection::WRITE};
+               r.build_rtree(*d.t_);
+               r.write();
+             }
 
-        cista::free_self_allocated(d.t_.get());
-      },
-      join_meta(tt_hashes,
-                meta_t{osm_hash,
-                       adr_version(),
-                       adr_ext_version(),
-                       {"geocoding", c.geocoding_},
-                       {"reverse_geocoding", c.reverse_geocoding_}})};
+             cista::free_self_allocated(d.t_.get());
+           },
+           join_meta(tt_hashes,
+                     meta_t{osm_hash,
+                            adr_version(),
+                            adr_ext_version(),
+                            {"geocoding", c.geocoding_},
+                            {"reverse_geocoding", c.reverse_geocoding_}})};
 
   auto route_shapes_task = task{
       "route_shapes",
