@@ -63,7 +63,7 @@ int main(int ac, char** av) {
         "  import     prepare input data, creates the data directory\n"
         "  server     starts a web server serving the API\n"
         "  extract    trips from a Itinerary to GTFS timetable\n"
-        "  crop       write a regional offline timetable and geocoder\n"
+        "  crop       create a regional extract from an imported timetable\n"
         "  pb2json    convert GTFS-RT protobuf to JSON\n"
         "  json2pb    convert JSON to GTFS-RT protobuf\n"
         "  shapes     print shape segmentation for trips\n",
