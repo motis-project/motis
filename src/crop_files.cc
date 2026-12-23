@@ -24,28 +24,28 @@ bool has_crop_geocoding(fs::path const& data_path) {
 
 tag_lookup crop_tags(tag_lookup const& tags, nigiri::timetable const& tt) {
   auto used = std::vector<bool>(tags.src_to_tag_.size());
-  auto const use = [&](nigiri::source_idx_t const src) {
+  auto const mark_used = [&](nigiri::source_idx_t const src) {
     if (src != nigiri::source_idx_t::invalid() && to_idx(src) < used.size()) {
       used[to_idx(src)] = true;
     }
   };
   for (auto const src : tt.locations_.src_) {
-    use(src);
+    mark_used(src);
   }
   for (auto const src : tt.trip_id_src_) {
-    use(src);
+    mark_used(src);
   }
   // Source indices must stay stable, so dropped feeds keep an empty tag.
-  auto out = tag_lookup{};
+  auto cropped_tags = tag_lookup{};
   for (auto src = nigiri::source_idx_t{0U}; src != tags.src_to_tag_.size();
        ++src) {
     auto const tag = used[to_idx(src)] ? tags.get_tag(src) : "";
-    out.src_to_tag_.emplace_back(tag);
+    cropped_tags.src_to_tag_.emplace_back(tag);
     if (!tag.empty()) {
-      out.tag_to_src_.emplace(std::string{tag}, src);
+      cropped_tags.tag_to_src_.emplace(std::string{tag}, src);
     }
   }
-  return out;
+  return cropped_tags;
 }
 
 void emit_crop_metadata_and_geocoding(
@@ -63,7 +63,7 @@ void emit_crop_metadata_and_geocoding(
   auto index = has_base ? adr::read(*base_geocoding_dir / "t.bin")
                         : cista::wrapped<adr::typeahead>{
                               cista::raw::make_unique<adr::typeahead>()};
-  auto const cleanup = utl::finally{[&] {
+  auto const free_base_index = utl::finally{[&] {
     if (has_base) {
       cista::free_self_allocated(index.get());
     }
@@ -78,13 +78,13 @@ void emit_crop_metadata_and_geocoding(
       index->build_ngram_index();
     }
   }
-  auto const serialize = [&](char const* name, auto const& value) {
+  auto const emit_serialized = [&](char const* name, auto const& value) {
     auto const bytes = serialize_extract(value);
     emit(name, {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
   };
   emit("meta/tt.json", to_str(meta_t{n_version()}));
-  serialize("adr/t_ext.bin", *index);
-  serialize("adr/location_extra_place.bin", mapping);
+  emit_serialized("adr/t_ext.bin", *index);
+  emit_serialized("adr/location_extra_place.bin", mapping);
   emit("meta/adr.json", to_str(meta_t{adr_version()}));
   emit("meta/adr_extend.json",
        to_str(meta_t{adr_version(), adr_ext_version()}));

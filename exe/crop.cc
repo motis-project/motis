@@ -20,43 +20,44 @@ namespace po = boost::program_options;
 
 namespace {
 
-void write_crop_output(fs::path const& input,
-                       fs::path const& output,
+void write_crop_output(fs::path const& data_path,
+                       fs::path const& output_dir,
                        nigiri::timetable const& cropped_tt) {
-  fs::create_directories(output / "adr");
-  fs::create_directories(output / "meta");
-  auto const write = [&](char const* name, std::string_view bytes) {
+  fs::create_directories(output_dir / "adr");
+  fs::create_directories(output_dir / "meta");
+  auto const write_file = [&](char const* name, std::string_view bytes) {
     auto file = std::ofstream{};
     file.exceptions(std::ios::badbit | std::ios::failbit);
-    file.open(output / name, std::ios::binary);
+    file.open(output_dir / name, std::ios::binary);
     file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     file.close();
   };
   auto const write_extract = [&](char const* name, auto const& value) {
     auto const bytes = serialize_extract(value);
-    write(name, {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
+    write_file(name,
+               {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
   };
   write_extract("tt.bin", cropped_tt);
-  write_extract("tags.bin",
-                crop_tags(*tag_lookup::read(input / "tags.bin"), cropped_tt));
-  emit_crop_metadata_and_geocoding(cropped_tt, input / "adr", write);
+  write_extract("tags.bin", crop_tags(*tag_lookup::read(data_path / "tags.bin"),
+                                      cropped_tt));
+  emit_crop_metadata_and_geocoding(cropped_tt, data_path / "adr", write_file);
 }
 
 }  // namespace
 
 int crop(int ac, char** av) {
   try {
-    auto input = fs::path{"data"};
-    auto output = fs::path{};
+    auto data_path = fs::path{"data"};
+    auto output_dir = fs::path{};
     auto boxes = std::vector<std::string>{};
     auto start = std::string{};
     auto end = std::string{};
     auto opts = crop_options{};
     auto desc = po::options_description{"Crop Options"};
-    add_data_path_opt(desc, input);
+    add_data_path_opt(desc, data_path);
     add_help_opt(desc);
     desc.add_options()  //
-        ("out,o", po::value(&output), "New or empty output directory")  //
+        ("out,o", po::value(&output_dir), "New or empty output directory")  //
         ("box,b", po::value(&boxes)->composing(),
          "minLat,minLon,maxLat,maxLon (repeatable)")  //
         ("start", po::value(&start),
@@ -67,11 +68,12 @@ int crop(int ac, char** av) {
       std::cout << desc << '\n';
       return 0;
     }
-    utl::verify(!output.empty() && !boxes.empty(),
+    utl::verify(!output_dir.empty() && !boxes.empty(),
                 "specify an output directory and at least one box");
-    utl::verify(!fs::exists(output) ||
-                    (fs::is_directory(output) && fs::is_empty(output)),
-                "output must be a new or empty directory: {}", output.string());
+    utl::verify(!fs::exists(output_dir) ||
+                    (fs::is_directory(output_dir) && fs::is_empty(output_dir)),
+                "output must be a new or empty directory: {}",
+                output_dir.string());
     for (auto const& box : boxes) {
       opts.boxes_.push_back(parse_crop_box(box));
     }
@@ -80,14 +82,14 @@ int crop(int ac, char** av) {
                           : std::nullopt,
         vm.count("end") ? std::optional<std::string_view>{end} : std::nullopt);
     auto const [key, version] = n_version();
-    auto const meta = read_hashes(input, "tt");
+    auto const tt_hashes = read_hashes(data_path, "tt");
     utl::verify(
-        meta.contains(key) && meta.at(key) == version,
+        tt_hashes.contains(key) && tt_hashes.at(key) == version,
         "input timetable metadata is missing or incompatible; re-run import");
-    auto const source_tt = nigiri::timetable::read(input / "tt.bin");
+    auto const source_tt = nigiri::timetable::read(data_path / "tt.bin");
     auto stats = crop_stats{};
     auto const cropped_tt = crop(*source_tt, opts, &stats);
-    write_crop_output(input, output, cropped_tt);
+    write_crop_output(data_path, output_dir, cropped_tt);
     fmt::println(
         "Locations: {} -> {}; routes: {} -> {}; transports: {} -> {}; "
         "trips: {} -> {}; stop times: {}; tt.bin: {} -> {} bytes",
@@ -95,10 +97,12 @@ int crop(int ac, char** av) {
         source_tt->n_routes(), cropped_tt.n_routes(),
         source_tt->transport_route_.size(), cropped_tt.transport_route_.size(),
         source_tt->n_trips(), cropped_tt.n_trips(), stats.stop_times_,
-        fs::file_size(input / "tt.bin"), fs::file_size(output / "tt.bin"));
-    fmt::println("Forward geocoder: {} + {} bytes",
-                 fs::file_size(output / "adr" / "t_ext.bin"),
-                 fs::file_size(output / "adr" / "location_extra_place.bin"));
+        fs::file_size(data_path / "tt.bin"),
+        fs::file_size(output_dir / "tt.bin"));
+    fmt::println(
+        "Forward geocoder: {} + {} bytes",
+        fs::file_size(output_dir / "adr" / "t_ext.bin"),
+        fs::file_size(output_dir / "adr" / "location_extra_place.bin"));
     if (stats.transfer_rules_dropped_ || stats.flex_areas_dropped_ ||
         stats.fare_join_rules_dropped_) {
       fmt::println(stderr,

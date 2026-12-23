@@ -26,13 +26,13 @@ namespace nl = nigiri::loader;
 
 namespace {
 
-bool valid(crop_box const& b) {
+bool is_valid_box(crop_box const& b) {
   return -90 <= b.min_lat_ && b.min_lat_ < b.max_lat_ && b.max_lat_ <= 90 &&
          -180 <= b.min_lon_ && b.min_lon_ < b.max_lon_ && b.max_lon_ <= 180;
 }
 
 template <std::size_t N>
-std::array<double, N> coordinates(std::string_view s) {
+std::array<double, N> parse_coordinates(std::string_view s) {
   auto out = std::array<double, N>{};
   for (auto i = std::size_t{0}; i != N; ++i) {
     auto const comma = s.find(',');
@@ -53,7 +53,7 @@ std::array<double, N> coordinates(std::string_view s) {
 }
 
 crop_box checked_box(crop_box const b) {
-  if (!valid(b)) {
+  if (!is_valid_box(b)) {
     throw std::invalid_argument{"invalid or inverted bounding box"};
   }
   return b;
@@ -64,14 +64,15 @@ bool valid_utc_offset(std::string_view s) {
   if (s.size() < 6) {
     return false;
   }
-  auto const o = s.substr(s.size() - 6);
+  auto const offset = s.substr(s.size() - 6);
   auto const digit = [](char const c) { return c >= '0' && c <= '9'; };
-  if ((o[0] != '+' && o[0] != '-') || o[3] != ':' || !digit(o[1]) ||
-      !digit(o[2]) || !digit(o[4]) || !digit(o[5])) {
+  if ((offset[0] != '+' && offset[0] != '-') || offset[3] != ':' ||
+      !digit(offset[1]) || !digit(offset[2]) || !digit(offset[4]) ||
+      !digit(offset[5])) {
     return false;
   }
-  auto const hours = (o[1] - '0') * 10 + (o[2] - '0');
-  auto const minutes = (o[4] - '0') * 10 + (o[5] - '0');
+  auto const hours = (offset[1] - '0') * 10 + (offset[2] - '0');
+  auto const minutes = (offset[4] - '0') * 10 + (offset[5] - '0');
   return minutes < 60 && hours * 60 + minutes <= 14 * 60;
 }
 
@@ -686,13 +687,13 @@ void drop_unreferenced_metadata(n::timetable& out) {
 }  // namespace
 
 crop_box parse_crop_box(std::string_view s) {
-  auto const [min_lat, min_lon, max_lat, max_lon] = coordinates<4>(s);
+  auto const [min_lat, min_lon, max_lat, max_lon] = parse_coordinates<4>(s);
   return checked_box({min_lat, min_lon, max_lat, max_lon});
 }
 
 crop_box parse_crop_box(std::string_view min, std::string_view max) {
-  auto const [min_lat, max_lon] = coordinates<2>(min);
-  auto const [max_lat, min_lon] = coordinates<2>(max);
+  auto const [min_lat, max_lon] = parse_coordinates<2>(min);
+  auto const [max_lat, min_lon] = parse_coordinates<2>(max);
   return checked_box({min_lat, min_lon, max_lat, max_lon});
 }
 
@@ -743,22 +744,25 @@ n::timetable crop(n::timetable const& tt,
              return b.overlaps(geo::box{pos, pos});
            }));
   }
-  auto keep = in_region;
+  auto kept_locations = in_region;
   auto const mask = traffic_mask(tt, opts);
   auto stop_times = std::uint64_t{0U};
   auto routes = n::vector_map<n::route_idx_t, route_slice>{};
   routes.resize(tt.n_routes());
   for (auto r = n::route_idx_t{0U}; r != tt.n_routes(); ++r) {
-    auto const seq = tt.route_location_seq_[r];
-    auto const inside = [&](auto const s) {
+    auto const stop_seq = tt.route_location_seq_[r];
+    auto const is_in_region = [&](auto const s) {
       return in_region.test(n::stop{s}.location_idx());
     };
-    auto const first = std::find_if(begin(seq), end(seq), inside);
-    auto const last = std::find_if(seq.rbegin(), seq.rend(), inside).base();
-    if (last - first < 2) {
+    auto const first_in_region =
+        std::find_if(begin(stop_seq), end(stop_seq), is_in_region);
+    auto const end_in_region =
+        std::find_if(stop_seq.rbegin(), stop_seq.rend(), is_in_region).base();
+    if (end_in_region - first_in_region < 2) {
       continue;
     }
-    auto const n_stops = static_cast<std::uint64_t>(last - first);
+    auto const n_stops =
+        static_cast<std::uint64_t>(end_in_region - first_in_region);
     auto& slice = routes[r];
     for (auto const t : tt.route_transport_ranges_[r]) {
       if ((tt.bitfields_[tt.transport_traffic_days_[t]] & mask).any()) {
@@ -775,30 +779,32 @@ n::timetable crop(n::timetable const& tt,
       }
     }
     if (!slice.transports_.empty()) {
-      slice.stops_ = {static_cast<n::stop_idx_t>(first - begin(seq)),
-                      static_cast<n::stop_idx_t>(last - begin(seq))};
-      for (auto it = first; it != last; ++it) {
-        keep.set(n::stop{*it}.location_idx());
+      slice.stops_ = {
+          static_cast<n::stop_idx_t>(first_in_region - begin(stop_seq)),
+          static_cast<n::stop_idx_t>(end_in_region - begin(stop_seq))};
+      for (auto it = first_in_region; it != end_in_region; ++it) {
+        kept_locations.set(n::stop{*it}.location_idx());
       }
     }
   }
 
   auto const no_location = n::location_idx_t::invalid();
   for (auto l = n::location_idx_t{0U}; l != tt.n_locations(); ++l) {
-    if (keep.test(l)) {
+    if (kept_locations.test(l)) {
       for (auto p = tt.locations_.parents_[l];
-           p != no_location && !keep.test(p); p = tt.locations_.parents_[p]) {
-        keep.set(p);
+           p != no_location && !kept_locations.test(p);
+           p = tt.locations_.parents_[p]) {
+        kept_locations.set(p);
       }
     }
   }
 
   auto out = n::timetable{};
   auto ctx = nl::import_context{out};
-  auto drops = crop_stats{.stop_times_ = stop_times,
-                          .transfer_rules_dropped_ = 0U,
-                          .flex_areas_dropped_ = tt.flex_area_id_.size(),
-                          .fare_join_rules_dropped_ = 0U};
+  auto result_stats = crop_stats{.stop_times_ = stop_times,
+                                 .transfer_rules_dropped_ = 0U,
+                                 .flex_areas_dropped_ = tt.flex_area_id_.size(),
+                                 .fare_join_rules_dropped_ = 0U};
   out.date_range_ = tt.date_range_;
   out.timezones_ = tt.timezones_;
   out.src_end_date_ = tt.src_end_date_;
@@ -814,7 +820,7 @@ n::timetable crop(n::timetable const& tt,
   out.profiles_ = tt.profiles_;
   out.fares_ = tt.fares_;
   for (auto& f : out.fares_) {
-    drops.fare_join_rules_dropped_ += f.fare_leg_join_rules_.size();
+    result_stats.fare_join_rules_dropped_ += f.fare_leg_join_rules_.size();
     f.fare_leg_join_rules_ = {};
   }
   out.areas_ = tt.areas_;
@@ -829,7 +835,7 @@ n::timetable crop(n::timetable const& tt,
   auto locations = n::vector_map<n::location_idx_t, n::location_idx_t>{};
   locations.resize(tt.n_locations(), no_location);
   for (auto l = n::location_idx_t{0U}; l != tt.n_locations(); ++l) {
-    if (keep.test(l)) {
+    if (kept_locations.test(l)) {
       locations[l] = nl::register_location(out, ctx, nl::location{tt, l});
     }
   }
@@ -1084,11 +1090,11 @@ n::timetable crop(n::timetable const& tt,
   out.location_areas_ = n::make_sparse_vecvec(ctx.location_areas_);
   out.location_ticketing_identifier_ =
       n::make_sparse_vecvec(ctx.location_ticketing_identifier_);
-  drops.transfer_rules_dropped_ =
+  result_stats.transfer_rules_dropped_ =
       copy_transfer_rules(tt, out, locations, trips);
   drop_unreferenced_metadata(out);
   if (stats != nullptr) {
-    *stats = drops;
+    *stats = result_stats;
   }
   return out;
 }

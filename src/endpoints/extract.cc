@@ -25,32 +25,33 @@ namespace {
 
 enum class extract_format { kAuto, kTimetable, kZip };
 
-std::pair<crop_options, extract_format> parse(boost::urls::url_view const& url,
-                                              unsigned const max_boxes) {
+std::pair<crop_options, extract_format> parse_extract_request(
+    boost::urls::url_view const& url, unsigned const max_boxes) {
   auto mins = std::vector<std::string>{};
   auto maxes = std::vector<std::string>{};
   auto start = std::optional<std::string>{};
   auto end = std::optional<std::string>{};
-  auto format = std::optional<std::string>{};
-  auto const store = [](auto& param, auto const& value) {
-    if (param) {
+  auto format_param = std::optional<std::string>{};
+  auto const set_once = [](auto& target, auto const& value) {
+    if (target) {
       throw net::bad_request_exception{"duplicate extract parameter"};
     }
-    param = value;
+    target = value;
   };
-  for (auto const p : url.params()) {
-    if (p.key == "min") {
-      mins.push_back(p.value);
-    } else if (p.key == "max") {
-      maxes.push_back(p.value);
-    } else if (p.key == "startTime") {
-      store(start, p.value);
-    } else if (p.key == "endTime") {
-      store(end, p.value);
-    } else if (p.key == "format") {
-      store(format, p.value);
+  for (auto const param : url.params()) {
+    if (param.key == "min") {
+      mins.push_back(param.value);
+    } else if (param.key == "max") {
+      maxes.push_back(param.value);
+    } else if (param.key == "startTime") {
+      set_once(start, param.value);
+    } else if (param.key == "endTime") {
+      set_once(end, param.value);
+    } else if (param.key == "format") {
+      set_once(format_param, param.value);
     } else {
-      throw net::bad_request_exception{"unknown extract parameter: " + p.key};
+      throw net::bad_request_exception{"unknown extract parameter: " +
+                                       param.key};
     }
   }
   if (mins.empty() || mins.size() != maxes.size()) {
@@ -62,12 +63,12 @@ std::pair<crop_options, extract_format> parse(boost::urls::url_view const& url,
       "too many extract boxes: {} > {}. Merge boxes or raise "
       "'extract_max_boxes' in config.yml",
       mins.size(), max_boxes);
-  auto const selection = !format           ? extract_format::kAuto
-                         : *format == "tt" ? extract_format::kTimetable
-                         : *format == "zip"
-                             ? extract_format::kZip
-                             : throw net::bad_request_exception{
-                                   "expected format=tt or format=zip"};
+  auto const format = !format_param           ? extract_format::kAuto
+                      : *format_param == "tt" ? extract_format::kTimetable
+                      : *format_param == "zip"
+                          ? extract_format::kZip
+                          : throw net::bad_request_exception{
+                                "expected format=tt or format=zip"};
   auto opts = crop_options{};
   try {
     for (auto i = std::size_t{0}; i != mins.size(); ++i) {
@@ -77,12 +78,12 @@ std::pair<crop_options, extract_format> parse(boost::urls::url_view const& url,
   } catch (std::invalid_argument const& e) {
     throw net::bad_request_exception{e.what()};
   }
-  return {std::move(opts), selection};
+  return {std::move(opts), format};
 }
 
 std::string make_zip(nigiri::timetable const& tt,
                      tag_lookup const& tags,
-                     std::string_view timetable) {
+                     std::string_view tt_bytes) {
   auto zip = mz_zip_archive{};
   utl::verify(mz_zip_writer_init_heap(&zip, 0, 0),
               "cannot initialize extract ZIP");
@@ -92,7 +93,7 @@ std::string make_zip(nigiri::timetable const& tt,
                                       MZ_NO_COMPRESSION),
                 "cannot add {} to extract ZIP", name);
   };
-  add("tt.bin", timetable);
+  add("tt.bin", tt_bytes);
   auto const tag_bytes = serialize_extract(crop_tags(tags, tt));
   add("tags.bin",
       {reinterpret_cast<char const*>(tag_bytes.data()), tag_bytes.size()});
@@ -110,7 +111,8 @@ std::string make_zip(nigiri::timetable const& tt,
 
 net::reply extract::operator()(net::route_request const& req, bool) const {
   namespace http = boost::beast::http;
-  auto [opts, format] = parse(boost::urls::url_view{req.target()}, max_boxes_);
+  auto [opts, format] =
+      parse_extract_request(boost::urls::url_view{req.target()}, max_boxes_);
   opts.max_retained_stop_times_ = max_retained_stop_times_;
 
   // Fail fast instead of queueing: each extract holds a rebuilt timetable and
@@ -129,16 +131,17 @@ net::reply extract::operator()(net::route_request const& req, bool) const {
   auto const zipped =
       format == extract_format::kZip ||
       (format == extract_format::kAuto && has_crop_geocoding(data_path_));
-  auto tt = [&] {
+  auto const cropped_tt = [&] {
     try {
       return crop(tt_, opts);
     } catch (crop_budget_exceeded const& e) {
       throw net::too_many_exception{e.what()};
     }
   }();
-  auto const bytes = serialize_extract(tt);
-  auto const view = std::string_view{
-      reinterpret_cast<char const*>(bytes.data()), bytes.size()};
+  auto const serialized_tt = serialize_extract(cropped_tt);
+  auto const tt_bytes =
+      std::string_view{reinterpret_cast<char const*>(serialized_tt.data()),
+                       serialized_tt.size()};
   auto res = net::web_server::string_res_t{http::status::ok, req.version()};
   res.set(http::field::content_type,
           zipped ? "application/zip" : "application/octet-stream");
@@ -146,7 +149,8 @@ net::reply extract::operator()(net::route_request const& req, bool) const {
           zipped ? "attachment; filename=\"motis-extract.zip\""
                  : "attachment; filename=\"tt.bin\"");
   res.keep_alive(req.keep_alive());
-  res.body() = zipped ? make_zip(tt, tags_, view) : std::string{view};
+  res.body() =
+      zipped ? make_zip(cropped_tt, tags_, tt_bytes) : std::string{tt_bytes};
   res.prepare_payload();
   return res;
 }
