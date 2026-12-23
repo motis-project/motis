@@ -1,5 +1,6 @@
 #include "motis/flex/flex.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -13,6 +14,9 @@
 #include "osr/routing/profiles/foot.h"
 #include "osr/routing/route.h"
 #include "osr/ways.h"
+
+#include "nigiri/routing/limits.h"
+#include "nigiri/routing/raptor/pong.h"
 
 #include "motis/constants.h"
 #include "motis/data.h"
@@ -148,17 +152,24 @@ n::interval<n::day_idx_t> get_relevant_days(
   auto const to_sys_days = [](n::unixtime_t const t) {
     return std::chrono::time_point_cast<date::sys_days::duration>(t);
   };
+  auto const margin =
+      std::chrono::duration_cast<date::days>(n::routing::kMaxLookAhead +
+                                             n::routing::kMaxTravelTime) +
+      date::days{1};
   auto const iv = std::visit(
       utl::overloaded{[&](n::unixtime_t const t) {
-                        return n::interval{to_sys_days(t) - date::days{2},
-                                           to_sys_days(t) + date::days{3}};
+                        return n::interval{to_sys_days(t) - margin,
+                                           to_sys_days(t) + margin};
                       },
                       [&](n::interval<n::unixtime_t> const x) {
-                        return n::interval{to_sys_days(x.from_) - date::days{2},
-                                           to_sys_days(x.to_) + date::days{3}};
+                        return n::interval{to_sys_days(x.from_) - margin,
+                                           to_sys_days(x.to_) + margin};
                       }},
       start_time);
-  return n::interval{tt.day_idx(iv.from_), tt.day_idx(iv.to_)};
+  auto const tt_days = tt.internal_interval_days();
+  auto const from = std::clamp(iv.from_, tt_days.from_, tt_days.to_);
+  return n::interval{tt.day_idx(from),
+                     tt.day_idx(std::clamp(iv.to_, from, tt_days.to_))};
 }
 
 flex_routings_t get_flex_routings(

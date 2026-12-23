@@ -165,10 +165,10 @@ def pct(vals, p):
 def gpu_fallbacks(lines):
     n = 0
     for ln in lines:
-        if '"gpu"' not in ln:
+        if '"gpu_used"' not in ln:
             continue
         try:
-            v = json.loads(ln).get("debugOutput", {}).get("gpu")
+            v = json.loads(ln).get("debugOutput", {}).get("gpu_used")
         except (ValueError, AttributeError):
             continue
         if v is not None and not v:
@@ -338,7 +338,7 @@ class Lines:
         return (self[i] for i in range(len(self)))
 
 
-def compare(motis, qlines, responses, work, label):
+def compare(motis, qlines, responses, work, label, ontrip):
     # Write queries.
     qf = os.path.join(work, label + ".q")
     with open(qf, "w") as f:
@@ -356,7 +356,8 @@ def compare(motis, qlines, responses, work, label):
     # Run compare for reference vs all.
     ok = True
     for f in files[1:]:
-        p = subprocess.run([motis, "compare", "-q", qf, "-r", files[0], f],
+        p = subprocess.run([motis, "compare", "-q", qf, "-r", files[0], f,
+                            "--ontrip", "true" if ontrip else "false"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         err = p.stderr.decode("utf-8", "replace")
         # 'compare' reports differing results with a non-zero exit code, and so
@@ -723,14 +724,15 @@ def main():
                                                    c["arrive_by"], False)]
                               if m), None)
             lat.append((label, [exec_times(r) for r in responses]))
-            gpu = max(sum(1 for ln in r if '"gpu":1' in ln) for r in responses)
-            fell_back = next(((i, sum(1 for ln in r if '"gpu":0' in ln))
+            gpu = max(sum(1 for ln in r if '"gpu_used":1' in ln) for r in responses)
+            fell_back = next(((i, sum(1 for ln in r if '"gpu_used":0' in ln))
                               for i, r in enumerate(responses)
-                              if any('"gpu":0' in ln for ln in r)), None)
+                              if any('"gpu_used":0' in ln for ln in r)), None)
             violated = next(((i, rule_violations[(i, label)])
                              for i in range(len(bins))
                              if (i, label) in rule_violations), None)
-            if not compare(bins[0], qlines, responses, work, label):
+            if not compare(bins[0], qlines, responses, work, label,
+                           "timetableView=false" in c["extra"]):
                 ok, detail = False, "mismatch (motis compare)"
             elif lacks is not None:
                 i, q, m = lacks
