@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <optional>
@@ -336,15 +335,6 @@ void load_system_information(gbfs_provider& provider, json::value const& root) {
   }
 }
 
-bool is_coordinate_name(std::string_view const name) {
-  return name.find('.') != std::string_view::npos &&
-         utl::all_of(name, [](char const c) {
-           auto const u = static_cast<unsigned char>(c);
-           // UTF-8 multi-byte characters (bytes >= 0x80) count as letters
-           return u < 0x80U && std::isalpha(u) == 0;
-         });
-}
-
 void load_station_information(gbfs_provider& provider,
                               json::value const& root) {
   auto const& stations_arr = root.at("data").at("stations").as_array();
@@ -384,7 +374,7 @@ void load_station_information(gbfs_provider& provider,
 
     provider.stations_[station_id] = station{
         .info_ = {.id_ = station_id,
-                  .name_ = is_coordinate_name(name) ? std::string{} : name,
+                  .name_ = name,
                   .pos_ = geo::latlng{*lat, *lon},
                   .address_ = optional_str(station_obj, "address"),
                   .cross_street_ = optional_str(station_obj, "cross_street"),
