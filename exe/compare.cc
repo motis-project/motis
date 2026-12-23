@@ -33,6 +33,7 @@ namespace motis {
 
 int compare(int ac, char** av) {
   auto subset_check = false;
+  auto ontrip = false;
   auto queries_path = fs::path{"queries.txt"};
   auto responses_paths = std::vector<std::string>{};
   auto fails_path = fs::path{"fail"};
@@ -43,6 +44,8 @@ int compare(int ac, char** av) {
        "queries file")  //
       ("subset_check", po::value(&subset_check)->default_value(subset_check),
        "only check subset ([1...N] <= [0])")  //
+      ("ontrip", po::value(&ontrip)->default_value(ontrip),
+       "only compare the optimized end (arriveBy: departure, else arrival)")  //
       ("responses,r",
        po::value(&responses_paths)
            ->multitoken()
@@ -180,6 +183,11 @@ int compare(int ac, char** av) {
               val.as_object().contains("requestParameters")) {
             auto res = api::plan_response{};
             from_json(*r, res);
+            if (ontrip) {
+              for (auto& x : res.itineraries_) {
+                (nfo.params_->arriveBy_ ? x.endTime_ : x.startTime_) = {};
+              }
+            }
             utl::sort(res.itineraries_, [&](auto&& a, auto&& b) {
               return params(a) < params(b);
             });
