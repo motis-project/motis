@@ -3249,6 +3249,17 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: modes
+          in: query
+          required: false
+          description: |
+            Optional. Only return trips of these modes.
+            If set, the zoom level is ignored for filtering.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Mode'
+          explode: false
         - name: precision
           in: query
           required: false
@@ -3595,7 +3606,7 @@ paths:
       summary: |
         Given an area frame (box defined by the top-right and bottom-left corners),
         it returns all routes and their respective shapes that operate within this area.
-        Routes are filtered by zoom level. On low zoom levels, only long distance trains will be shown
+        Routes are filtered by zoom level, unless `modes` is set. On low zoom levels, only long distance trains will be shown
         while on high zoom levels, also metros, buses and trams will be returned.
       parameters:
         - name: zoom
@@ -3616,6 +3627,17 @@ paths:
           description: latitude,longitude pair of the upper left coordinate
           schema:
             type: string
+        - name: modes
+          in: query
+          required: false
+          description: |
+            Optional. Only return routes of these modes.
+            If set, the zoom level is ignored for filtering.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Mode'
+          explode: false
         - name: language
           in: query
           required: false

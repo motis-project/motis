@@ -103,6 +103,7 @@ limits:
   gpu_timeout_ms: 2000
   gtfsrt_expose_max_trip_updates: 100
   levels_max_box_diagonal_meters: 20000
+  map_max_results: 20000
   max_max_matching_distance: 250.000000
   onetoall_max_results: 65535
   onetoall_max_travel_minutes: 90
