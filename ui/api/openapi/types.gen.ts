@@ -4049,6 +4049,12 @@ export type TripsData = {
          */
         min: string;
         /**
+         * Optional. Only return trips of these modes.
+         * If set, the zoom level is ignored for filtering.
+         *
+         */
+        modes?: Array<Mode>;
+        /**
          * precision of returned polylines. Recommended to set based on zoom: `zoom >= 11 ? 5 : zoom >= 8 ? 4 : zoom >= 5 ? 3 : 2`
          */
         precision?: number;
@@ -4205,6 +4211,12 @@ export type RoutesData = {
          * latitude,longitude pair of the lower right coordinate
          */
         min: string;
+        /**
+         * Optional. Only return routes of these modes.
+         * If set, the zoom level is ignored for filtering.
+         *
+         */
+        modes?: Array<Mode>;
         /**
          * current zoom level
          */
