@@ -18,8 +18,10 @@
 namespace motis {
 namespace extract_serialization {
 
-// Keep Cista's layout and pointer fixups, but build object storage from zero
-// and only write live fields instead of copying object representations.
+// Keep Cista's layout and pointer fixups so cista::deserialize can load
+// extracts, but build object storage from zero and write only live fields.
+// This leaves padding and unused slots zeroed instead of copying uninitialized
+// bytes.
 struct writer
     : cista::serialization_context<cista::buf<>, cista::kDefaultMode> {
   using serialization_context::serialization_context;
@@ -45,6 +47,8 @@ struct writer
     return static_cast<cista::offset_t>(start);
   }
 
+  // Other element types stay zeroed and are written field by field by their
+  // serialize overloads.
   template <typename T>
   cista::offset_t write(T const* src,
                         std::size_t size,
@@ -76,6 +80,7 @@ template <typename T>
   requires std::is_union_v<T>
 void serialize(writer&, T const*, cista::offset_t) = delete;
 
+// Cista cannot serialize bitfields individually, so write the whole object.
 inline void serialize(writer& out,
                       nigiri::footpath const* value,
                       cista::offset_t pos) {
@@ -144,77 +149,83 @@ void serialize(writer& out,
                cista::offset_t pos) {
   using type = cista::hash_storage<T, Ptr, Key, Value, Hash, Eq>;
   static_assert(sizeof(typename type::ctrl_t) == 1U);
+  // Cista's empty control group is 16 bytes; this is not type::WIDTH.
+  constexpr auto const kEmptyGroupBytes = std::size_t{16U};
+
   auto const capacity = static_cast<std::size_t>(map->capacity_);
-  auto const entries_size = capacity * sizeof(T);
-  auto const ctrl_size = capacity + 1U + type::WIDTH;
-  auto const entries = map->entries_ == nullptr
-                           ? cista::NULLPTR_OFFSET
-                           : out.reserve(entries_size + ctrl_size, alignof(T));
-  auto const ctrl = entries == cista::NULLPTR_OFFSET
-                        ? out.write(type::empty_group(), 16U)
-                        : entries + static_cast<cista::offset_t>(entries_size);
-  if (entries != cista::NULLPTR_OFFSET) {
-    out.copy_bytes(ctrl, cista::ptr_cast(map->ctrl_), ctrl_size);
+  auto entries_offset = cista::NULLPTR_OFFSET;
+  auto ctrl_offset = cista::offset_t{0};
+  if (map->entries_ == nullptr) {
+    ctrl_offset = out.write(type::empty_group(), kEmptyGroupBytes);
+  } else {
+    auto const entries_size = capacity * sizeof(T);
+    auto const ctrl_size = capacity + 1U + type::WIDTH;
+    entries_offset = out.reserve(entries_size + ctrl_size, alignof(T));
+    ctrl_offset = entries_offset + static_cast<cista::offset_t>(entries_size);
+    out.copy_bytes(ctrl_offset, cista::ptr_cast(map->ctrl_), ctrl_size);
   }
-  auto const at = [&](auto const* member) {
+
+  auto const member_pos = [&](auto const* member) {
     return pos + cista::offset_between(map, member);
   };
-  auto const entries_pos = at(&map->entries_);
-  auto const ctrl_pos = at(&map->ctrl_);
-  out.write(entries_pos, entries == cista::NULLPTR_OFFSET
+  auto const entries_pos = member_pos(&map->entries_);
+  auto const ctrl_pos = member_pos(&map->ctrl_);
+  out.write(entries_pos, entries_offset == cista::NULLPTR_OFFSET
                              ? cista::NULLPTR_OFFSET
-                             : entries - entries_pos);
-  out.write(ctrl_pos, ctrl - ctrl_pos);
-  out.write(at(&map->size_), map->size_);
-  out.write(at(&map->capacity_), map->capacity_);
-  out.write(at(&map->growth_left_), map->growth_left_);
+                             : entries_offset - entries_pos);
+  out.write(ctrl_pos, ctrl_offset - ctrl_pos);
+  out.write(member_pos(&map->size_), map->size_);
+  out.write(member_pos(&map->capacity_), map->capacity_);
+  out.write(member_pos(&map->growth_left_), map->growth_left_);
   for (auto i = std::size_t{0U}; i != capacity; ++i) {
     if (type::is_full(map->ctrl_[i])) {
       serialize(out, &map->entries_[i],
-                entries + static_cast<cista::offset_t>(i * sizeof(T)));
+                entries_offset + static_cast<cista::offset_t>(i * sizeof(T)));
     }
   }
 }
 
 template <typename Node>
-void write_tree_node(writer& out, Node const* node, cista::offset_t pos) {
+void serialize_rtree_node(writer& out, Node const* node, cista::offset_t pos) {
   using kind = decltype(node->kind_);
   utl::verify(node->count_ <= node->rects_.size() &&
                   (node->kind_ == kind::kLeaf || node->kind_ == kind::kBranch),
               "invalid R-tree node in extract");
-  auto const write = [&](auto const& member) {
+  auto const serialize_member = [&](auto const& member) {
     serialize(out, &member, pos + cista::offset_between(node, &member));
   };
-  write(node->count_);
-  write(node->kind_);
+  serialize_member(node->count_);
+  serialize_member(node->kind_);
   for (auto i = 0U; i != node->count_; ++i) {
-    write(node->rects_[i]);
+    serialize_member(node->rects_[i]);
     if (node->kind_ == kind::kLeaf) {
-      write(node->data_[i]);
+      serialize_member(node->data_[i]);
     } else {
-      write(node->children_[i]);
+      serialize_member(node->children_[i]);
     }
   }
 }
 
+// Use non-template overloads for each R-tree type because a generic overload is
+// ambiguous with cista's friend serialize.
 inline void serialize(
     writer& out,
     decltype(nigiri::timetable::locations::rtree_)::node const* node,
     cista::offset_t pos) {
-  write_tree_node(out, node, pos);
+  serialize_rtree_node(out, node, pos);
 }
 
 inline void serialize(
     writer& out,
     decltype(nigiri::timetable::flex_area_rtree_)::node const* node,
     cista::offset_t pos) {
-  write_tree_node(out, node, pos);
+  serialize_rtree_node(out, node, pos);
 }
 
 inline void serialize(writer& out,
                       decltype(adr_ext::place_rtree_)::node const* node,
                       cista::offset_t pos) {
-  write_tree_node(out, node, pos);
+  serialize_rtree_node(out, node, pos);
 }
 
 template <typename T,
@@ -245,13 +256,13 @@ cista::byte_buf serialize_extract(T const& value) {
   auto out = writer{buffer};
   constexpr auto const version = cista::static_type_hash<T>();
   out.write(&version, sizeof(version));
-  auto const checksum = out.reserve(sizeof(cista::hash_t));
+  auto const checksum_pos = out.reserve(sizeof(cista::hash_t));
   serialize(out, &value, out.reserve(sizeof(T), alignof(T)));
-  for (auto const& p : out.pending_) {
-    utl::verify(out.resolve_pointer(p.origin_ptr_, p.pos_, false),
+  for (auto const& pending : out.pending_) {
+    utl::verify(out.resolve_pointer(pending.origin_ptr_, pending.pos_, false),
                 "unresolved pointer in extract");
   }
-  out.write(checksum, out.checksum(cista::data_start(writer::MODE)));
+  out.write(checksum_pos, out.checksum(cista::data_start(writer::MODE)));
   return std::move(buffer.buf_);
 }
 
