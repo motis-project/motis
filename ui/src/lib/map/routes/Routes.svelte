@@ -458,7 +458,7 @@
 			console.debug(
 				'[Routes] routes request returned 422 for expanded bounds, retrying with map bounds'
 			);
-			({ data, error, response, requestBounds } = await requestWithBounds(mapBounds));
+			({ data, error, requestBounds } = await requestWithBounds(mapBounds));
 			if (token !== requestToken) {
 				return;
 			}
