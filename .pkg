@@ -36,8 +36,8 @@
   commit=8991c8e9ddf85b9165bbb2016de069beff833c63
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
-  branch=master
-  commit=eb43cd66c09e9584e6fb39a150c364d0edf32391
+  branch=fares-fix
+  commit=00c2529b89a69968d3f4a46a42fc3e68d0c91efe
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master

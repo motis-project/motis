@@ -77,6 +77,7 @@ api::Itinerary reconstruct_itinerary(
     nigiri::routing::filter_mask_t required_filters = 0U,
     nigiri::profile_idx_t prf_idx = 0U,
     first_last_mile_options const& flm =
-        make_first_last_mile_options(api::refreshItinerary_params{}));
+        make_first_last_mile_options(api::refreshItinerary_params{}),
+    bool with_fares = false);
 
 }  // namespace motis

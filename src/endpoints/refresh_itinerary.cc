@@ -91,7 +91,7 @@ api::Itinerary refresh_itinerary::operator()(
       to_clasz_mask(query.transitModes_), get_required_filters(query),
       get_profile_idx(query.useRoutedTransfers_, query.requireCarTransport_,
                       query.pedestrianProfile_),
-      make_capped_first_last_mile_options(*this, query));
+      make_capped_first_last_mile_options(*this, query), query.withFares_);
 }
 
 api::Itinerary refresh_itinerary_post::operator()(
@@ -121,7 +121,7 @@ api::Itinerary refresh_itinerary_post::operator()(
       to_clasz_mask(query.transitModes_), get_required_filters(query),
       get_profile_idx(query.useRoutedTransfers_, query.requireCarTransport_,
                       query.pedestrianProfile_),
-      make_capped_first_last_mile_options(*this, query));
+      make_capped_first_last_mile_options(*this, query), query.withFares_);
 }
 
 }  // namespace motis::ep
