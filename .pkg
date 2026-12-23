@@ -1,7 +1,7 @@
 [adr]
   url=git@github.com:triptix-tech/adr.git
   branch=master
-  commit=2c89c3ac6e3f58d31449932867b5854d5c2b5280
+  commit=de299956f8205a366a454948b91da48ae9516376
 [boost]
   url=git@github.com:motis-project/boost.git
   branch=boost-1.89.0
@@ -49,7 +49,7 @@
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=master
-  commit=4bc8b62e8cdc816c15010058674d4ec239475919
+  commit=ef98ae8188cec4ec687a3329b31c2c6e867ec2de
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master
