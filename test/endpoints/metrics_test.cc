@@ -319,12 +319,12 @@ L2,{20:%Y%m%d},1
   EXPECT_EQ(1, rail(realtime, {{"cancelled", "true"}}));
   EXPECT_EQ(2, rail(delay + "_count"));
 
-  // Series without RT data anymore are reset.
+  // Series without RT data anymore are reset or dropped.
   d.init_rtt();
   m = scrape(d, registry, now);
   EXPECT_EQ(3, rail("current_trips_running_scheduled_count"));
   EXPECT_EQ(0, rail(realtime, {{"cancelled", "false"}}));
-  EXPECT_EQ(0, rail(delay + "_count"));
+  EXPECT_FALSE(m.contains(series(delay + "_count", "DB", "REGIONAL_RAIL", {})));
   EXPECT_EQ(0, rail(headway, {{"multiple", "true"}}));
   EXPECT_EQ(1, bus("current_trips_running_scheduled_count"));
   EXPECT_EQ(0, bus(realtime, {{"cancelled", "true"}}));
