@@ -51,7 +51,7 @@
 	import LevelSelect from '$lib/LevelSelect.svelte';
 	import { lngLatToStr } from '$lib/lngLatToStr';
 	import Drawer from '$lib/map/Drawer.svelte';
-	import { client } from '@motis-project/motis-client';
+	import { client, oneToAllDefaults } from '@motis-project/motis-client';
 	import StopTimes from '$lib/StopTimes.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { language, t } from '$lib/i18n/translation';
@@ -74,7 +74,7 @@
 		prePostModesToModes,
 		type PrePostDirectMode
 	} from '$lib/Modes';
-	import { defaultQuery, omitDefaults } from '$lib/defaults';
+	import { defaultQuery } from '$lib/defaults';
 	import { LEVEL_MIN_ZOOM } from '$lib/constants';
 	import StopGeoJSON from '$lib/map/stops/StopsGeoJSON.svelte';
 	import RailViz from '$lib/RailViz.svelte';
@@ -192,17 +192,13 @@
 		applyPageStateFromURL();
 	});
 
-	// Drops undefined values so they don't end up as the string "undefined" in the URL.
-	const definedOnly = <T extends Record<string, unknown>>(obj: T): T =>
-		Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
-
 	// Navigate to the connection detail of an itinerary. Reflects the itinerary ID
 	// and all parameters used to reconstruct (refresh) it in the URL query string
 	// so that the view can be restored / shared via the URL.
 	const onSelectItinerary = (itinerary: Itinerary, replace: boolean = false) => {
 		pushStateWithQueryString(
 			itinerary.id
-				? definedOnly({
+				? {
 						itineraryId: itinerary.id,
 						fromName: from.label || undefined,
 						toName: to.label || undefined,
@@ -215,7 +211,7 @@
 						numLegAlternatives: 3,
 						language: [language],
 						...refreshLegAlternativeParams
-					})
+					}
 				: {},
 			{
 				selectedItinerary: itinerary,
@@ -240,7 +236,7 @@
 			return a.length ? a : undefined; // absent = undefined
 		};
 		const transitModesUrl = getUrlArray('transitModes');
-		const query = definedOnly({
+		const query = {
 			itineraryId,
 			requireDisplayNameMatch: boolParam('requireDisplayNameMatch'),
 			joinInterlinedLegs: boolParam('joinInterlinedLegs'),
@@ -252,8 +248,7 @@
 			language: getUrlArray('language', [language]),
 			transitModes: transitModesUrl.length ? (transitModesUrl as Mode[]) : undefined,
 			pedestrianProfile: (urlParams?.get('pedestrianProfile') ?? undefined) as
-				| PedestrianProfile
-				| undefined,
+				PedestrianProfile | undefined,
 			useRoutedTransfers: boolParam('useRoutedTransfers'),
 			requireBikeTransport: boolParam('requireBikeTransport'),
 			requireCarTransport: boolParam('requireCarTransport'),
@@ -261,11 +256,9 @@
 			preTransitModes: arrParam('preTransitModes') as Mode[] | undefined,
 			postTransitModes: arrParam('postTransitModes') as Mode[] | undefined,
 			preTransitRentalFormFactors: arrParam('preTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			postTransitRentalFormFactors: arrParam('postTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			preTransitRentalProviderGroups: arrParam('preTransitRentalProviderGroups'),
 			postTransitRentalProviderGroups: arrParam('postTransitRentalProviderGroups'),
 			ignorePreTransitRentalReturnConstraints: boolParam('ignorePreTransitRentalReturnConstraints'),
@@ -273,13 +266,13 @@
 				'ignorePostTransitRentalReturnConstraints'
 			),
 			elevationCosts: (urlParams?.get('elevationCosts') ?? undefined) as ElevationCosts | undefined,
-			cyclingSpeed: parseIntOr(urlParams?.get('cyclingSpeed'), undefined),
-			pedestrianSpeed: parseIntOr(urlParams?.get('pedestrianSpeed'), undefined),
+			cyclingSpeed: parseFloatOr(urlParams?.get('cyclingSpeed'), undefined),
+			pedestrianSpeed: parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined),
 			maxMatchingDistance: parseIntOr(urlParams?.get('maxMatchingDistance'), undefined),
 			maxPreTransitTime: parseIntOr(urlParams?.get('maxPreTransitTime'), undefined),
 			maxPostTransitTime: parseIntOr(urlParams?.get('maxPostTransitTime'), undefined),
 			maxDirectTime: parseIntOr(urlParams?.get('maxDirectTime'), undefined)
-		});
+		};
 
 		const { data: itinerary, error } = await refreshItinerary({ query });
 		if (error) {
@@ -310,20 +303,20 @@
 			});
 			from = placeToLocation(legs[0].from);
 			to = placeToLocation(legs[legs.length - 1].to);
-			time = new Date(arriveBy ? itinerary!.endTime : itinerary!.startTime);
+			time = wholeMinute(new Date(arriveBy ? itinerary!.endTime : itinerary!.startTime));
 
 			// Suppress the initial auto-search.
 			lastPlanQuery = baseQuery;
 		}
 
 		pushStateWithQueryString(
-			definedOnly({
+			{
 				...query,
 				fromName: from.label || undefined,
 				toName: to.label || undefined,
 				fromPos: toPosString(from),
 				toPos: toPosString(to)
-			}),
+			},
 			{
 				selectedItinerary: itinerary,
 				selectedStop: replace ? undefined : page.state.selectedStop,
@@ -379,6 +372,8 @@
 		}
 	}
 
+	const wholeMinute = (d: Date) => new Date(Math.floor(d.getTime() / 60000) * 60000);
+
 	let advancedOptionsOpen = $state<boolean>(false);
 	let isochronesAdvancedOptionsOpen = $state<boolean>(false);
 	let fromMarker = $state<maplibregl.Marker>();
@@ -416,7 +411,7 @@
 	let viaMinimumStay = $state(
 		urlParams?.has('via') ? getUrlArray('viaMinimumStay').map((s) => parseIntOr(s, 0)) : undefined
 	);
-	let time = $state<Date>(new Date(urlParams?.get('time') || Date.now()));
+	let time = $state<Date>(wholeMinute(new Date(urlParams?.get('time') || Date.now())));
 	let timetableView = $state(urlParams?.get('timetableView') != 'false');
 	let searchWindow = $state(
 		urlParams?.get('searchWindow')
@@ -434,9 +429,6 @@
 			: undefined
 	);
 	let arriveBy = $state<boolean>(urlParams?.get('arriveBy') == 'true');
-	let algorithm = $state<PlanData['query']['algorithm']>(
-		(urlParams?.get('algorithm') ?? 'PONG') as PlanData['query']['algorithm']
-	);
 	let useRoutedTransfers = $state(
 		urlParams?.get('useRoutedTransfers') == 'true' || defaultQuery.useRoutedTransfers
 	);
@@ -445,15 +437,17 @@
 			? urlParams.get('pedestrianProfile')
 			: defaultQuery.pedestrianProfile) as PedestrianProfile
 	);
-	let pedestrianSpeed = $state(
-		parseIntOr(urlParams?.get('pedestrianSpeed'), defaultQuery.pedestrianSpeed)
-	) as PedestrianSpeed;
+	let pedestrianSpeed = $state(parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined)) as
+		PedestrianSpeed | undefined;
 	let cyclingSpeed = $state(
-		parseIntOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
+		parseFloatOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
 	) as CyclingSpeed;
 	let requireBikeTransport = $state(urlParams?.get('requireBikeTransport') == 'true');
 	let requireCarTransport = $state(urlParams?.get('requireCarTransport') == 'true');
 	let noCompulsoryReservation = $state(urlParams?.get('noCompulsoryReservation') == 'true');
+	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') != 'false');
+	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') != 'false');
+	let avoidModes = $state<Mode[]>(getUrlArray('avoidModes') as Mode[]);
 	let transitModes = $state<Mode[]>(
 		getUrlArray('transitModes', defaultQuery.transitModes) as Mode[]
 	);
@@ -488,7 +482,7 @@
 		parseIntOr(
 			urlParams?.get('maxTravelTime'),
 			Math.min(
-				defaultQuery.maxTravelTime,
+				60 * oneToAllDefaults.maxTravelTime,
 				60 * (serverConfig?.maxOneToAllTravelTimeLimit ?? Infinity)
 			)
 		)
@@ -515,7 +509,7 @@
 		)
 	);
 	let transferTimeFactor = $state(
-		parseIntOr(urlParams?.get('transferTimeFactor'), defaultQuery.transferTimeFactor)
+		parseFloatOr(urlParams?.get('transferTimeFactor'), defaultQuery.transferTimeFactor)
 	);
 	let additionalTransferTime = $state(
 		parseIntOr(urlParams?.get('additionalTransferTime'), defaultQuery.additionalTransferTime)
@@ -564,6 +558,8 @@
 	);
 	let slowDirect = $state(urlParams?.get('slowDirect') == 'true');
 
+	let stopsTransitModes = $state<Mode[]>(possibleTransitModes);
+
 	let isochronesData = $state<IsochronesPos[]>([]);
 	let isochronesOptions = $state<IsochronesOptions>({
 		opacity: parseIntOr(urlParams?.get('isochronesOpacity'), defaultQuery.isochronesOpacity),
@@ -599,10 +595,16 @@
 	const includeHgvOptions = (...modeGroups: Array<PrePostDirectMode[] | undefined>) =>
 		modeGroups.some((modes) => modes?.includes('HGV'));
 
+	let queryTransitModes = $derived(
+		(transitModes.length == possibleTransitModes.length
+			? defaultQuery.transitModes
+			: transitModes) as Mode[]
+	);
+
 	let baseQuery = $derived(
 		from.match && to.match && !advancedOptionsOpen
 			? ({
-					query: omitDefaults({
+					query: {
 						time: time.toISOString(),
 						fromPlace: toPlaceString(from),
 						toPlace: toPlaceString(to),
@@ -617,10 +619,7 @@
 						fastestDirectFactor: 10,
 						pedestrianProfile,
 						joinInterlinedLegs: false,
-						transitModes:
-							transitModes.length == possibleTransitModes.length
-								? defaultQuery.transitModes
-								: transitModes,
+						transitModes: queryTransitModes,
 						preTransitModes: prePostModesToModes(preTransitModes),
 						postTransitModes: prePostModesToModes(postTransitModes),
 						directModes: prePostModesToModes(directModes),
@@ -639,6 +638,9 @@
 						requireBikeTransport,
 						requireCarTransport,
 						noCompulsoryReservation,
+						minimizeNonTransit,
+						minimizeModeSwitches,
+						avoidModes,
 						elevationCosts,
 						useRoutedTransfers,
 						maxTransfers: maxTransfers,
@@ -668,18 +670,15 @@
 									vehicleLezAccess
 								}
 							: {}),
-						algorithm,
 						via: via ? via.map((v) => v.match?.id) : undefined,
 						viaMinimumStay
-					} as PlanData['query'])
+					} as PlanData['query']
 				} as PlanData)
 			: undefined
 	);
 
 	let refreshLegAlternativeParams = $derived({
-		transitModes: (transitModes.length == possibleTransitModes.length
-			? defaultQuery.transitModes
-			: transitModes) as Mode[],
+		transitModes: queryTransitModes,
 		pedestrianProfile,
 		useRoutedTransfers,
 		requireBikeTransport,
@@ -714,7 +713,7 @@
 						one: toPlaceString(one),
 						maxTravelTime: Math.ceil(maxTravelTime / 60),
 						time: time.toISOString(),
-						transitModes,
+						transitModes: queryTransitModes,
 						maxTransfers,
 						arriveBy,
 						cyclingSpeed,
@@ -755,6 +754,7 @@
 	);
 
 	let searchDebounceTimer: ReturnType<typeof setTimeout>;
+	const searchDebounceMs = 400;
 	let baseResponse = $state<Promise<PlanResponse>>();
 	let routingResponses = $state<Array<Promise<PlanResponse>>>([]);
 	let stopNameFromResponse = $state<string>('');
@@ -826,7 +826,8 @@
 				...q,
 				...(q.fromPlace == from.label ? {} : { fromName: from.label }),
 				...(q.toPlace == to.label ? {} : { toName: to.label }),
-				...definedOnly({ fromPos: toPosString(from), toPos: toPosString(to) }),
+				fromPos: toPosString(from),
+				toPos: toPosString(to),
 				...viaLabels
 			},
 			{ activeTab: 'connections' },
@@ -834,16 +835,17 @@
 		);
 	};
 
+	const sameQuery = (a: { query: unknown } | undefined, b: { query: unknown } | undefined) =>
+		JSON.stringify(a?.query) === JSON.stringify(b?.query);
+
 	$effect(() => {
-		const eq = (a: PlanData | undefined, b: PlanData | undefined) =>
-			JSON.stringify(a?.query) === JSON.stringify(b?.query);
-		if (baseQuery && !eq(baseQuery, lastPlanQuery) && activeTab == 'connections') {
+		if (baseQuery && !sameQuery(baseQuery, lastPlanQuery) && activeTab == 'connections') {
 			const q = baseQuery;
 			const timeChanged = lastPlanQuery != undefined && lastPlanQuery.query.time != q.query.time;
 			lastPlanQuery = q;
 			clearTimeout(searchDebounceTimer);
 			if (timeChanged) {
-				searchDebounceTimer = setTimeout(() => baseSearch(q), 400);
+				searchDebounceTimer = setTimeout(() => baseSearch(q), searchDebounceMs);
 			} else {
 				baseSearch(q);
 			}
@@ -853,7 +855,7 @@
 	$effect(() => {
 		if (isochronesQuery && activeTab == 'isochrones') {
 			const isochronesOpacity = isochronesOptions.opacity;
-			if (lastOneToAllQuery != isochronesQuery) {
+			if (!sameQuery(isochronesQuery, lastOneToAllQuery)) {
 				lastOneToAllQuery = isochronesQuery;
 				clearTimeout(isochronesQueryTimeout);
 				isochronesOptions.status = 'WORKING';
@@ -883,7 +885,7 @@
 						isochronesOptions.errorMessage = String(e);
 						isochronesOptions.errorCode = 404;
 					}
-				}, 60);
+				}, searchDebounceMs);
 			}
 			untrack(() => {
 				const q = isochronesQuery.query;
@@ -891,9 +893,13 @@
 					{
 						...q,
 						...(q.one == one.label ? {} : { oneName: one.label }),
-						...definedOnly({ onePos: toPosString(one) }),
-						maxTravelTime: q.maxTravelTime * 60,
-						isochronesOpacity
+						onePos: toPosString(one),
+						maxTravelTime:
+							q.maxTravelTime === oneToAllDefaults.maxTravelTime
+								? undefined
+								: q.maxTravelTime! * 60,
+						isochronesOpacity:
+							isochronesOpacity === defaultQuery.isochronesOpacity ? undefined : isochronesOpacity
 					},
 					{ activeTab: 'isochrones' },
 					true
@@ -915,6 +921,9 @@
 		});
 	}
 
+	const isInView = (box: maplibregl.LngLatBounds, map: maplibregl.Map) =>
+		map.getBounds().intersects(box);
+
 	const flyToItineraries = (itineraries: Itinerary[], map: maplibregl.Map) => {
 		const start = maplibregl.LngLat.convert(itineraries[0].legs[0].from);
 		const box = new maplibregl.LngLatBounds(start, start);
@@ -927,6 +936,9 @@
 				});
 			});
 		});
+		if (isInView(box, map)) {
+			return;
+		}
 		map.flyTo({
 			...map.cameraForBounds(box, {
 				padding: {
@@ -941,11 +953,15 @@
 
 	let lastFlownTo: Match | undefined = undefined;
 	const flyToLocation = (location: Location, zoom: number = 18) => {
-		if (location.match == lastFlownTo) {
+		if (!map || !location.match || location.match == lastFlownTo) {
 			return;
 		}
 		lastFlownTo = location.match;
-		map?.flyTo({ center: location.match, zoom });
+		const center = maplibregl.LngLat.convert(location.match);
+		if (isInView(new maplibregl.LngLatBounds(center, center), map)) {
+			return;
+		}
+		map.flyTo({ center, zoom });
 	};
 
 	// Show the whole reachable area instead of zooming onto the start position.
@@ -972,6 +988,9 @@
 		}
 		lastFittedIsochrones = data;
 		const box = isochronesBounds(data);
+		if (isInView(box, map)) {
+			return;
+		}
 		const camera = map.cameraForBounds(box, {
 			maxZoom: 15, // keeps a single reachable place from zooming to street level
 			padding: {
@@ -1079,7 +1098,9 @@
 		>
 			<Tabs.List class="grid shrink-0 grid-cols-3">
 				<Tabs.Trigger value="connections">{t.connections}</Tabs.Trigger>
-				<Tabs.Trigger value="departures">{t.departures}</Tabs.Trigger>
+				<Tabs.Trigger value="departures">
+					{page.state.stopArriveBy ? t.arrivals : t.departures}
+				</Tabs.Trigger>
 				<Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="connections" class="min-h-0 overflow-hidden">
@@ -1098,6 +1119,9 @@
 						bind:requireCarTransport
 						bind:requireBikeTransport
 						bind:noCompulsoryReservation
+						bind:minimizeNonTransit
+						bind:minimizeModeSwitches
+						bind:avoidModes
 						bind:transitModes
 						bind:preTransitModes
 						bind:postTransitModes
@@ -1138,7 +1162,7 @@
 				<Card
 					class="max-h-[calc(97dvh-2.5rem)] overflow-y-auto overflow-x-hidden bg-background rounded-lg"
 				>
-					<DeparturesMask bind:time />
+					<DeparturesMask bind:modes={stopsTransitModes} />
 				</Card>
 			</Tabs.Content>
 			<Tabs.Content value="isochrones" class="min-h-0 overflow-hidden">
@@ -1284,12 +1308,10 @@
 				<div class="w-full flex justify-between items-center shadow-md pl-1 mb-1">
 					<h2 class="ml-2 text-base font-semibold">
 						{#if page.state.stopArriveBy}
-							{t.arrivals}
+							{t.arrivalsAt(stopNameFromResponse)}
 						{:else}
-							{t.departures}
+							{t.departuresAt(stopNameFromResponse)}
 						{/if}
-						in
-						{stopNameFromResponse}
 					</h2>
 					<Button
 						variant="ghost"
@@ -1303,13 +1325,13 @@
 				<div class="p-2 md:p-4 overflow-y-auto overflow-x-hidden min-h-0 md:max-h-[60vh]">
 					<StopTimes
 						stopId={page.state.selectedStop.stopId}
-						stopName={page.state.selectedStop.name}
 						time={page.state.selectedStop.time}
 						bind:stop
 						bind:stopMarker
 						bind:stopNameFromResponse
 						arriveBy={page.state.stopArriveBy}
 						exactRadius={page.state.exactRadius}
+						modes={stopsTransitModes}
 					/>
 				</div>
 			</Card>
@@ -1333,6 +1355,8 @@
 		bind:bearing
 		class="h-dvh pt-2 overflow-clip"
 		style={showMap ? style : undefined}
+		shieldFill={theme === 'dark' ? 'hsl(0, 0%, 16%)' : 'hsl(0, 0%, 98%)'}
+		shieldStroke={theme === 'dark' ? 'hsl(0, 0%, 30%)' : 'hsl(0, 0%, 75%)'}
 		attribution={false}
 	>
 		{#if hasDebug}
@@ -1341,7 +1365,9 @@
 				<Button
 					size="icon"
 					variant={showRoutes ? 'default' : 'outline'}
-					aria-label="Toggle routes overlay"
+					aria-label={t.routesOverlayTitle}
+					aria-pressed={showRoutes}
+					title={t.routesOverlayTitle}
 					onclick={() => {
 						showRoutes = !showRoutes;
 					}}
@@ -1417,6 +1443,7 @@
 					<Button
 						size="icon"
 						title={t.toggleHillshades}
+						aria-pressed={withHillshades}
 						variant={withHillshades ? 'default' : 'outline'}
 						onclick={() => (withHillshades = !withHillshades)}
 					>

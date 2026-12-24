@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Bug, X, LoaderCircle } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { t } from '$lib/i18n/translation';
 	import GeoJSON from '$lib/map/GeoJSON.svelte';
 	import Layer from '$lib/map/Layer.svelte';
 	import {
@@ -17,7 +18,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import Marker from '$lib/map/Marker.svelte';
 	import { posToLocation, type Location as ApiLocation } from '$lib/Location';
-	import geojson from 'geojson';
+	import type { GeoJSON as GeoJsonType } from 'geojson';
 	import Popup from '$lib/map/Popup.svelte';
 	import { client } from '@motis-project/motis-client';
 	import DateInput from './DateInput.svelte';
@@ -110,38 +111,65 @@
 
 	let debug = $state(false);
 	let id = $state<string>();
+	let debugBounds = $derived(
+		debug && bounds && zoom > 15 ? maplibregl.LngLatBounds.convert(bounds) : null
+	);
 	let fps = $derived(
 		id && bounds && debug ? transfers<false>({ query: { id } }).then((x) => x.data) : undefined
 	);
-	let matches = $derived(
-		bounds && debug && zoom > 15 ? getMatches(maplibregl.LngLatBounds.convert(bounds)) : undefined
-	);
+	let matches = $derived(debugBounds ? getMatches(debugBounds) : undefined);
 	let flex = $derived(
 		bounds && debug ? getFlex(maplibregl.LngLatBounds.convert(bounds)) : undefined
 	);
 
-	const parseElevator = (e: { outOfService: string }) => {
+	const parseElevator = (e: { outOfService: string | [string, string][] }) => {
+		// maplibre-gl >= 6 already decodes nested feature properties
+		const outOfService: [string, string][] =
+			typeof e.outOfService === 'string' ? JSON.parse(e.outOfService) : e.outOfService;
 		return {
 			...e,
-			outOfService: JSON.parse(e.outOfService).map(([from, to]: [string, string]) => {
+			outOfService: outOfService.map(([from, to]) => {
 				return [new Date(from), new Date(to)];
 			})
 		};
 	};
 
-	let graph = $state<null | geojson.GeoJSON>(null);
-	let elevators = $state<null | geojson.GeoJSON>(null);
+	let graph = $state<null | GeoJsonType>(null);
 	$effect(() => {
-		if (debug && bounds && zoom > 15) {
-			getGraph(maplibregl.LngLatBounds.convert(bounds), level).then((response: geojson.GeoJSON) => {
-				graph = response;
-			});
-			getElevators(maplibregl.LngLatBounds.convert(bounds)).then((response: geojson.GeoJSON) => {
-				elevators = response;
-			});
-		} else {
+		if (!debugBounds) {
 			graph = null;
+			return;
 		}
+
+		let active = true;
+		getGraph(debugBounds, level).then((response: GeoJsonType) => {
+			if (active) {
+				graph = response;
+			}
+		});
+
+		return () => {
+			active = false;
+		};
+	});
+
+	let elevators = $state<null | GeoJsonType>(null);
+	$effect(() => {
+		if (!debugBounds) {
+			elevators = null;
+			return;
+		}
+
+		let active = true;
+		getElevators(debugBounds).then((response: GeoJsonType) => {
+			if (active) {
+				elevators = response;
+			}
+		});
+
+		return () => {
+			active = false;
+		};
 	});
 
 	let profile = $state<string>();
@@ -169,6 +197,9 @@
 <Button
 	size="icon"
 	variant={debug ? 'default' : 'outline'}
+	aria-label={t.debugModeTitle}
+	aria-pressed={debug}
+	title={t.debugModeTitle}
 	onclick={() => {
 		debug = !debug;
 	}}

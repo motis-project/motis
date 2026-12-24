@@ -84,7 +84,7 @@
 		additionalTransferTime: number | undefined;
 		transferTimeFactor: number;
 		cyclingSpeed: CyclingSpeed;
-		pedestrianSpeed: PedestrianSpeed;
+		pedestrianSpeed: PedestrianSpeed | undefined;
 		maxPreTransitTime: number;
 		maxPostTransitTime: number;
 		arriveBy: boolean;

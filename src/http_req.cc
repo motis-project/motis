@@ -71,22 +71,27 @@ asio::awaitable<http_response> req_tls(
   auto resolver = asio::ip::tcp::resolver{executor};
   auto stream = ssl::stream<beast::tcp_stream>{executor, ssl_ctx};
 
-  auto const host = proxy ? proxy->host_ : url.host();
-  auto const port =
-      proxy ? proxy->port_ : std::string{url.has_port() ? url.port() : "443"};
-
-  if (!SSL_set_tlsext_host_name(stream.native_handle(),
-                                const_cast<char*>(host.c_str()))) {
-    throw boost::system::system_error{
-        {static_cast<int>(::ERR_get_error()), asio::error::get_ssl_category()}};
-  }
+  auto const target_port = std::string{url.has_port() ? url.port() : "443"};
+  auto const target_host = url.host();
 
   auto const results = co_await resolver.async_resolve(
-      host, port, asio::cancel_after(timeout, asio::use_awaitable));
+      proxy ? proxy->host_ : target_host, proxy ? proxy->port_ : target_port,
+      asio::cancel_after(timeout, asio::use_awaitable));
 
   stream.next_layer().expires_after(timeout);
 
   co_await beast::get_lowest_layer(stream).async_connect(results);
+
+  if (proxy && proxy->use_connect_) {
+    co_await http_CONNECT(stream, url, proxy);
+  }
+
+  if (!SSL_set_tlsext_host_name(stream.native_handle(),
+                                const_cast<char*>(target_host.c_str()))) {
+    throw boost::system::system_error{
+        {static_cast<int>(::ERR_get_error()), asio::error::get_ssl_category()}};
+  }
+
   co_await stream.async_handshake(ssl::stream_base::client);
   co_return co_await req(std::move(stream), url, headers, body);
 }
@@ -134,15 +139,13 @@ asio::awaitable<http::response<http::dynamic_body>> http_GET(
   auto n_redirects = 0U;
   auto next_url = url;
   while (n_redirects < 3U) {
-    auto const use_tls =
-        proxy.has_value() ? proxy->use_tls_
-                          : next_url.scheme_id() == boost::urls::scheme::https;
+    auto const use_tls = next_url.scheme_id() == boost::urls::scheme::https;
     auto const res = co_await (
         use_tls ? req_tls(next_url, headers, std::nullopt, timeout, proxy)
                 : req_no_tls(next_url, headers, std::nullopt, timeout, proxy));
-    auto const code = res.base().result_int();
-    if (code >= 300 && code < 400) {
-      next_url = boost::urls::url{res.base()["Location"]};
+    if (is_followable_redirect(res.base().result_int()) &&
+        !res.base()[http::field::location].empty()) {
+      next_url = boost::urls::url{res.base()[http::field::location]};
       ++n_redirects;
       continue;
     } else {
@@ -162,15 +165,13 @@ asio::awaitable<http::response<http::dynamic_body>> http_POST(
   auto n_redirects = 0U;
   auto next_url = url;
   while (n_redirects < 3U) {
-    auto const use_tls =
-        proxy.has_value() ? proxy->use_tls_
-                          : next_url.scheme_id() == boost::urls::scheme::https;
+    auto const use_tls = next_url.scheme_id() == boost::urls::scheme::https;
     auto const res = co_await (
         use_tls ? req_tls(next_url, headers, body, timeout, proxy)
                 : req_no_tls(next_url, headers, body, timeout, proxy));
-    auto const code = res.base().result_int();
-    if (code >= 300 && code < 400) {
-      next_url = boost::urls::url{res.base()["Location"]};
+    if (is_followable_redirect(res.base().result_int()) &&
+        !res.base()[http::field::location].empty()) {
+      next_url = boost::urls::url{res.base()[http::field::location]};
       ++n_redirects;
       continue;
     } else {
@@ -181,18 +182,34 @@ asio::awaitable<http::response<http::dynamic_body>> http_POST(
                   fmt::streamed(url), fmt::streamed(next_url));
 }
 
-std::string get_http_body(http_response const& res) {
-  auto body = beast::buffers_to_string(res.body().data());
-  if (res[http::field::content_encoding] == "gzip") {
+bool is_followable_redirect(unsigned const status_code) {
+  switch (status_code) {
+    case 301:
+    case 302:
+    case 303:
+    case 307:
+    case 308: return true;
+    default: return false;
+  }
+}
+
+std::string decode_http_body(std::string body,
+                             std::string_view const content_encoding) {
+  if (content_encoding == "gzip") {
     auto const src = boost::iostreams::array_source{body.data(), body.size()};
     auto is = boost::iostreams::filtering_istream{};
     auto os = std::stringstream{};
     is.push(boost::iostreams::gzip_decompressor{});
     is.push(src);
     boost::iostreams::copy(is, os);
-    body = os.str();
+    return os.str();
   }
   return body;
+}
+
+std::string get_http_body(http_response const& res) {
+  return decode_http_body(beast::buffers_to_string(res.body().data()),
+                          res[http::field::content_encoding]);
 }
 
 }  // namespace motis

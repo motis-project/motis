@@ -1,6 +1,7 @@
 #include "motis/endpoints/map/routes.h"
 
 #include "motis-api/motis-api.h"
+#include "motis/config.h"
 #include "motis/data.h"
 #include "motis/fwd.h"
 #include "motis/railviz.h"
@@ -14,7 +15,8 @@ api::routes_response routes::operator()(
   auto const rt = rt_;
   return get_routes(tags_, tt_, rt->rtt_.get(), shapes_, w_, pl_, matches_, ae_,
                     tz_, *static_.impl_, *rt->railviz_rt_->impl_,
-                    api::routes_params{url.params()}, api_version);
+                    api::routes_params{url.params()}, api_version,
+                    config_.get_limits().map_max_results_);
 }
 
 }  // namespace motis::ep

@@ -30,6 +30,12 @@ metrics_registry::metrics_registry(
                                   .Help("Number of journey results")
                                   .Register(registry_)
                                   .Add({})},
+      routing_fallbacks_{
+          prometheus::BuildCounter()
+              .Name("motis_routing_fallbacks_total")
+              .Help("Searches that threw, answered by the CPU RAPTOR fallback")
+              .Register(registry_)
+              .Add({})},
       routing_odm_journeys_found_{
           prometheus::BuildHistogram()
               .Name("motis_routing_odm_events_found")
@@ -99,12 +105,38 @@ metrics_registry::metrics_registry(
               .Help("The number of currently running transports that have RT "
                     "data")
               .Register(registry_)},
+      current_trips_running_added_count_{
+          prometheus::BuildGauge()
+              .Name("current_trips_running_added_count")
+              .Help("The number of currently running transports that were "
+                    "added by RT data")
+              .Register(registry_)},
+      current_trips_running_delay_minutes_{
+          prometheus::BuildHistogram()
+              .Name("current_trips_running_delay_minutes")
+              .Help("Current delay of currently running transports that have "
+                    "RT data")
+              .Register(registry_)},
+      total_rt_events_delay_headway_count_{
+          prometheus::BuildGauge()
+              .Name("total_rt_events_delay_headway_count")
+              .Help("The number of arrival/departure events with RT data "
+                    "delayed by at least 5/6 of the route headway, "
+                    "multiple=true if close to a multiple of the headway or "
+                    "24h")
+              .Register(registry_)},
       total_trips_with_realtime_count_{
           prometheus::BuildGauge()
               .Name("total_trips_with_realtime_count")
               .Help("The total number of transports that have RT data")
               .Register(registry_)
               .Add({})},
+      total_rt_events_count_{
+          prometheus::BuildGauge()
+              .Name("total_rt_events_count")
+              .Help("The total number of arrival/departure events of "
+                    "transports that have RT data, by timestamp reason")
+              .Register(registry_)},
       timetable_first_day_timestamp_{
           prometheus::BuildGauge()
               .Name("nigiri_timetable_first_day_timestamp_seconds")
@@ -138,7 +170,20 @@ metrics_registry::metrics_registry(
       gbfs_last_update_timestamp_seconds_{
           prometheus::BuildGauge()
               .Name("motis_gbfs_last_update_timestamp_seconds")
-              .Help("Timestamp of last successful GBFS update per provider")
+              .Help("Timestamp of the last GBFS update per provider in which "
+                    "its gbfs.json / manifest.json was valid (0 = never)")
+              .Register(registry_)},
+      gbfs_last_attempted_update_timestamp_seconds_{
+          prometheus::BuildGauge()
+              .Name("motis_gbfs_last_attempted_update_timestamp_seconds")
+              .Help("Timestamp of the last GBFS update per provider in which "
+                    "at least one file was fetched")
+              .Register(registry_)},
+      gbfs_last_successful_update_timestamp_seconds_{
+          prometheus::BuildGauge()
+              .Name("motis_gbfs_last_successful_update_timestamp_seconds")
+              .Help("Timestamp of the last GBFS update per provider in which "
+                    "all fetched files were loaded successfully")
               .Register(registry_)},
       gbfs_feed_timestamp_seconds_{
           prometheus::BuildGauge()
@@ -149,6 +194,23 @@ metrics_registry::metrics_registry(
           prometheus::BuildGauge()
               .Name("motis_gbfs_vehicle_count")
               .Help("Current number of GBFS vehicles known to MOTIS")
+              .Register(registry_)},
+      gbfs_fetches_total_{
+          prometheus::BuildCounter()
+              .Name("motis_gbfs_fetches_total")
+              .Help("Number of GBFS file fetches (download or local file)")
+              .Register(registry_)},
+      gbfs_fetches_not_modified_total_{
+          prometheus::BuildCounter()
+              .Name("motis_gbfs_fetches_not_modified_total")
+              .Help("Number of GBFS file downloads answered with 304 Not "
+                    "Modified (cached version was used)")
+              .Register(registry_)},
+      gbfs_fetches_stale_total_{
+          prometheus::BuildCounter()
+              .Name("motis_gbfs_fetches_stale_total")
+              .Help("Number of failed GBFS file downloads where the stale "
+                    "cached version was used (also counted as fetch error)")
               .Register(registry_)},
       gbfs_fetch_errors_total_{
           prometheus::BuildCounter()

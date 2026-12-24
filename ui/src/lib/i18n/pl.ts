@@ -37,9 +37,12 @@ const translations: Translations = {
 	departure: 'Odjazd',
 	duration: 'Czas trwania',
 	arrivals: 'Przyjazdy',
+	arrivalsAt: (stop) => `Przyjazdy do ${stop}`,
 	later: 'później',
 	earlier: 'wcześniej',
+	onDate: (date: string) => `dnia ${date}`,
 	departures: 'Odjazdy',
+	departuresAt: (stop) => `Odjazdy z ${stop}`,
 	connections: 'Połączenia',
 	switchToArrivals: 'Przełącz na przyjazdy',
 	switchToDepartures: 'Przełącz na odjazdy',
@@ -147,6 +150,12 @@ const translations: Translations = {
 		LOW: 'Małe odchylenia od trasy',
 		HIGH: 'Duże odchylenia od trasy'
 	},
+	minimize: {
+		nonTransitTime: 'Minimalizuj chodzenie, jazdę rowerem itp.',
+		modeSwitches: 'Minimalizuj zmiany środka transportu',
+		avoidModes: 'W miarę możliwości unikaj',
+		noModes: 'żadnych środków transportu'
+	},
 	isochronesOpacity: 'Krycie izochron',
 	isochrones: {
 		title: 'Izochrony',
@@ -198,6 +207,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Toggle hillshades overlay',
 	routes: (n: number) => {
 		switch (n) {
@@ -212,12 +223,12 @@ const translations: Translations = {
 	pageTitle: {
 		default: 'MOTIS',
 		fromTo: (from, to) => `${from} do ${to}`,
-		departuresAt: (stop) => `Odjazdy z ${stop}`,
-		arrivalsAt: (stop) => `Przyjazdy do ${stop}`,
 		isochronesFrom: (place) => `Izochrony z ${place}`
 	},
 	tickets: 'Bilety',
-	routeInformation: 'Więcej informacji'
+	routeInformation: 'Więcej informacji',
+	history: 'Historia',
+	clearHistory: 'Wyczyść historię'
 };
 
 export default translations;

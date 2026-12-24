@@ -44,7 +44,6 @@ tiles:
 timetable:
   first_day: 2024-10-02
   num_days: 2
-  tb: false
   railviz: true
   with_shapes: true
   adjust_footpaths: true
@@ -55,6 +54,7 @@ timetable:
   http_timeout: 30
   canned_rt: false
   incremental_rt_update: false
+  rt_max_stale_age: 600
   extend_missing_footpaths: false
   max_footpath_length: 15
   default_transfer_time: 2
@@ -99,20 +99,26 @@ timetable:
 elevators: false
 street_routing: true
 limits:
-  stoptimes_max_results: 1024
-  plan_max_results: 256
-  plan_max_search_window_minutes: 5760
-  stops_max_results: 8192
-  onetomany_max_many: 128
+  geocode_max_suggestions: 512
+  gpu_timeout_ms: 2000
+  gtfsrt_expose_max_trip_updates: 100
+  levels_max_box_diagonal_meters: 20000
+  map_max_results: 20000
+  max_max_matching_distance: 250.000000
   onetoall_max_results: 65535
   onetoall_max_travel_minutes: 90
-  routing_max_timeout_seconds: 90
-  gtfsrt_expose_max_trip_updates: 100
-  street_routing_max_prepost_transit_seconds: 3600
-  street_routing_max_direct_seconds: 21600
-  geocode_max_suggestions: 512
+  onetomany_max_many: 128
+  plan_max_leg_alternatives: 10
+  plan_max_radius_meters: 200000
+  plan_max_results: 256
+  plan_max_search_window_minutes: 5760
   reverse_geocode_max_results: 512
-  max_max_matching_distance: 250.000000
+  routing_max_timeout_seconds: 90
+  stop_max_radius_meters: 10000
+  stops_max_results: 8192
+  stoptimes_max_results: 1024
+  street_routing_max_direct_seconds: 21600
+  street_routing_max_prepost_transit_seconds: 3600
 osr_footpath: true
 geocoding: true
 reverse_geocoding: false
@@ -129,7 +135,6 @@ tiles:
 timetable:
   first_day: 2024-10-02
   num_days: 2
-  tb: false
   datasets:
     de:
       path: delfi.gtfs.zip
@@ -209,4 +214,42 @@ street_routing: false
 street_routing: {}
 )"s));
   }
+}
+
+TEST(motis, config_gbfs_cache_size) {
+  EXPECT_ANY_THROW(config::read(R"(
+osm: europe-latest.osm.pbf
+gbfs:
+  cache_size: 0
+)"s));
+}
+
+TEST(motis, config_gpu_limits) {
+  auto const c = config::read(R"(
+server:
+  gpus:
+    - states: 4
+    - states: 1
+      mc_states: 1
+limits:
+  gpu_mc_bag_pool_blocks: 3
+  gpu_mc_breadcrumbs: 4
+  gpu_rt_locations: 0
+  gpu_rt_transports: 1000
+  gpu_timeout_ms: 500
+)"s);
+  EXPECT_EQ((std::vector<config::server::gpu>{
+                {.states_ = 4U}, {.states_ = 1U, .mc_states_ = 1U}}),
+            c.get_gpus());
+  EXPECT_EQ((config::limits{.gpu_mc_bag_pool_blocks_ = 3U,
+                            .gpu_mc_breadcrumbs_ = 4U,
+                            .gpu_rt_locations_ = 0U,
+                            .gpu_rt_transports_ = 1000U,
+                            .gpu_timeout_ms_ = 500U}),
+            c.get_limits());
+
+  EXPECT_ANY_THROW(config::read(R"(
+limits:
+  gpu_timeout_ms: 0
+)"s));
 }

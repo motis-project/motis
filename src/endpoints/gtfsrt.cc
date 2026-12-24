@@ -33,11 +33,11 @@ void add_trip_updates(n::timetable const& tt,
                       transit_realtime::FeedMessage& fm) {
   fr.for_each_trip([&](n::trip_idx_t trip_idx,
                        n::interval<n::stop_idx_t> const subrange) {
-    auto fe = fm.add_entity();
+    auto fe = transit_realtime::FeedEntity{};
     auto const trip_id = tags.id_fragments(
         tt, fr[subrange.from_ - fr.stop_range_.from_], n::event_type::kDep);
-    fe->set_id(trip_id.trip_id_);
-    auto tu = fe->mutable_trip_update();
+    fe.set_id(trip_id.trip_id_);
+    auto tu = fe.mutable_trip_update();
     auto td = tu->mutable_trip();
     td->set_trip_id(trip_id.trip_id_);
     td->set_start_time(fmt::format("{}:00", trip_id.start_time_));
@@ -60,6 +60,7 @@ void add_trip_updates(n::timetable const& tt,
       }
     }
     if (fr.is_cancelled()) {
+      *fm.add_entity() = std::move(fe);
       return;
     }
     auto const seq_numbers =
@@ -75,7 +76,10 @@ void add_trip_updates(n::timetable const& tt,
         fr.is_scheduled() ? subrange.from_ : static_cast<unsigned short>(0U);
     auto seq_it = begin(seq_numbers);
 
+    // Events without real-time data are omitted. Stops without any real-time
+    // data are exported as NO_DATA (which also applies to subsequent stops).
     auto last_delay = n::duration_t::max();
+    auto no_data = true;
     for (; seq_it != end(seq_numbers); ++stop_idx, ++seq_it) {
       auto const s = fr[stop_idx - fr.stop_range_.from_];
 
@@ -85,8 +89,7 @@ void add_trip_updates(n::timetable const& tt,
           return;
         }
         stu = tu->add_stop_time_update();
-        stu->set_stop_id(
-            tt.locations_.ids_[s.get_stop().location_idx()].view());
+        stu->set_stop_id(tt.locations_.ids_[s.get_location_idx()].view());
         stu->set_stop_sequence(*seq_it);
       };
 
@@ -100,7 +103,26 @@ void add_trip_updates(n::timetable const& tt,
             std::chrono::duration_cast<std::chrono::seconds>(t).count());
       };
 
-      if (s.stop_idx_ != 0) {
+      auto const has_data = [&](n::event_type const ev_type) {
+        return !fr.is_scheduled() || s.has_rt_data(ev_type);
+      };
+      auto const arr_data = s.stop_idx_ != 0 && has_data(n::event_type::kArr);
+      auto const dep_data =
+          s.stop_idx_ != fr.size() - 1 && has_data(n::event_type::kDep);
+      auto const is_skipped =
+          s.is_cancelled() && !s.get_scheduled_stop().is_cancelled();
+      if (arr_data || dep_data) {
+        no_data = false;
+      } else if (!no_data && !is_skipped) {
+        set_stu();
+        stu->set_schedule_relationship(
+            transit_realtime::TripUpdate_StopTimeUpdate_ScheduleRelationship::
+                TripUpdate_StopTimeUpdate_ScheduleRelationship_NO_DATA);
+        no_data = true;
+        last_delay = n::duration_t::max();
+      }
+
+      if (arr_data) {
         auto const arr_delay = s.delay(nigiri::event_type::kArr);
         if (arr_delay != last_delay || !fr.is_scheduled()) {
           set_stu();
@@ -110,7 +132,7 @@ void add_trip_updates(n::timetable const& tt,
           last_delay = arr_delay;
         }
       }
-      if (s.stop_idx_ != fr.size() - 1) {
+      if (dep_data) {
         auto const dep_delay = s.delay(nigiri::event_type::kDep);
         if (dep_delay != last_delay || !fr.is_scheduled()) {
           set_stu();
@@ -120,12 +142,16 @@ void add_trip_updates(n::timetable const& tt,
           last_delay = dep_delay;
         }
       }
-      if (s.is_cancelled() && !s.get_scheduled_stop().is_cancelled()) {
+      if (is_skipped) {
         set_stu();
         stu->set_schedule_relationship(
             transit_realtime::TripUpdate_StopTimeUpdate_ScheduleRelationship::
                 TripUpdate_StopTimeUpdate_ScheduleRelationship_SKIPPED);
       }
+    }
+
+    if (tu->stop_time_update_size() != 0) {
+      *fm.add_entity() = std::move(fe);
     }
   });
 }
@@ -190,7 +216,9 @@ net::reply gtfsrt::operator()(net::route_request const& req, bool) const {
       config_.get_limits().gtfsrt_expose_max_trip_updates_ != 0 &&
           rtt->n_rt_transports() <
               config_.get_limits().gtfsrt_expose_max_trip_updates_,
-      "number of trip updates above configured limit");
+      "number of trip updates above configured limit. The server admin can "
+      "change this limit in config.yml with 'gtfsrt_expose_max_trip_updates'. "
+      "See documentation for details.");
 
   auto fm = transit_realtime::FeedMessage();
   auto fh = fm.mutable_header();

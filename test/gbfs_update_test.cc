@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -20,12 +21,23 @@
 
 #include "fmt/format.h"
 
+#include "utl/helpers/algorithm.h"
+
+#include "osr/routing/additional_edge.h"
+#include "osr/types.h"
+#include "osr/ways.h"
+
 #include "motis/config.h"
 #include "motis/data.h"
 #include "motis/gbfs/data.h"
+#include "motis/gbfs/gbfs_output.h"
+#include "motis/gbfs/routing_data.h"
 #include "motis/gbfs/update.h"
+#include "motis/http_cache.h"
 #include "motis/import.h"
 #include "motis/metrics_registry.h"
+
+#include "./http_test_server.h"
 
 namespace fs = std::filesystem;
 namespace json = boost::json;
@@ -98,10 +110,12 @@ void write_system_information(fs::path const& dir,
 void write_vehicle_types(
     fs::path const& dir,
     bool const include_scooter = false,
-    std::string_view const bike_return_constraint = "hybrid") {
+    std::string_view const bike_return_constraint = "hybrid",
+    std::string_view const type_id = kBikeType,
+    std::string_view const form_factor = "bicycle") {
   auto types = json::array{};
-  types.push_back({{"vehicle_type_id", "bike"},
-                   {"form_factor", "bicycle"},
+  types.push_back({{"vehicle_type_id", type_id},
+                   {"form_factor", form_factor},
                    {"propulsion_type", "human"},
                    {"return_constraint", bike_return_constraint}});
   if (include_scooter) {
@@ -136,32 +150,31 @@ void write_station_information(fs::path const& dir,
              }));
 }
 
-void write_station_information_with_area(fs::path const& dir) {
-  write_file(dir / "station_information.json", R"({
-    "last_updated": 30,
-    "ttl": 0,
-    "version": "2.3",
-    "data": {
-      "stations": [
-        {
-          "station_id": "station-1",
-          "name": "Main Station",
-          "lat": 49.871651,
-          "lon": 8.631084,
-          "station_area": {
-            "type": "MultiPolygon",
-            "coordinates": [[[
-              [8.626, 49.870],
-              [8.634, 49.870],
-              [8.634, 49.877],
-              [8.626, 49.877],
-              [8.626, 49.870]
-            ]]]
-          }
-        }
-      ]
-    }
-  })");
+void write_station_information_with_area(fs::path const& dir,
+                                         double const lat = 49.871651,
+                                         double const lon = 8.631084) {
+  auto const ring = json::array{{8.626, 49.870},
+                                {8.634, 49.870},
+                                {8.634, 49.877},
+                                {8.626, 49.877},
+                                {8.626, 49.870}};
+  write_file(
+      dir / "station_information.json",
+      json::serialize(json::value{
+          {"last_updated", 30},
+          {"ttl", 0},
+          {"version", "2.3"},
+          {"data",
+           {{"stations",
+             json::array{{{"station_id", "station-1"},
+                          {"name", "Main Station"},
+                          {"lat", lat},
+                          {"lon", lon},
+                          {"station_area",
+                           {{"type", "MultiPolygon"},
+                            {"coordinates",
+                             json::array(1U, json::array(1U, ring))}}}}}}}},
+      }));
 }
 
 void write_station_status(fs::path const& dir,
@@ -480,10 +493,11 @@ config make_gbfs_config_without_ttl_overwrite(fs::path const& dir,
   return c;
 }
 
-void run_update(config const& c, std::shared_ptr<gbfs_data>& gbfs) {
+void run_update(config const& c,
+                std::shared_ptr<gbfs_data>& gbfs,
+                metrics_registry& metrics) {
   auto& d = street_data();
   auto ioc = boost::asio::io_context{};
-  auto metrics = metrics_registry{};
   boost::asio::co_spawn(
       ioc,
       [&]() -> boost::asio::awaitable<void> {
@@ -491,6 +505,55 @@ void run_update(config const& c, std::shared_ptr<gbfs_data>& gbfs) {
       },
       boost::asio::detached);
   ioc.run();
+}
+
+void run_update(config const& c, std::shared_ptr<gbfs_data>& gbfs) {
+  auto metrics = metrics_registry{};
+  run_update(c, gbfs, metrics);
+}
+
+bool has_feed_timestamp(metrics_registry const& m, std::string const& id) {
+  return m.gbfs_feed_timestamp_seconds_.Has({{"provider_id", id}});
+}
+
+bool has_last_update(metrics_registry const& m, std::string const& id) {
+  return m.gbfs_last_update_timestamp_seconds_.Has({{"provider_id", id}});
+}
+
+prometheus::Gauge& last_update(metrics_registry& m, std::string const& id) {
+  return m.gbfs_last_update_timestamp_seconds_.Add({{"provider_id", id}});
+}
+
+bool has_last_attempted(metrics_registry const& m, std::string const& id) {
+  return m.gbfs_last_attempted_update_timestamp_seconds_.Has(
+      {{"provider_id", id}});
+}
+
+bool has_last_successful(metrics_registry const& m, std::string const& id) {
+  return m.gbfs_last_successful_update_timestamp_seconds_.Has(
+      {{"provider_id", id}});
+}
+
+prometheus::Gauge& last_attempted(metrics_registry& m, std::string const& id) {
+  return m.gbfs_last_attempted_update_timestamp_seconds_.Add(
+      {{"provider_id", id}});
+}
+
+prometheus::Gauge& last_successful(metrics_registry& m, std::string const& id) {
+  return m.gbfs_last_successful_update_timestamp_seconds_.Add(
+      {{"provider_id", id}});
+}
+
+void reset_update_timestamps(metrics_registry& m, std::string const& id) {
+  last_update(m, id).Set(0.0);
+  last_attempted(m, id).Set(0.0);
+  last_successful(m, id).Set(0.0);
+}
+
+bool has_vehicle_count(metrics_registry const& m, std::string const& id) {
+  return m.gbfs_vehicle_count_.Has({{"provider_id", id},
+                                    {"provider_group_id", "Test Bikes"},
+                                    {"form_factor", "BICYCLE"}});
 }
 
 provider_routing_data const& routing_data_for(gbfs_data& gbfs,
@@ -532,6 +595,31 @@ std::size_t count_additional_vehicle_nodes(provider_routing_data const& prd) {
       std::count_if(begin(nodes), end(nodes), [](additional_node const& n) {
         return std::holds_alternative<additional_node::vehicle>(n.data_);
       }));
+}
+
+bool has_base_return_node(gbfs_data& gbfs, gbfs_provider const& p) {
+  auto const prod_rd = gbfs.get_products_routing_data(
+      *street_data().w_, *street_data().l_,
+      gbfs_products_ref{p.idx_, gbfs_products_idx_t{0}});
+  for (auto i = 0U; i != street_data().w_->n_nodes(); ++i) {
+    if (prod_rd->end_allowed_.test(osr::node_idx_t{i})) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template <typename T>
+osr::node_idx_t find_additional_node(products_routing_data const& prod_rd) {
+  auto const& nodes = prod_rd.compressed_.additional_nodes_;
+  auto const it = utl::find_if(nodes, [](additional_node const& n) {
+    return std::holds_alternative<T>(n.data_);
+  });
+  return it == end(nodes)
+             ? osr::node_idx_t::invalid()
+             : osr::node_idx_t{street_data().w_->n_nodes() +
+                               static_cast<osr::node_idx_t::value_t>(
+                                   std::distance(begin(nodes), it))};
 }
 
 }  // namespace
@@ -878,6 +966,112 @@ TEST(motis, gbfs_update_global_geofencing_rules) {
   EXPECT_TRUE(prod_rd->through_allowed_.test(n));
 }
 
+TEST(motis, gbfs_output_names_station_when_returned_inside_station_area) {
+  auto const dir = make_temp_dir("return-in-station-area");
+  write_discovery(dir);
+  write_system_information(dir);
+  write_vehicle_types(dir, false, "any_station");
+  write_station_information_with_area(dir);
+  write_station_status(dir);
+  write_free_bike_status(dir);
+  write_empty_geofencing(dir);
+
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  run_update(make_gbfs_config(dir), gbfs);
+
+  auto const& w = *street_data().w_;
+  auto const& p = *gbfs->providers_.at(gbfs->provider_by_id_.at("test"));
+  auto const prod_ref = gbfs_products_ref{p.idx_, gbfs_products_idx_t{0}};
+  auto gbfs_rd = gbfs_routing_data{&w, street_data().l_.get(), gbfs};
+  auto const out = gbfs_output{w, gbfs_rd, prod_ref, false};
+  auto const vehicle = find_additional_node<additional_node::vehicle>(
+      *gbfs_rd.get_products_routing_data(prod_ref));
+  ASSERT_NE(osr::node_idx_t::invalid(), vehicle);
+
+  auto const get_leg = [&](geo::latlng const& to, std::string const& to_name) {
+    auto leg = api::Leg{
+        .mode_ = api::ModeEnum::BIKE,
+        .to_ = api::Place{.name_ = to_name, .lat_ = to.lat_, .lon_ = to.lng_}};
+    out.annotate_leg({}, vehicle, osr::node_idx_t{0U}, leg);
+    return leg;
+  };
+
+  auto const inside = get_leg({49.874, 8.629}, "");
+  ASSERT_TRUE(inside.rental_.has_value());
+  EXPECT_EQ("Main Station", inside.to_.name_);
+  EXPECT_EQ(std::nullopt, inside.rental_->fromStationName_);
+  EXPECT_EQ("Main Station", inside.rental_->toStationName_);
+  EXPECT_EQ("Main Station", inside.rental_->stationName_);
+
+  auto const destination = get_leg({49.874, 8.629}, "Destination");
+  EXPECT_EQ("Destination", destination.to_.name_);
+
+  auto const outside = get_leg({49.880, 8.640}, "");
+  ASSERT_TRUE(outside.rental_.has_value());
+  EXPECT_EQ("", outside.to_.name_);
+  EXPECT_EQ(std::nullopt, outside.rental_->toStationName_);
+  EXPECT_EQ(std::nullopt, outside.rental_->stationName_);
+}
+
+std::vector<osr::additional_edge> station_edges(
+    geo::latlng const& pos,
+    std::string_view const type_id,
+    std::string_view const form_factor) {
+  auto const dir = make_temp_dir("station-matching");
+  write_discovery(dir, "");
+  write_system_information(dir);
+  write_vehicle_types(dir, false, "any_station", type_id, form_factor);
+  write_station_information(dir, pos.lat_, pos.lng_);
+  write_station_status(dir, 3U, false, type_id);
+  write_empty_geofencing(dir);
+
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  run_update(make_gbfs_config(dir), gbfs);
+
+  auto const& p = *gbfs->providers_.at(gbfs->provider_by_id_.at("test"));
+  auto const& w = *street_data().w_;
+  auto const prod_rd = gbfs->get_products_routing_data(
+      w, *street_data().l_, gbfs_products_ref{p.idx_, gbfs_products_idx_t{0}});
+  auto const it =
+      prod_rd->compressed_.additional_edges_.find(osr::node_idx_t{w.n_nodes()});
+  if (it == end(prod_rd->compressed_.additional_edges_)) {
+    return {};
+  }
+  return {begin(it->second), end(it->second)};
+}
+
+bool has_way(osr::additional_edge const& e,
+             bool (osr::way_properties::*accessible)() const) {
+  auto const& r = *street_data().w_->r_;
+  return utl::any_of(r.node_ways_[e.to_], [&](osr::way_idx_t const way) {
+    return (r.way_properties_[way].*accessible)();
+  });
+}
+
+void expect_extra_vehicle_node(std::vector<osr::additional_edge> const& edges,
+                               bool (osr::way_properties::*accessible)() const,
+                               osr::distance_t const max_dist) {
+  ASSERT_FALSE(edges.empty());
+  auto const closest =
+      *std::ranges::min_element(edges, {}, &osr::additional_edge::distance_);
+  EXPECT_FALSE(has_way(closest, accessible));
+  EXPECT_TRUE(utl::any_of(edges, [&](osr::additional_edge const& e) {
+    return has_way(e, accessible) && e.distance_ <= max_dist;
+  }));
+}
+
+TEST(motis, gbfs_update_station_next_to_sidewalk_gets_bike_node) {
+  expect_extra_vehicle_node(
+      station_edges({50.1128788, 8.6797332}, kBikeType, "bicycle"),
+      &osr::way_properties::is_bike_accessible, 50U);
+}
+
+TEST(motis, gbfs_update_car_station_gets_car_node) {
+  expect_extra_vehicle_node(
+      station_edges({49.8726662, 8.6314312}, "car", "car"),
+      &osr::way_properties::is_car_accessible, 100U);
+}
+
 TEST(motis, gbfs_update_station_area_marks_base_nodes_return_allowed) {
   auto const dir = make_temp_dir("station-area");
   write_discovery(dir, "");
@@ -891,15 +1085,24 @@ TEST(motis, gbfs_update_station_area_marks_base_nodes_return_allowed) {
   run_update(make_gbfs_config(dir), gbfs);
 
   auto const& p = *gbfs->providers_.at(gbfs->provider_by_id_.at("test"));
-  auto const prod_rd = gbfs->get_products_routing_data(
-      *street_data().w_, *street_data().l_,
-      gbfs_products_ref{p.idx_, gbfs_products_idx_t{0}});
-  auto has_base_return_node = false;
-  for (auto i = 0U; i != street_data().w_->n_nodes(); ++i) {
-    has_base_return_node =
-        has_base_return_node || prod_rd->end_allowed_.test(osr::node_idx_t{i});
-  }
-  EXPECT_TRUE(has_base_return_node);
+  EXPECT_TRUE(has_base_return_node(*gbfs, p));
+}
+
+TEST(motis, gbfs_update_station_area_without_matched_station_position) {
+  auto const dir = make_temp_dir("station-area-unmatched");
+  write_discovery(dir, "");
+  write_system_information(dir);
+  write_vehicle_types(dir, false, "any_station");
+  write_station_information_with_area(dir, 0.0, 0.0);
+  write_station_status(dir, 3U);
+  write_empty_geofencing(dir);
+
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  run_update(make_gbfs_config(dir), gbfs);
+
+  auto const& p = *gbfs->providers_.at(gbfs->provider_by_id_.at("test"));
+  EXPECT_EQ(0U, additional_node_count(*gbfs, p));
+  EXPECT_TRUE(has_base_return_node(*gbfs, p));
 }
 
 TEST(motis, gbfs_update_supports_local_gbfs_manifest_provider_dirs) {
@@ -1045,4 +1248,477 @@ TEST(motis, gbfs_update_handles_v1_feed_without_vehicle_types) {
   EXPECT_FALSE(p.products_.empty());
   EXPECT_TRUE(p.has_vehicles_to_rent_);
   EXPECT_GT(additional_node_count(*gbfs, p), 0U);
+}
+
+TEST(motis, gbfs_update_metrics_for_aggregated_feed) {
+  auto const dir = make_temp_dir("manifest-metrics");
+  auto const c = make_gbfs_config(dir, "agg");
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+
+  // initialization fails: update attempted, but never successful
+  run_update(c, gbfs, metrics);
+  EXPECT_FALSE(has_feed_timestamp(metrics, "agg"));
+  ASSERT_TRUE(has_last_update(metrics, "agg"));
+  EXPECT_EQ(0.0, last_update(metrics, "agg").Value());
+  EXPECT_GT(last_attempted(metrics, "agg").Value(), 0.0);
+  EXPECT_FALSE(has_last_successful(metrics, "agg"));
+
+  write_default_feed(dir / "provider-a");
+  write_default_feed(dir / "provider-b");
+  write_manifest(dir, {"provider-a", "provider-b"});
+  run_update(c, gbfs, metrics);
+
+  EXPECT_FALSE(has_feed_timestamp(metrics, "agg"));
+  EXPECT_GT(last_update(metrics, "agg").Value(), 0.0);
+  EXPECT_GT(last_successful(metrics, "agg").Value(), 0.0);
+  EXPECT_EQ(last_attempted(metrics, "agg").Value(),
+            last_successful(metrics, "agg").Value());
+  for (auto const id : {"agg:provider-a", "agg:provider-b"}) {
+    EXPECT_TRUE(has_feed_timestamp(metrics, id));
+    EXPECT_TRUE(has_last_update(metrics, id));
+    EXPECT_TRUE(has_last_attempted(metrics, id));
+    EXPECT_TRUE(has_last_successful(metrics, id));
+    EXPECT_TRUE(has_vehicle_count(metrics, id));
+  }
+
+  // provider removed from manifest: its metrics are removed
+  write_manifest(dir, {"provider-a"});
+  run_update(c, gbfs, metrics);
+
+  EXPECT_TRUE(has_feed_timestamp(metrics, "agg:provider-a"));
+  EXPECT_FALSE(has_feed_timestamp(metrics, "agg:provider-b"));
+  EXPECT_FALSE(has_last_update(metrics, "agg:provider-b"));
+  EXPECT_FALSE(has_last_attempted(metrics, "agg:provider-b"));
+  EXPECT_FALSE(has_last_successful(metrics, "agg:provider-b"));
+  EXPECT_FALSE(has_vehicle_count(metrics, "agg:provider-b"));
+
+  // manifest can't be loaded: keep previous provider feeds
+  write_file(dir / "manifest.json", "{");
+  reset_update_timestamps(metrics, "agg");
+  run_update(c, gbfs, metrics);
+
+  auto const idx = gbfs->provider_by_id_.at("agg:provider-a");
+  EXPECT_NE(nullptr, gbfs->providers_.at(idx));
+  EXPECT_TRUE(has_feed_timestamp(metrics, "agg:provider-a"));
+  EXPECT_TRUE(has_vehicle_count(metrics, "agg:provider-a"));
+  EXPECT_FALSE(has_feed_timestamp(metrics, "agg"));
+  EXPECT_EQ(0.0, last_update(metrics, "agg").Value());
+  EXPECT_GT(last_attempted(metrics, "agg").Value(), 0.0);
+  EXPECT_EQ(0.0, last_successful(metrics, "agg").Value());
+
+  // valid json, but not a manifest: keep previous provider feeds
+  write_file(dir / "manifest.json", R"({"error": "rate limited"})");
+  last_attempted(metrics, "agg").Set(0.0);
+  run_update(c, gbfs, metrics);
+
+  EXPECT_NE(nullptr,
+            gbfs->providers_.at(gbfs->provider_by_id_.at("agg:provider-a")));
+  EXPECT_TRUE(has_feed_timestamp(metrics, "agg:provider-a"));
+  EXPECT_EQ(0.0, last_update(metrics, "agg").Value());
+  EXPECT_GT(last_attempted(metrics, "agg").Value(), 0.0);
+  EXPECT_EQ(0.0, last_successful(metrics, "agg").Value());
+}
+
+TEST(motis, gbfs_update_metrics_of_aggregated_feed_with_valid_manifest) {
+  auto const dir = make_temp_dir("manifest-valid");
+  write_default_feed(dir / "provider-a");
+  write_manifest(dir, {"provider-a"});
+  auto c = make_gbfs_config(dir, "agg");
+  c.gbfs_->feeds_.at("agg").ttl_->overwrite_->at("manifest") = 3600U;
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  run_update(c, gbfs, metrics);
+
+  EXPECT_GT(last_successful(metrics, "agg").Value(), 0.0);
+
+  // manifest is not fetched again while valid
+  write_file(dir / "manifest.json", "{");
+  reset_update_timestamps(metrics, "agg");
+  run_update(c, gbfs, metrics);
+
+  EXPECT_GT(last_update(metrics, "agg").Value(), 0.0);
+  EXPECT_EQ(0.0, last_attempted(metrics, "agg").Value());
+  EXPECT_EQ(0.0, last_successful(metrics, "agg").Value());
+  EXPECT_GT(last_successful(metrics, "agg:provider-a").Value(), 0.0);
+  EXPECT_FALSE(metrics.gbfs_fetch_errors_total_.Has(
+      {{"provider_id", "agg"}, {"file", "manifest"}}));
+  auto const idx = gbfs->provider_by_id_.at("agg:provider-a");
+  EXPECT_NE(nullptr, gbfs->providers_.at(idx));
+}
+
+TEST(motis, gbfs_update_aggregated_feed_without_providers) {
+  auto const dir = make_temp_dir("manifest-empty");
+  auto const c = make_gbfs_config(dir, "agg");
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+
+  write_manifest(dir, {});
+  run_update(c, gbfs, metrics);
+  ASSERT_NE(nullptr, gbfs);
+
+  write_default_feed(dir / "provider-a");
+  write_manifest(dir, {"provider-a"});
+  run_update(c, gbfs, metrics);
+  auto const idx = gbfs->provider_by_id_.at("agg:provider-a");
+  ASSERT_NE(nullptr, gbfs->providers_.at(idx));
+
+  auto const prev = gbfs;
+  write_manifest(dir, {});
+  run_update(c, gbfs, metrics);
+  ASSERT_NE(prev, gbfs);
+  EXPECT_EQ(nullptr, gbfs->providers_.at(idx));
+  EXPECT_FALSE(has_feed_timestamp(metrics, "agg:provider-a"));
+}
+
+TEST(motis, gbfs_update_metrics_for_standalone_feed) {
+  auto const dir = make_temp_dir("standalone-metrics");
+  write_default_feed(dir);
+  auto const c = make_gbfs_config(dir);
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+
+  run_update(c, gbfs, metrics);
+  EXPECT_GT(last_successful(metrics, "test").Value(), 0.0);
+  EXPECT_EQ(last_attempted(metrics, "test").Value(),
+            last_successful(metrics, "test").Value());
+
+  // one file can't be loaded
+  write_file(dir / "station_status.json", "{");
+  reset_update_timestamps(metrics, "test");
+  run_update(c, gbfs, metrics);
+  EXPECT_GT(last_update(metrics, "test").Value(), 0.0);
+  EXPECT_GT(last_attempted(metrics, "test").Value(), 0.0);
+  EXPECT_EQ(0.0, last_successful(metrics, "test").Value());
+
+  // discovery can't be loaded
+  write_station_status(dir);
+  write_file(dir / "gbfs.json", "{");
+  reset_update_timestamps(metrics, "test");
+  run_update(c, gbfs, metrics);
+  EXPECT_EQ(0.0, last_update(metrics, "test").Value());
+  EXPECT_GT(last_attempted(metrics, "test").Value(), 0.0);
+  EXPECT_EQ(0.0, last_successful(metrics, "test").Value());
+
+  write_discovery(dir);
+  run_update(c, gbfs, metrics);
+  EXPECT_GT(last_successful(metrics, "test").Value(), 0.0);
+}
+
+TEST(motis, gbfs_update_metrics_while_files_are_valid) {
+  auto const dir = make_temp_dir("standalone-metrics-ttl");
+  write_default_feed(dir);
+  auto c = make_gbfs_config(dir);
+  for (auto& [_, ttl] : *c.gbfs_->feeds_.at("test").ttl_->overwrite_) {
+    ttl = 3600U;
+  }
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+
+  run_update(c, gbfs, metrics);
+  EXPECT_GT(last_successful(metrics, "test").Value(), 0.0);
+
+  reset_update_timestamps(metrics, "test");
+  run_update(c, gbfs, metrics);
+  EXPECT_GT(last_update(metrics, "test").Value(), 0.0);
+  EXPECT_EQ(0.0, last_attempted(metrics, "test").Value());
+  EXPECT_EQ(0.0, last_successful(metrics, "test").Value());
+}
+
+TEST(motis, gbfs_update_aggregated_feed_becomes_standalone) {
+  auto const dir = make_temp_dir("switch-to-standalone");
+  write_default_feed(dir / "provider-a");
+  write_manifest(dir, {"provider-a"});
+
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  auto const c = make_gbfs_config(dir, "feed");
+  run_update(c, gbfs, metrics);
+  auto const child_idx = gbfs->provider_by_id_.at("feed:provider-a");
+
+  write_default_feed(dir);
+  fs::copy_file(dir / "gbfs.json", dir / "manifest.json",
+                fs::copy_options::overwrite_existing);
+  run_update(c, gbfs, metrics);
+
+  EXPECT_TRUE(gbfs->aggregated_feeds_->empty());
+  EXPECT_EQ(1U, gbfs->standalone_feeds_->size());
+  EXPECT_EQ(nullptr, gbfs->providers_.at(child_idx));
+  auto const& p = gbfs->providers_.at(gbfs->provider_by_id_.at("feed"));
+  ASSERT_NE(nullptr, p);
+  EXPECT_EQ(1U, p->stations_.size());
+  EXPECT_TRUE(has_feed_timestamp(metrics, "feed"));
+  EXPECT_FALSE(has_feed_timestamp(metrics, "feed:provider-a"));
+}
+
+TEST(motis, gbfs_update_standalone_feed_becomes_aggregated) {
+  auto const dir = make_temp_dir("switch-to-aggregated");
+  write_default_feed(dir);
+
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  auto const c = make_gbfs_config(dir, "feed");
+  run_update(c, gbfs, metrics);
+  auto const idx = gbfs->provider_by_id_.at("feed");
+
+  write_default_feed(dir / "provider-a");
+  write_manifest(dir, {"provider-a"});
+  run_update(c, gbfs, metrics);
+
+  EXPECT_TRUE(gbfs->standalone_feeds_->empty());
+  EXPECT_EQ(1U, gbfs->aggregated_feeds_->size());
+  EXPECT_EQ(nullptr, gbfs->providers_.at(idx));
+  auto const& p =
+      gbfs->providers_.at(gbfs->provider_by_id_.at("feed:provider-a"));
+  ASSERT_NE(nullptr, p);
+  EXPECT_EQ(1U, p->stations_.size());
+  EXPECT_TRUE(has_last_successful(metrics, "feed"));
+  EXPECT_FALSE(has_feed_timestamp(metrics, "feed"));
+  EXPECT_TRUE(has_feed_timestamp(metrics, "feed:provider-a"));
+}
+
+TEST(motis, gbfs_update_removed_provider_is_removed_from_rtree_and_cache) {
+  auto const dir = make_temp_dir("manifest-cleanup");
+  write_default_feed(dir / "provider-a");
+  write_default_feed(dir / "provider-b");
+  write_manifest(dir, {"provider-a", "provider-b"});
+
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  auto const c = make_gbfs_config(dir, "agg");
+  run_update(c, gbfs);
+  auto const& p =
+      *gbfs->providers_.at(gbfs->provider_by_id_.at("agg:provider-b"));
+  auto const idx = p.idx_;
+  auto const station_pos = p.stations_.begin()->second.info_.pos_;
+  auto const vehicle_pos = p.vehicle_status_.front().pos_;
+  ASSERT_TRUE(rtree_contains(*gbfs, station_pos, idx));
+  ASSERT_TRUE(rtree_contains(*gbfs, vehicle_pos, idx));
+  ASSERT_TRUE(gbfs->cache_.contains(idx));
+
+  write_manifest(dir, {"provider-a"});
+  run_update(c, gbfs);
+
+  EXPECT_EQ(nullptr, gbfs->providers_.at(idx));
+  EXPECT_FALSE(rtree_contains(*gbfs, station_pos, idx));
+  EXPECT_FALSE(rtree_contains(*gbfs, vehicle_pos, idx));
+  EXPECT_FALSE(gbfs->cache_.contains(idx));
+}
+
+// Discovery URLs are rewritten to absolute URLs.
+struct gbfs_http_server {
+  gbfs_http_server(boost::asio::io_context& ioc, fs::path dir)
+      : dir_{std::move(dir)},
+        srv_{ioc, [this](auto const& req) { return handle(req); }} {}
+
+  motis::test::http_test_server::response_t handle(
+      motis::test::http_test_server::request_t const& req) {
+    namespace http = boost::beast::http;
+    using motis::test::http_test_server;
+    if (fail_) {
+      return http_test_server::make_response(
+          req, http::status::internal_server_error, "down");
+    }
+    if (req.target() == "/token") {
+      token_requests_.push_back(req);
+      if (token_fail_) {
+        return http_test_server::make_response(
+            req, http::status::internal_server_error,
+            R"({"error":"server_error"})");
+      }
+      return http_test_server::make_response(
+          req, http::status::ok,
+          json::serialize(json::value{{"access_token", token_},
+                                      {"token_type", "Bearer"},
+                                      {"expires_in", 3600}}));
+    }
+    if (!token_.empty() &&
+        req[http::field::authorization] != fmt::format("Bearer {}", token_)) {
+      return http_test_server::make_response(req, http::status::unauthorized);
+    }
+    auto const name = std::string{req.target().substr(1)};
+    auto content = std::string{};
+    {
+      auto in = std::ifstream{dir_ / fmt::format("{}.json", name)};
+      if (!in) {
+        return http_test_server::make_response(req, http::status::not_found);
+      }
+      content.assign(std::istreambuf_iterator<char>{in}, {});
+    }
+    if (name == "gbfs") {
+      auto j = json::parse(content);
+      for (auto& feed : j.at("data").at("feeds").as_array()) {
+        auto& url = feed.as_object()["url"];
+        url = srv_.url(url.as_string());
+      }
+      content = json::serialize(j);
+    }
+    auto const etag = fmt::format("\"{}\"", std::hash<std::string>{}(content));
+    if (req[http::field::if_none_match] == etag) {
+      ++n_not_modified_;
+      return http_test_server::make_response(req, http::status::not_modified,
+                                             "", {{http::field::etag, etag}});
+    }
+    return http_test_server::make_response(req, http::status::ok, content,
+                                           {{http::field::etag, etag}});
+  }
+
+  std::size_t n_file_requests() const {
+    return srv_.requests_.size() - token_requests_.size();
+  }
+
+  fs::path dir_;
+  motis::test::http_test_server srv_;
+  bool fail_{false};
+  unsigned n_not_modified_{0U};
+  std::string token_{};  // if set, file requests require this bearer token
+  bool token_fail_{false};
+  std::vector<motis::test::http_test_server::request_t> token_requests_;
+};
+
+void run_http_update(boost::asio::io_context& ioc,
+                     config const& c,
+                     std::shared_ptr<gbfs_data>& gbfs,
+                     metrics_registry& metrics,
+                     http_cache* cache) {
+  auto& d = street_data();
+  boost::asio::co_spawn(
+      ioc,
+      [&]() -> boost::asio::awaitable<void> {
+        co_await update(c, *d.w_, *d.l_, gbfs, &metrics, cache);
+        ioc.stop();
+      },
+      boost::asio::detached);
+  ioc.run();
+  ioc.restart();
+}
+
+TEST(motis, gbfs_update_http_conditional_requests_and_stale_cache) {
+  auto const dir = make_temp_dir("http-cache-feed");
+  write_default_feed(dir);
+
+  auto ioc = boost::asio::io_context{};
+  auto server = gbfs_http_server{ioc, dir};
+  auto c = make_gbfs_config(dir);
+  c.gbfs_->feeds_.at("test").url_ = server.srv_.url("gbfs");
+
+  auto const check_provider = [](std::shared_ptr<gbfs_data> const& gbfs) {
+    ASSERT_NE(nullptr, gbfs);
+    ASSERT_TRUE(gbfs->provider_by_id_.contains("test"));
+    auto const& p = gbfs->providers_.at(gbfs->provider_by_id_.at("test"));
+    ASSERT_NE(nullptr, p);
+    EXPECT_EQ("Test Bikes", p->sys_info_.name_);
+    ASSERT_EQ(1U, p->stations_.size());
+    EXPECT_EQ(3U, p->stations_.at(std::string{kStation1})
+                      .status_.num_vehicles_available_);
+    ASSERT_EQ(1U, p->vehicle_status_.size());
+  };
+
+  auto const count = [](prometheus::Family<prometheus::Counter>& family,
+                        std::string const& file) {
+    return family.Add({{"provider_id", "test"}, {"file", file}}).Value();
+  };
+
+  auto cache = http_cache{};
+
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    check_provider(gbfs);
+    EXPECT_EQ(0U, server.n_not_modified_);
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_total_, "station_status"));
+    EXPECT_EQ(
+        0.0, count(metrics.gbfs_fetches_not_modified_total_, "station_status"));
+    EXPECT_TRUE(utl::all_of(server.srv_.requests_, [](auto const& req) {
+      return req[boost::beast::http::field::if_none_match].empty();
+    }));
+
+    // ttl=0: everything is refetched
+    auto const n_requests = server.srv_.requests_.size();
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    check_provider(gbfs);
+    EXPECT_EQ(n_requests, server.n_not_modified_);
+    EXPECT_EQ(2.0, count(metrics.gbfs_fetches_total_, "station_status"));
+    EXPECT_EQ(
+        1.0, count(metrics.gbfs_fetches_not_modified_total_, "station_status"));
+    EXPECT_EQ(0.0, count(metrics.gbfs_fetches_stale_total_, "station_status"));
+  }
+
+  // server down, no previous gbfs_data
+  server.fail_ = true;
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+    check_provider(gbfs);
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_total_, "station_status"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_stale_total_, "station_status"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetch_errors_total_, "station_status"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_stale_total_, "gbfs"));
+    EXPECT_TRUE(has_last_attempted(metrics, "test"));
+    EXPECT_FALSE(has_last_successful(metrics, "test"));
+    EXPECT_EQ(0.0, last_update(metrics, "test").Value());
+  }
+
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, nullptr);
+    ASSERT_NE(nullptr, gbfs);
+    EXPECT_FALSE(gbfs->provider_by_id_.contains("test"));
+  }
+
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    auto c_no_stale = c;
+    c_no_stale.gbfs_->max_stale_age_ = 0U;
+    run_http_update(ioc, c_no_stale, gbfs, metrics, &cache);
+    ASSERT_NE(nullptr, gbfs);
+    EXPECT_FALSE(gbfs->provider_by_id_.contains("test"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetches_total_, "gbfs"));
+    EXPECT_EQ(0.0, count(metrics.gbfs_fetches_stale_total_, "gbfs"));
+    EXPECT_EQ(1.0, count(metrics.gbfs_fetch_errors_total_, "gbfs"));
+  }
+
+  server.srv_.stop();
+  ioc.run();
+}
+
+TEST(motis, gbfs_update_http_stale_data_keeps_ttl) {
+  auto const dir = make_temp_dir("http-cache-stale-ttl");
+  write_default_feed(dir);
+
+  auto ioc = boost::asio::io_context{};
+  auto server = gbfs_http_server{ioc, dir};
+  auto c = make_gbfs_config(dir);
+  auto& feed = c.gbfs_->feeds_.at("test");
+  feed.url_ = server.srv_.url("gbfs");
+  for (auto& [_, ttl] : *feed.ttl_->overwrite_) {
+    ttl = 3600U;
+  }
+
+  auto cache = http_cache{};
+  {
+    auto metrics = metrics_registry{};
+    auto gbfs = std::shared_ptr<gbfs_data>{};
+    run_http_update(ioc, c, gbfs, metrics, &cache);
+  }
+
+  auto metrics = metrics_registry{};
+  auto gbfs = std::shared_ptr<gbfs_data>{};
+  server.fail_ = true;
+  run_http_update(ioc, c, gbfs, metrics, &cache);
+  ASSERT_TRUE(gbfs->provider_by_id_.contains("test"));
+  EXPECT_FALSE(has_last_successful(metrics, "test"));
+
+  // no additional load on a failing upstream: retried only after the ttl
+  server.fail_ = false;
+  auto const n_requests = server.srv_.requests_.size();
+  run_http_update(ioc, c, gbfs, metrics, &cache);
+  EXPECT_EQ(n_requests, server.srv_.requests_.size());
+  ASSERT_TRUE(gbfs->provider_by_id_.contains("test"));
+
+  server.srv_.stop();
+  ioc.run();
 }

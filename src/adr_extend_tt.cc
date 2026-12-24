@@ -4,6 +4,7 @@
 
 #include "nigiri/special_stations.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "utl/parallel_for.h"
 #include "utl/timer.h"
 #include "utl/to_vec.h"
+#include "utl/verify.h"
 
 #include "nigiri/timetable.h"
 #include "nigiri/translations_view.h"
@@ -22,6 +24,7 @@
 #include "adr/typeahead.h"
 
 #include "motis/timetable/clasz_to_mode.h"
+#include "motis/tt_location_rtree.h"
 #include "motis/types.h"
 
 namespace a = adr;
@@ -32,6 +35,14 @@ namespace motis {
 
 constexpr auto const kClaszMax =
     static_cast<std::underlying_type_t<n::clasz>>(n::kNumClasses);
+
+constexpr auto const kTrainMask = n::routing::to_mask(n::clasz::kHighSpeed) |
+                                  n::routing::to_mask(n::clasz::kLongDistance) |
+                                  n::routing::to_mask(n::clasz::kNight) |
+                                  n::routing::to_mask(n::clasz::kRegional) |
+                                  n::routing::to_mask(n::clasz::kSuburban);
+
+constexpr auto const kTrainStationRadius = 200.F;
 
 date::time_zone const* get_tz(n::timetable const& tt,
                               adr_ext const* ae,
@@ -49,53 +60,41 @@ date::time_zone const* get_tz(n::timetable const& tt,
   return nullptr;
 }
 
-void normalize(std::string& x) {
-  auto const replace_str = [&](std::string_view search,
-                               std::string_view replace) {
-    auto const pos = x.find(search);
-    if (pos != std::string::npos) {
-      x.replace(pos, search.size(), replace);
-    }
-  };
+std::string normalize_name(std::string_view s) {
+  // Whole words that mark a station (or pier) or a stop next to it.
+  static auto const kStationWords = hash_set<std::string_view>{
+      "bahnhof",       "hauptbahnhof", "busbahnhof",
+      "bhf",           "bf",           "hbf",
+      "hauptbf",       "haupt",        "zob",
+      "p+r",           "flixtrain",    "anleger",
+      "fahre",         "fahranleger",  "schiffsanleger",
+      "schiffanleger", "station",      "stn",
+      "rail",          "railway",      "interchange",
+      "international", "int",          "central",
+      "centrale",      "centraal",     "gare",
+      "stazione",      "estacion",     "estacio",
+      "estacao",       "dworzec",      "pkp",
+      "nadrazi",       "stanica",      "zel",
+      "vasutallomas",  "asema",        "matkakeskus"};
 
-  replace_str("Int.", "Hbf");
-
-  x = adr::normalize(x);
-
-  auto const removals = std::initializer_list<std::string_view>{
-      "tief", "oben",    "gleis", "platform", "gl",   "gare de",
-      "gare", "bahnhof", "bhf",   "strasse",  "gasse"};
-  for (auto const r : removals) {
-    auto const pos = x.find(r);
-    if (pos != std::string::npos) {
-      x.erase(pos, r.size());
-    }
-  }
-
-  auto const replacements =
-      std::initializer_list<std::pair<std::string_view, std::string_view>>{
-          {"flixtrain", "hbf"}, {"hauptbf", "hbf"},       {"haupt", "hbf"},
-          {"centrale", "hbf"},  {"station", "hbf"},       {"zob", "hbf"},
-          {"int", "hbf"},       {"international", "hbf"}, {"anleger", "fähre"}};
-  for (auto const& [search, replace] : replacements) {
-    replace_str(search, replace);
-  }
+  auto x = std::string{};
+  adr::for_each_token(
+      adr::normalize(s),
+      [&](std::string_view token) {
+        if (!token.empty()) {
+          x.append(kStationWords.contains(token) ? "hbf" : token).append(" ");
+        }
+        return utl::continue_t::kContinue;
+      },
+      ' ', '-', ',', ';', '/', '(', ')', '.');
+  return x;
 }
 
-adr::score_t get_diff(std::string str1,
-                      std::string str2,
+// str1, str2: normalize_name() applied
+adr::score_t get_diff(std::string const& str1,
+                      std::string const& str2,
                       std::vector<adr::sift_offset>& sift4_offset_arr) {
-  str1 = adr::normalize(str1);
-  str2 = adr::normalize(str2);
-
-  normalize(str1);
-  normalize(str2);
-
   if (str1.empty() && str2.empty()) {
-    return 0;
-  }
-
-  if (str1.contains("hbf") && str2.contains("hbf")) {
     return 0;
   }
 
@@ -121,6 +120,12 @@ adr::score_t get_diff(std::string str1,
       },
       ' ', '-');
 
+  std::erase(a, "hbf");
+  std::erase(b, "hbf");
+  if (a.size() > b.size()) {
+    std::swap(a, b);
+  }
+
   auto covered = std::uint32_t{};
   auto score = adr::score_t{0U};
 
@@ -133,7 +138,7 @@ adr::score_t get_diff(std::string str1,
       }
 
       auto const dist = std::min(
-          static_cast<adr::edit_dist_t>(std::max(a[i].size(), b[i].size())),
+          static_cast<adr::edit_dist_t>(std::max(a[i].size(), b[j].size())),
           adr::sift4(a[i], b[j], 3,
                      static_cast<adr::edit_dist_t>(
                          std::min(a[i].size(), b[j].size()) / 2U + 2U),
@@ -150,7 +155,7 @@ adr::score_t get_diff(std::string str1,
 
   for (auto j = 0U; j != b.size(); ++j) {
     if ((covered & (1U << j)) == 0U) {
-      score += b[j].size();
+      score += 0.5F * b[j].size();  // e.g. town prefix
     }
   }
 
@@ -220,8 +225,35 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
     // Map each location + its equivalents with the same name to one
     // place_idx.
     auto sift4_dist = std::vector<adr::sift_offset>{};
+    auto normalized = vector_map<n::location_idx_t, std::optional<std::string>>(
+        tt.n_locations());
+    auto const get_normalized =
+        [&](n::location_idx_t const x) -> std::string const& {
+      auto& norm = normalized[x];
+      return norm ? *norm
+                  : norm.emplace(normalize_name(
+                        tt.get_default_translation(tt.locations_.names_[x])));
+    };
+
+    auto const rtree = create_location_rtree(tt);
+
+    // Start with the biggest train stations.
+    auto n_train_routes =
+        vector_map<n::location_idx_t, unsigned>(tt.n_locations());
+    auto order = std::vector<n::location_idx_t>{};
     for (auto l = n::location_idx_t{nigiri::kNSpecialStations};
          l != tt.n_locations(); ++l) {
+      order.push_back(l);
+      n_train_routes[tt.locations_.get_root_idx(l)] +=
+          utl::count_if(tt.location_routes_[l], [&](n::route_idx_t const r) {
+            return (n::routing::to_mask(tt.route_clasz_[r]) & kTrainMask) != 0U;
+          });
+    }
+    std::ranges::stable_sort(
+        order, std::greater<>{},
+        [&](n::location_idx_t const l) { return n_train_routes[l]; });
+
+    for (auto const l : order) {
       if (ret.location_place_[l] != adr_extra_place_idx_t::invalid() ||
           tt.locations_.parents_[l] != n::location_idx_t::invalid()) {
         continue;
@@ -229,29 +261,46 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
 
       auto const place_idx = add_place(l);
 
-      auto const name = tt.get_default_translation(tt.locations_.names_[l]);
-      for (auto const eq : get_transitive_equivalences(l)) {
-        if (ret.location_place_[eq] != adr_extra_place_idx_t::invalid() ||
-            tt.locations_.parents_[eq] != n::location_idx_t::invalid()) {
-          continue;
-        }
+      auto candidates = get_transitive_equivalences(l);
+      if (n_train_routes[l] != 0U) {
+        rtree.in_radius(tt.locations_.coordinates_[l], kTrainStationRadius,
+                        [&](n::location_idx_t const x) {
+                          if (!candidates.contains(x)) {
+                            auto const eqs = get_transitive_equivalences(x);
+                            candidates.insert(begin(eqs), end(eqs));
+                          }
+                        });
+      }
 
-        if (tt.get_default_translation(tt.locations_.names_[eq]) == name) {
-          ret.location_place_[eq] = place_idx;
-          place_location.back().push_back(eq);
-        } else {
-          auto const dist = geo::distance(tt.locations_.coordinates_[l],
-                                          tt.locations_.coordinates_[eq]);
-          auto const eq_name =
-              tt.get_default_translation(tt.locations_.names_[eq]);
-          auto const str_diff =
-              get_diff(std::string{name}, std::string{eq_name}, sift4_dist);
-          auto const cutoff = (500.F - 1750.F * str_diff);
-          auto const good = dist < cutoff;
+      for (auto i = 0U; i != place_location.back().size(); ++i) {
+        auto const x = n::location_idx_t{place_location.back()[i]};
+        auto const name = tt.get_default_translation(tt.locations_.names_[x]);
+        for (auto const eq : candidates) {
+          if (ret.location_place_[eq] != adr_extra_place_idx_t::invalid() ||
+              tt.locations_.parents_[eq] != n::location_idx_t::invalid()) {
+            continue;
+          }
 
-          if (good) {
+          if (tt.get_default_translation(tt.locations_.names_[eq]) == name) {
             ret.location_place_[eq] = place_idx;
             place_location.back().push_back(eq);
+          } else if (x == l) {
+            auto const dist = geo::distance(tt.locations_.coordinates_[l],
+                                            tt.locations_.coordinates_[eq]);
+            auto const are_stations = n_train_routes[l] != 0U &&
+                                      (n_train_routes[eq] != 0U ||
+                                       get_normalized(eq).contains("hbf "));
+            auto const cutoff =
+                are_stations
+                    ? kTrainStationRadius
+                    : 150.F - 450.F * get_diff(get_normalized(l),
+                                               get_normalized(eq), sift4_dist);
+            auto const good = dist < cutoff;
+
+            if (good) {
+              ret.location_place_[eq] = place_idx;
+              place_location.back().push_back(eq);
+            }
           }
         }
       }
@@ -300,6 +349,12 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
   most_important.resize(place_location.size(), n::location_idx_t::invalid());
   {
     auto const event_counts = utl::scoped_timer{"guesser event_counts"};
+    auto route_days = vector_map<n::route_idx_t, unsigned>(tt.n_routes());
+    for (auto r = n::route_idx_t{0U}; r != tt.n_routes(); ++r) {
+      for (auto const tr : tt.route_transport_ranges_[r]) {
+        route_days[r] += tt.bitfields_[tt.transport_traffic_days_[tr]].count();
+      }
+    }
     for (auto i = n::kNSpecialStations; i < tt.n_locations(); ++i) {
       auto const l = n::location_idx_t{i};
 
@@ -307,10 +362,7 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
       for (auto const& r : tt.location_routes_[l]) {
         auto const clasz =
             static_cast<std::underlying_type_t<n::clasz>>(tt.route_clasz_[r]);
-        for (auto const tr : tt.route_transport_ranges_[r]) {
-          transport_counts[clasz] +=
-              tt.bitfields_[tt.transport_traffic_days_[tr]].count();
-        }
+        transport_counts[clasz] += route_days[r];
       }
 
       constexpr auto const prio =
@@ -449,32 +501,6 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
         }
       }
     }
-
-    auto const get_modes = [&](n::location_idx_t const l) {
-      auto modes = n::routing::clasz_mask_t{};
-      if (l != n::location_idx_t::invalid()) {
-        for (auto const r : tt.location_routes_[l]) {
-          modes |= n::routing::to_mask(tt.route_clasz_[r]);
-        }
-      }
-      return modes;
-    };
-    fmt::println(
-        std::clog, "representative={}, modes={}, names: {}, stops={}, prio={}",
-        n::loc{tt, representative},
-        to_modes(get_modes(representative), 5) |
-            std::views::transform(
-                [](auto const& x) { return fmt::streamed(x); }),
-        names | std::views::transform(
-                    [&](auto&& n) { return t.strings_[n.first].view(); }),
-        locations | std::views::transform([&](auto&& l) {
-          return std::pair{n::loc{tt, l},
-                           to_modes(get_modes(l), 5) |
-                               std::views::transform([](auto const& x) {
-                                 return fmt::streamed(x);
-                               })};
-        }),
-        prio);
 
     auto const pos_loc = representative != n::location_idx_t::invalid()
                              ? representative

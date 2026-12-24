@@ -37,10 +37,13 @@ const translations: Translations = {
 	departure: 'Заминаване',
 	duration: 'Продължителност',
 	arrivals: 'Пристигания',
+	arrivalsAt: (stop) => `Пристигания в ${stop}`,
 	later: 'по-късно',
 	earlier: 'по-рано',
+	onDate: (date: string) => `на ${date}`,
 	connections: 'Връзки',
 	departures: 'Заминавания',
+	departuresAt: (stop) => `Заминавания от ${stop}`,
 	switchToArrivals: 'Превключи към пристигания',
 	switchToDepartures: 'Превключи към заминавания',
 	track: 'Коловоз',
@@ -145,6 +148,12 @@ const translations: Translations = {
 		LOW: 'Лек наклон',
 		HIGH: 'Голям наклон'
 	},
+	minimize: {
+		nonTransitTime: 'Минимизиране на ходене, каране на колело и др.',
+		modeSwitches: 'Минимизиране на смените на вида транспорт',
+		avoidModes: 'По възможност избягвай',
+		noModes: 'никакъв вид транспорт'
+	},
 	isochronesOpacity: 'Непрозрачност на периметъра',
 	isochrones: {
 		title: 'Достъпен периметър',
@@ -196,6 +205,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Toggle hillshades overlay',
 	routes: (n: number) => {
 		switch (n) {
@@ -210,12 +221,12 @@ const translations: Translations = {
 	pageTitle: {
 		default: 'MOTIS',
 		fromTo: (from, to) => `${from} до ${to}`,
-		departuresAt: (stop) => `Заминавания от ${stop}`,
-		arrivalsAt: (stop) => `Пристигания в ${stop}`,
 		isochronesFrom: (place) => `Достъпен периметър от ${place}`
 	},
 	tickets: 'Билети',
-	routeInformation: 'Допълнителна информация'
+	routeInformation: 'Допълнителна информация',
+	history: 'История',
+	clearHistory: 'Изчистване на историята'
 };
 
 export default translations;

@@ -1,5 +1,6 @@
 #include "motis/flex/flex.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -17,6 +18,9 @@
 #include "osr/routing/profiles/foot.h"
 #include "osr/routing/route.h"
 #include "osr/ways.h"
+
+#include "nigiri/routing/limits.h"
+#include "nigiri/routing/raptor/pong.h"
 
 #include "motis/constants.h"
 #include "motis/data.h"
@@ -82,9 +86,11 @@ osr::sharing_data prepare_sharing_data(n::timetable const& tt,
     auto const l_additional_node_idx = next_add_node_idx++;
 
     auto matches = osr::match_result{};
-    lookup.complete_match<osr::foot<false>>(
+    matches.start(pos.lvl_);
+    lookup.get_way_candidates<osr::foot<false>>(
         osr::foot<false>::parameters{}, pos, false, osr::direction::kForward,
-        kMaxGbfsMatchingDistance, nullptr, std::nullopt, {}, matches);
+        kMaxGbfsMatchingDistance, nullptr, matches);
+    matches.finish();
 
     auto const m = matches[osr::match_idx_t{0U}];
     for (auto j = std::size_t{0U}; j != m.size(); ++j) {
@@ -156,17 +162,24 @@ n::interval<n::day_idx_t> get_relevant_days(
   auto const to_sys_days = [](n::unixtime_t const t) {
     return std::chrono::time_point_cast<date::sys_days::duration>(t);
   };
+  auto const margin =
+      std::chrono::duration_cast<date::days>(n::routing::kMaxLookAhead +
+                                             n::routing::kMaxTravelTime) +
+      date::days{1};
   auto const iv = std::visit(
       utl::overloaded{[&](n::unixtime_t const t) {
-                        return n::interval{to_sys_days(t) - date::days{2},
-                                           to_sys_days(t) + date::days{3}};
+                        return n::interval{to_sys_days(t) - margin,
+                                           to_sys_days(t) + margin};
                       },
                       [&](n::interval<n::unixtime_t> const x) {
-                        return n::interval{to_sys_days(x.from_) - date::days{2},
-                                           to_sys_days(x.to_) + date::days{3}};
+                        return n::interval{to_sys_days(x.from_) - margin,
+                                           to_sys_days(x.to_) + margin};
                       }},
       start_time);
-  return n::interval{tt.day_idx(iv.from_), tt.day_idx(iv.to_)};
+  auto const tt_days = tt.internal_interval_days();
+  auto const from = std::clamp(iv.from_, tt_days.from_, tt_days.to_);
+  return n::interval{tt.day_idx(from),
+                     tt.day_idx(std::clamp(iv.to_, from, tt_days.to_))};
 }
 
 flex_routings_t get_flex_routings(
@@ -366,8 +379,7 @@ void add_flex_td_offsets(osr::ways const& w,
     auto state = osr::route_one_to_many(
         params, w, lookup, osr::search_profile::kCarSharing, pos,
         near_stop_locations, pos_match[osr::match_idx_t{0U}], near_stop_matches,
-        static_cast<osr::cost_t>(max.count()), dir, nullptr, &sharing_data,
-        nullptr);
+        max, dir, nullptr, &sharing_data, nullptr);
     auto const& paths = state->results();
 
     // Store osr routing state for later path reconstruction.
@@ -380,6 +392,7 @@ void add_flex_td_offsets(osr::ways const& w,
       }
 
       if (!dest_idx.empty()) {
+        state->prune();
         auto const search_idx = states->searches_.size();
         states->searches_.emplace_back(
             one_to_many_search{std::move(state), std::move(dest_idx),
@@ -418,7 +431,7 @@ void add_flex_td_offsets(osr::ways const& w,
                 dir == osr::direction::kForward
                     ? from_stop_idx + rel_to_stop_idx
                     : from_stop_idx - rel_to_stop_idx);
-            auto const duration = n::duration_t{p->cost_ / 60};
+            auto const duration = n::duration_t{p->duration_.count() / 60};
             auto const to_stop_time_window =
                 tt.flex_transport_stop_time_windows_[t][to_stop_idx];
             auto const abs_to_stop_iv = n::interval{
@@ -432,15 +445,14 @@ void add_flex_td_offsets(osr::ways const& w,
                                              ? iv_at_to_stop << duration
                                              : iv_at_to_stop >> duration;
 
-            if (iv_at_from_stop.from_ < iv_at_from_stop.to_ &&
-                duration < n::footpath::kMaxDuration) {
+            if (iv_at_from_stop.from_ < iv_at_from_stop.to_) {
               auto const mode =
                   transport_mode(api::ModeEnum::FLEX, id.to_payload());
               auto& offsets = ret[l];
               offsets.push_back(n::routing::td_offset::make(
                   iv_at_from_stop.from_, duration, mode));
               offsets.push_back(n::routing::td_offset::make(
-                  iv_at_from_stop.to_, n::footpath::kMaxDuration, mode));
+                  iv_at_from_stop.to_, n::kTdFootpathBan, mode));
             }
           }
         }

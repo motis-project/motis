@@ -38,9 +38,12 @@ const translations: Translations = {
 	connections: 'Connections',
 	duration: 'Duration',
 	arrivals: 'Arrivals',
+	arrivalsAt: (stop) => `Arrivals at ${stop}`,
 	later: 'later',
 	earlier: 'earlier',
+	onDate: (date: string) => `on ${date}`,
 	departures: 'Departures',
+	departuresAt: (stop) => `Departures at ${stop}`,
 	switchToArrivals: 'Switch to arrivals',
 	switchToDepartures: 'Switch to departures',
 	track: 'Platform',
@@ -155,6 +158,12 @@ const translations: Translations = {
 		LOW: 'Small detours',
 		HIGH: 'Large detours'
 	},
+	minimize: {
+		nonTransitTime: 'Minimize walking, cycling, etc.',
+		modeSwitches: 'Minimize mode switches',
+		avoidModes: 'Avoid if possible',
+		noModes: 'no modes'
+	},
 	isochronesOpacity: 'Isochrones Opacity',
 	isochrones: {
 		title: 'Isochrones',
@@ -194,6 +203,8 @@ const translations: Translations = {
 		route: 'Timetable: Line Colors',
 		mode: 'Timetable: Transport Modes'
 	},
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
 	toggleHillshades: 'Toggle hillshades overlay',
@@ -210,12 +221,12 @@ const translations: Translations = {
 	pageTitle: {
 		default: 'MOTIS',
 		fromTo: (from, to) => `${from} to ${to}`,
-		departuresAt: (stop) => `Departures in ${stop}`,
-		arrivalsAt: (stop) => `Arrivals in ${stop}`,
 		isochronesFrom: (place) => `Isochrones from ${place}`
 	},
 	tickets: 'Tickets',
-	routeInformation: 'More Information'
+	routeInformation: 'More Information',
+	history: 'History',
+	clearHistory: 'Clear history'
 };
 
 export default translations;

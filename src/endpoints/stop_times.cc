@@ -2,6 +2,10 @@
 
 #include <algorithm>
 #include <memory>
+#include <queue>
+#include <ranges>
+#include <utility>
+#include <variant>
 
 #include "utl/concat.h"
 #include "utl/enumerate.h"
@@ -23,6 +27,7 @@
 
 #include "motis/adr_extend_tt.h"
 #include "motis/collect_locations.h"
+#include "motis/config.h"
 #include "motis/data.h"
 #include "motis/journey_to_response.h"
 #include "motis/parse_location.h"
@@ -37,20 +42,7 @@ namespace n = nigiri;
 
 namespace motis::ep {
 
-struct ev_iterator {
-  ev_iterator() = default;
-  ev_iterator(ev_iterator const&) = delete;
-  ev_iterator(ev_iterator&&) = delete;
-  ev_iterator& operator=(ev_iterator const&) = delete;
-  ev_iterator& operator=(ev_iterator&&) = delete;
-  virtual ~ev_iterator() = default;
-  virtual bool finished() const = 0;
-  virtual n::unixtime_t time() const = 0;
-  virtual n::rt::run get() const = 0;
-  virtual void increment() = 0;
-};
-
-struct static_ev_iterator : public ev_iterator {
+struct static_ev_iterator {
   static_ev_iterator(n::timetable const& tt,
                      n::rt_timetable const* rtt,
                      n::route_idx_t const r,
@@ -60,37 +52,45 @@ struct static_ev_iterator : public ev_iterator {
                      n::direction const dir)
       : tt_{tt},
         rtt_{rtt},
+        times_{tt.event_times_at_stop(
+            r,
+            stop_idx,
+            ev_type.value_or(stop_idx == tt.route_location_seq_[r].size() - 1U
+                                 ? n::event_type::kArr
+                                 : n::event_type::kDep))},
         day_{to_idx(tt_.day_idx_mam(start).first)},
         end_day_{dir == n::direction::kForward
                      ? to_idx(tt.day_idx(tt_.date_range_.to_))
                      : to_idx(tt.day_idx(tt_.date_range_.from_) - 1U)},
-        size_{tt_.route_transport_ranges_[r].size()},
-        num_stops_{tt_.route_location_seq_[r].size()},
         i_{0},
         r_{r},
         stop_idx_{stop_idx},
-        ev_type_{ev_type},
         dir_{dir} {
+    if (!finished() && tt_.is_route_active(r_, day_)) {
+      auto const start_mam = tt_.day_idx_mam(start).second.count();
+      auto const is_fwd = dir_ == n::direction::kForward;
+      i_ = *std::ranges::partition_point(
+          std::views::iota(std::uint32_t{0U}, size()),
+          [&](std::uint32_t const i) {
+            auto const mam = times_[idx(i)].mam();
+            return is_fwd ? mam < start_mam : mam > start_mam;
+          });
+    }
     seek_next(start);
   }
 
-  ~static_ev_iterator() override = default;
-
-  static_ev_iterator(static_ev_iterator const&) = delete;
-  static_ev_iterator(static_ev_iterator&&) = delete;
-  static_ev_iterator& operator=(static_ev_iterator const&) = delete;
-  static_ev_iterator& operator=(static_ev_iterator&&) = delete;
-
   void seek_next(std::optional<n::unixtime_t> const start = std::nullopt) {
     while (!finished()) {
-      for (; i_ < size_; ++i_) {
-        if (start.has_value() &&
-            (dir_ == n::direction::kForward ? time() < *start
-                                            : time() > *start)) {
-          continue;
-        }
-        if (is_active()) {
-          return;
+      if (tt_.is_route_active(r_, day_)) {
+        for (; i_ < size(); ++i_) {
+          if (start.has_value() &&
+              (dir_ == n::direction::kForward ? time() < *start
+                                              : time() > *start)) {
+            continue;
+          }
+          if (is_active()) {
+            return;
+          }
         }
       }
       dir_ == n::direction::kForward ? ++day_ : --day_;
@@ -98,25 +98,21 @@ struct static_ev_iterator : public ev_iterator {
     }
   }
 
-  bool finished() const override { return day_ == end_day_; }
+  bool finished() const { return day_ == end_day_; }
 
-  n::unixtime_t time() const override {
-    if (!ev_type_.has_value()) {
-      return stop_idx_ == num_stops_ - 1U
-                 ? tt_.event_time(t(), stop_idx_, n::event_type::kArr)
-                 : tt_.event_time(t(), stop_idx_, n::event_type::kDep);
-    }
-    return tt_.event_time(t(), stop_idx_, *ev_type_);
+  n::unixtime_t time() const {
+    return tt_.to_unixtime(day_,
+                           n::minutes_after_midnight_t{times_[idx(i_)].mam()});
   }
 
-  n::rt::run get() const override {
+  n::rt::run get() const {
     assert(is_active());
     return n::rt::run{
         .t_ = t(),
         .stop_range_ = {stop_idx_, static_cast<n::stop_idx_t>(stop_idx_ + 1U)}};
   }
 
-  void increment() override {
+  void increment() {
     ++i_;
     seek_next();
   }
@@ -124,9 +120,7 @@ struct static_ev_iterator : public ev_iterator {
 private:
   bool is_active() const {
     auto const x = t();
-    auto const in_static =
-        tt_.bitfields_[tt_.transport_traffic_days_[x.t_idx_]].test(
-            to_idx(x.day_));
+    auto const in_static = tt_.is_transport_active(x.t_idx_, x.day_);
     return rtt_ == nullptr
                ? in_static
                : in_static &&
@@ -134,30 +128,31 @@ private:
                          n::rt_transport_idx_t::invalid();
   }
 
+  std::uint32_t size() const {
+    return static_cast<std::uint32_t>(times_.size());
+  }
+
+  std::uint32_t idx(std::uint32_t const i) const {
+    return dir_ == n::direction::kForward ? i : size() - i - 1U;
+  }
+
   n::transport t() const {
-    auto const idx = dir_ == n::direction::kForward ? i_ : size_ - i_ - 1;
-    auto const t = tt_.route_transport_ranges_[r_][idx];
-    auto const e_type =
-        ev_type_.value_or(stop_idx_ == num_stops_ - 1U ? n::event_type::kArr
-                                                       : n::event_type::kDep);
-    auto const day_offset = tt_.event_mam(r_, t, stop_idx_, e_type).days();
-    return n::transport{tt_.route_transport_ranges_[r_][idx],
-                        n::day_idx_t{to_idx(day_) - day_offset}};
+    auto const i = idx(i_);
+    return n::transport{times_.transport(i),
+                        n::day_idx_t{to_idx(day_) - times_[i].days()}};
   }
 
   n::timetable const& tt_;
   n::rt_timetable const* rtt_;
+  n::event_times times_;
   n::day_idx_t day_, end_day_;
-  std::uint32_t size_;
-  std::size_t num_stops_;
   std::uint32_t i_;
   n::route_idx_t r_;
   n::stop_idx_t stop_idx_;
-  std::optional<n::event_type> ev_type_;
   n::direction dir_;
 };
 
-struct rt_ev_iterator : public ev_iterator {
+struct rt_ev_iterator {
   rt_ev_iterator(n::rt_timetable const& rtt,
                  n::rt_transport_idx_t const rt_t,
                  n::stop_idx_t const stop_idx,
@@ -179,16 +174,9 @@ struct rt_ev_iterator : public ev_iterator {
            (ev_type == n::event_type::kArr && stop_idx_ > 0U));
   }
 
-  ~rt_ev_iterator() override = default;
+  bool finished() const { return finished_; }
 
-  rt_ev_iterator(rt_ev_iterator const&) = delete;
-  rt_ev_iterator(rt_ev_iterator&&) = delete;
-  rt_ev_iterator& operator=(rt_ev_iterator const&) = delete;
-  rt_ev_iterator& operator=(rt_ev_iterator&&) = delete;
-
-  bool finished() const override { return finished_; }
-
-  n::unixtime_t time() const override {
+  n::unixtime_t time() const {
     if (!ev_type_.has_value()) {
       auto const size = rtt_.rt_transport_location_seq_[rt_t_].size();
       return stop_idx_ == size - 1U
@@ -198,13 +186,13 @@ struct rt_ev_iterator : public ev_iterator {
     return rtt_.unix_event_time(rt_t_, stop_idx_, *ev_type_);
   }
 
-  n::rt::run get() const override {
+  n::rt::run get() const {
     return n::rt::run{
         .stop_range_ = {stop_idx_, static_cast<n::stop_idx_t>(stop_idx_ + 1U)},
         .rt_ = rt_t_};
   }
 
-  void increment() override { finished_ = true; }
+  void increment() { finished_ = true; }
 
   n::rt_timetable const& rtt_;
   n::stop_idx_t stop_idx_;
@@ -225,7 +213,8 @@ std::vector<n::rt::run> get_events(
     n::routing::clasz_mask_t const allowed_clasz,
     bool const with_scheduled_skipped_stops,
     std::optional<n::duration_t> const max_time_diff) {
-  auto iterators = std::vector<std::unique_ptr<ev_iterator>>{};
+  auto iterators =
+      std::vector<std::variant<rt_ev_iterator, static_ev_iterator>>{};
 
   if (rtt != nullptr) {
     for (auto const x : locations) {
@@ -262,9 +251,9 @@ std::vector<n::rt::run> get_events(
                 continue;
               }
             }
-            iterators.emplace_back(std::make_unique<rt_ev_iterator>(
-                *rtt, rt_t, static_cast<n::stop_idx_t>(stop_idx), time, ev_type,
-                dir, allowed_clasz));
+            iterators.emplace_back(std::in_place_type<rt_ev_iterator>, *rtt,
+                                   rt_t, static_cast<n::stop_idx_t>(stop_idx),
+                                   time, ev_type, dir, allowed_clasz);
           }
         }
       }
@@ -291,43 +280,59 @@ std::vector<n::rt::run> get_events(
                      (with_scheduled_skipped_stops ||
                       n::stop{s}.out_allowed())))) &&
             seen.emplace(r, static_cast<n::stop_idx_t>(stop_idx)).second) {
-          iterators.emplace_back(std::make_unique<static_ev_iterator>(
-              tt, rtt, r, static_cast<n::stop_idx_t>(stop_idx), time, ev_type,
-              dir));
+          iterators.emplace_back(std::in_place_type<static_ev_iterator>, tt,
+                                 rtt, r, static_cast<n::stop_idx_t>(stop_idx),
+                                 time, ev_type, dir);
         }
       }
     }
   }
 
-  auto const all_finished = [&]() {
-    return utl::all_of(iterators,
-                       [](auto const& it) { return it->finished(); });
-  };
-
+  using heap_entry = std::pair<n::unixtime_t, std::uint32_t>;
   auto const fwd = dir == n::direction::kForward;
+  auto const cmp = [&](heap_entry const& a, heap_entry const& b) {
+    if (a.first != b.first) {
+      return fwd ? a.first > b.first : a.first < b.first;
+    }
+    return a.second > b.second;
+  };
+  auto heap =
+      std::priority_queue<heap_entry, std::vector<heap_entry>, decltype(cmp)>{
+          cmp};
+  for (auto const [i, it] : utl::enumerate(iterators)) {
+    std::visit(
+        [&](auto const& x) {
+          if (!x.finished()) {
+            heap.emplace(x.time(), static_cast<std::uint32_t>(i));
+          }
+        },
+        it);
+  }
+
   auto evs = std::vector<n::rt::run>{};
   auto last_time = n::unixtime_t{};
-  while (!all_finished()) {
-    auto const it = std::min_element(
-        begin(iterators), end(iterators), [&](auto const& a, auto const& b) {
-          if (a->finished() || b->finished()) {
-            return a->finished() < b->finished();
-          }
-          return fwd ? a->time() < b->time() : a->time() > b->time();
-        });
-    assert(!(*it)->finished());
-    auto const current_time = (*it)->time();
+  while (!heap.empty()) {
+    auto const [current_time, idx] = heap.top();
     if ((!max_time_diff.has_value() ||
          std::chrono::abs(current_time - time) > *max_time_diff) &&
         (evs.size() >= min_count && current_time != last_time)) {
       break;
     }
-    evs.emplace_back((*it)->get());
-    utl::verify<net::too_many_exception>(
-        evs.size() <= max_count,
-        "requesting for more than {} datapoints is not allowed", max_count);
-    last_time = current_time;
-    (*it)->increment();
+    heap.pop();
+    std::visit(
+        [&](auto& x) {
+          evs.push_back(x.get());
+          utl::verify<net::too_many_exception>(
+              evs.size() <= max_count,
+              "requesting for more than {} datapoints is not allowed",
+              max_count);
+          last_time = current_time;
+          x.increment();
+          if (!x.finished()) {
+            heap.emplace(x.time(), idx);
+          }
+        },
+        iterators[idx]);
   }
   return evs;
 }
@@ -395,9 +400,12 @@ std::vector<n::rt::run> stop_times::get_runs(
       query.n_.has_value() || query.window_.has_value(),
       "neither 'n' nor 'window' is provided");
   if (query.n_.has_value()) {
-    utl::verify<net::too_many_exception>(*query.n_ <= max_results,
-                                         "n={} > {} not allowed", *query.n_,
-                                         max_results);
+    utl::verify<net::too_many_exception>(
+        *query.n_ <= max_results,
+        "n={} > {} not allowed. The server admin can change this limit in "
+        "config.yml with 'stoptimes_max_results'. See documentation for "
+        "details.",
+        *query.n_, max_results);
   }
   utl::verify<net::bad_request_exception>(
       query.stopId_.has_value() ||
@@ -441,16 +449,25 @@ std::vector<n::rt::run> stop_times::get_runs(
     add_location(tt_, t_, ae_, locations, l, query.exactRadius_);
   };
 
+  auto const max_radius =
+      std::int64_t{config_.get_limits().stop_max_radius_meters_};
+  utl::verify<net::too_many_exception>(
+      query.radius_.value_or(0) <= max_radius,
+      "radius={} > {} not allowed. The server admin can change this limit in "
+      "config.yml with 'stop_max_radius_meters'. See documentation for "
+      "details.",
+      query.radius_.value_or(0), max_radius);
+  auto const radius = query.radius_.transform(
+      [](std::int64_t const r) { return static_cast<double>(r); });
   if (query_stop.has_value()) {
     locations.emplace_back(tt_.locations_.get_root_idx(*query_stop));
-    if (query.radius_) {
-      loc_rtree_.in_radius(*center, static_cast<double>(*query.radius_), add);
+    if (radius) {
+      loc_rtree_.in_radius(*center, *radius, add);
     } else {
       add(*query_stop);
     }
   } else {
-    loc_rtree_.in_radius(*center, static_cast<double>(query.radius_.value()),
-                         add);
+    loc_rtree_.in_radius(*center, radius.value(), add);
   }
   utl::erase_duplicates(locations);
 
@@ -546,15 +563,12 @@ api::stoptimes_response stop_times::operator()(
                                      : base_ev_type;
             auto const& agency = s.get_provider(ev_type);
             auto const run_cancelled = fr.is_cancelled();
+            auto const dbg = fr.dbg();
             auto place = to_place(&tt_, &tags_, w_, pl_, matches_, ae_, tz_,
                                   query.language_, s);
             if (query.withAlerts_) {
-              place.alerts_ =
-                  get_alerts(fr,
-                             std::pair{s, fr.stop_range_.from_ != 0U
-                                              ? n::event_type::kArr
-                                              : n::event_type::kDep},
-                             true, query.language_);
+              place.alerts_ = get_alerts(
+                  fr, n::alert_stop_match::kStopMatchOrNoStop, query.language_);
             }
             if (fr.stop_range_.from_ != 0U) {
               place.arrival_ = {s.time(n::event_type::kArr)};
@@ -591,7 +605,7 @@ api::stoptimes_response stop_times::operator()(
             return {
                 .place_ = bwd_compat_lvl_adjust(std::move(place), api_version),
                 .mode_ = to_mode(s.get_clasz(ev_type), api_version),
-                .realTime_ = fr.is_rt(),
+                .realTime_ = s.has_rt_data(ev_type),
                 .headsign_ = std::string{s.direction(lang, ev_type)},
                 .tripFrom_ = bwd_compat_lvl_adjust(
                     to_place(&tt_, &tags_, w_, pl_, matches_, ae_, tz_, lang,
@@ -612,10 +626,8 @@ api::stoptimes_response stop_times::operator()(
                 .routeTextColor_ =
                     to_str(s.get_route_color(ev_type).text_color_),
                 .tripId_ = trip_id,
-                .routeType_ =
-                    s.route_type(ev_type).and_then([](n::route_type_t const x) {
-                      return std::optional{to_idx(x)};
-                    }),
+                .routeType_ = s.route_type(ev_type).transform(
+                    [](n::route_type_t const x) { return to_idx(x); }),
                 .routeShortName_ =
                     std::string{api_version < 4
                                     ? s.display_name(ev_type, lang)
@@ -640,7 +652,8 @@ api::stoptimes_response stop_times::operator()(
                     s.is_flag_set(nigiri::kReservationNotRequired, ev_type)
                         ? api::ReservationEnum::NONE
                         : api::ReservationEnum::COMPULSORY,
-                .source_ = fmt::format("{}", fmt::streamed(fr.dbg()))};
+                .source_ = fmt::format("{}:{}:{}", dbg.path_, dbg.line_from_,
+                                       dbg.line_to_)};
           }),
       .place_ =
           query_stop

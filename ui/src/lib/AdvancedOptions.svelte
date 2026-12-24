@@ -13,7 +13,7 @@
 		PedestrianSpeed,
 		ServerConfig
 	} from '@motis-project/motis-client';
-	import { defaultQuery } from '$lib/defaults';
+	import { defaultPedestrianSpeed, defaultQuery } from '$lib/defaults';
 	import type { Location } from '$lib/Location';
 	import { formatDurationSec } from './formatDuration';
 	import {
@@ -73,6 +73,9 @@
 		cyclingSpeed = $bindable(),
 		additionalTransferTime = $bindable(),
 		pedestrianProfile = $bindable(),
+		minimizeNonTransit = $bindable(undefined),
+		minimizeModeSwitches = $bindable(false),
+		avoidModes = $bindable([]),
 		hasDebug = false,
 		additionalComponents
 	}: {
@@ -115,12 +118,15 @@
 		via: undefined | Location[];
 		viaMinimumStay: undefined | number[];
 		viaLabels: Record<string, string>;
-		pedestrianSpeed: PedestrianSpeed;
+		pedestrianSpeed: PedestrianSpeed | undefined;
 		cyclingSpeed: CyclingSpeed;
 		additionalTransferTime: number | undefined;
 		hasDebug: boolean;
 		additionalComponents?: Snippet;
 		pedestrianProfile: PedestrianProfile;
+		minimizeNonTransit?: boolean;
+		minimizeModeSwitches?: boolean;
+		avoidModes?: TransitMode[];
 	} = $props();
 	const possibleMaxTransfers = [...Array(defaultQuery.maxTransfers + 1).keys()].map((i) => ({
 		value: i.toString(),
@@ -133,11 +139,9 @@
 	const possiblePrePostDurations = $derived(
 		generateTimes(serverConfig?.maxPrePostTransitTimeLimit ?? 60 * 60)
 	);
-	const hasBikeMode = $derived(
-		preTransitModes.includes('BIKE') ||
-			postTransitModes.includes('BIKE') ||
-			directModes?.includes('BIKE')
-	);
+
+	// multi-criteria search does not support vias
+	const hasVia = $derived(!!via?.length);
 
 	function setModes(mode: PrePostDirectMode) {
 		return function (checked: boolean) {
@@ -150,6 +154,9 @@
 	}
 	if (transitModes.includes('TRANSIT')) {
 		transitModes = [...possibleTransitModes];
+	}
+	if (avoidModes.includes('TRANSIT')) {
+		avoidModes = [...possibleTransitModes];
 	}
 	if (requireBikeTransport) {
 		setModes('BIKE')(true);
@@ -172,8 +179,12 @@
 	);
 	let allowStreetRouting = $derived(serverConfig?.hasStreetRouting);
 	let allowRoutedTransfers = $derived(serverConfig?.hasRoutedTransfers);
+	let profilePedestrianSpeed = $derived(defaultPedestrianSpeed(pedestrianProfile));
 	$effect(() => {
-		transferTimeFactor = Math.max(1, defaultQuery.pedestrianSpeed / pedestrianSpeed);
+		transferTimeFactor =
+			useRoutedTransfers && pedestrianSpeed !== undefined
+				? profilePedestrianSpeed / pedestrianSpeed
+				: 1;
 	});
 	let showHgvOptions = $derived(
 		preTransitModes.includes('HGV') ||
@@ -240,10 +251,38 @@
 		</div>
 		<ViaStopOptions bind:via bind:viaMinimumStay bind:viaLabels />
 
+		{#if minimizeNonTransit !== undefined}
+			<div class="grid grid-cols-2 items-center">
+				<Switch
+					bind:checked={minimizeNonTransit}
+					disabled={hasVia}
+					label={t.minimize.nonTransitTime}
+					id="minimizeNonTransit"
+				/>
+				<Switch
+					bind:checked={minimizeModeSwitches}
+					disabled={hasVia}
+					label={t.minimize.modeSwitches}
+					id="minimizeModeSwitches"
+				/>
+			</div>
+		{/if}
+
 		<div
 			class="grid grid-cols-4
 				items-center gap-x-4 gap-y-2"
 		>
+			{#if minimizeNonTransit !== undefined}
+				<div class="text-sm">{t.minimize.avoidModes}</div>
+				<div class="col-span-3">
+					<TransitModeSelect
+						bind:transitModes={avoidModes}
+						disabled={hasVia}
+						ariaLabel={t.minimize.avoidModes}
+						emptyLabel={t.minimize.noModes}
+					/>
+				</div>
+			{/if}
 			<div class="text-sm">
 				{t.routingSegments.maxTransfers}
 			</div>
@@ -418,11 +457,19 @@
 				min={pedestrianProfile == 'FOOT' ? 0.8 : 0.5}
 				step={0.1}
 				max={pedestrianProfile == 'FOOT' ? 3 : 1.6}
-				bind:value={pedestrianSpeed}
+				bind:value={
+					() => pedestrianSpeed ?? profilePedestrianSpeed,
+					(speed) => (pedestrianSpeed = speed == profilePedestrianSpeed ? undefined : speed)
+				}
+				onValueChange={(speed) => {
+					if (speed != profilePedestrianSpeed && allowRoutedTransfers) {
+						useRoutedTransfers = true;
+					}
+				}}
 			/>
-			<div>{(pedestrianSpeed * 3.6).toFixed(1)} km/h</div>
+			<div>{((pedestrianSpeed ?? profilePedestrianSpeed) * 3.6).toFixed(1)} km/h</div>
 			<span>{t.routingSegments.cyclingSpeed}</span>
-			<Slider min={2.7} max={7} step={0.1} disabled={!hasBikeMode} bind:value={cyclingSpeed} />
+			<Slider min={2.7} max={7} step={0.1} bind:value={cyclingSpeed} />
 			<div>{(cyclingSpeed * 3.6).toFixed(1)} km/h</div>
 		</div>
 	</div>

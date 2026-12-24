@@ -1,6 +1,6 @@
-import { client } from '@motis-project/motis-client';
+import { client, type QuerySerializerOptions } from '@motis-project/motis-client';
+import { stripDefaults } from '$lib/defaults';
 import { browser } from '$app/environment';
-import type { QuerySerializerOptions } from '@hey-api/client-fetch';
 
 export const prerender = true;
 
@@ -24,4 +24,5 @@ if (browser) {
 	}
 	const querySerializer = { array: { explode: false } } as QuerySerializerOptions;
 	client.setConfig({ baseUrl, querySerializer }); //`${window.location}`
+	client.interceptors.request.use(stripDefaults);
 }

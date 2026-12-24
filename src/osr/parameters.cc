@@ -5,6 +5,7 @@
 #include <limits>
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 #include "utl/verify.h"
 
@@ -79,16 +80,11 @@ float cycling_speed(T const&) {
 
 template <typename T>
 float cycling_speed(T const& params)
-  requires(
-      std::is_same_v<decltype(params.cyclingSpeed_), std::optional<double>>)
+  requires requires(T const& x) { x.cyclingSpeed_; }
 {
-  return params.cyclingSpeed_
-      .and_then([](auto const speed) {
-        return speed > 0.7 && speed < 20.0
-                   ? std::optional{static_cast<float>(speed)}
-                   : std::nullopt;
-      })
-      .value_or(osr_parameters::kBikeSpeed);
+  double const speed = params.cyclingSpeed_;
+  return speed > 0.7 && speed < 20.0 ? static_cast<float>(speed)
+                                     : osr_parameters::kBikeSpeed;
 }
 
 template <typename T>
@@ -98,17 +94,11 @@ float hgv_height(T const&) {
 
 template <typename T>
 float hgv_height(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleHeight_ } -> std::same_as<std::optional<double> const&>;
-  }
+  requires requires(T const& x) { x.vehicleHeight_; }
 {
-  return params.vehicleHeight_
-      .and_then([](double const height) {
-        return height > 0.5 && height < 20.0
-                   ? std::optional{static_cast<float>(height)}
-                   : std::nullopt;
-      })
-      .value_or(osr_parameters::kHgvHeightMeters);
+  double const height = params.vehicleHeight_;
+  return height > 0.5 && height < 20.0 ? static_cast<float>(height)
+                                       : osr_parameters::kHgvHeightMeters;
 }
 
 template <typename T>
@@ -118,17 +108,11 @@ float hgv_width(T const&) {
 
 template <typename T>
 float hgv_width(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleWidth_ } -> std::same_as<std::optional<double> const&>;
-  }
+  requires requires(T const& x) { x.vehicleWidth_; }
 {
-  return params.vehicleWidth_
-      .and_then([](double const width) {
-        return width > 0.5 && width < 20.0
-                   ? std::optional{static_cast<float>(width)}
-                   : std::nullopt;
-      })
-      .value_or(osr_parameters::kHgvWidthMeters);
+  double const width = params.vehicleWidth_;
+  return width > 0.5 && width < 20.0 ? static_cast<float>(width)
+                                     : osr_parameters::kHgvWidthMeters;
 }
 
 template <typename T>
@@ -138,17 +122,11 @@ float hgv_length(T const&) {
 
 template <typename T>
 float hgv_length(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleLength_ } -> std::same_as<std::optional<double> const&>;
-  }
+  requires requires(T const& x) { x.vehicleLength_; }
 {
-  return params.vehicleLength_
-      .and_then([](double const length) {
-        return length > 1.0 && length < 100.0
-                   ? std::optional{static_cast<float>(length)}
-                   : std::nullopt;
-      })
-      .value_or(osr_parameters::kHgvLengthMeters);
+  double const length = params.vehicleLength_;
+  return length > 1.0 && length < 100.0 ? static_cast<float>(length)
+                                        : osr_parameters::kHgvLengthMeters;
 }
 
 template <typename T>
@@ -158,17 +136,11 @@ float hgv_weight(T const&) {
 
 template <typename T>
 float hgv_weight(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleWeight_ } -> std::same_as<std::optional<double> const&>;
-  }
+  requires requires(T const& x) { x.vehicleWeight_; }
 {
-  return params.vehicleWeight_
-      .and_then([](double const weight) {
-        return weight > 0.1 && weight < 1000.0
-                   ? std::optional{static_cast<float>(weight)}
-                   : std::nullopt;
-      })
-      .value_or(osr_parameters::kHgvWeightTons);
+  double const weight = params.vehicleWeight_;
+  return weight > 0.1 && weight < 1000.0 ? static_cast<float>(weight)
+                                         : osr_parameters::kHgvWeightTons;
 }
 
 template <typename T>
@@ -178,11 +150,9 @@ bool hgv_hazmat(T const&) {
 
 template <typename T>
 bool hgv_hazmat(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleHazmat_ } -> std::same_as<std::optional<bool> const&>;
-  }
+  requires requires(T const& x) { x.vehicleHazmat_; }
 {
-  return params.vehicleHazmat_.value_or(osr_parameters::kHgvHazmat);
+  return params.vehicleHazmat_;
 }
 
 template <typename T>
@@ -192,11 +162,9 @@ bool hgv_hazmat_water(T const&) {
 
 template <typename T>
 bool hgv_hazmat_water(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleHazmatWater_ } -> std::same_as<std::optional<bool> const&>;
-  }
+  requires requires(T const& x) { x.vehicleHazmatWater_; }
 {
-  return params.vehicleHazmatWater_.value_or(osr_parameters::kHgvHazmatWater);
+  return params.vehicleHazmatWater_;
 }
 
 template <typename T>
@@ -206,17 +174,11 @@ std::uint8_t hgv_axle_count(T const&) {
 
 template <typename T>
 std::uint8_t hgv_axle_count(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleAxleCount_ } -> std::same_as<std::optional<std::int64_t> const&>;
-  }
+  requires requires(T const& x) { x.vehicleAxleCount_; }
 {
-  return params.vehicleAxleCount_
-      .and_then([](std::int64_t const count) {
-        return count > 0 && count < 256
-                   ? std::optional{static_cast<std::uint8_t>(count)}
-                   : std::nullopt;
-      })
-      .value_or(osr_parameters::kHgvAxleCount);
+  std::int64_t const count = params.vehicleAxleCount_;
+  return count > 0 && count < 256 ? static_cast<std::uint8_t>(count)
+                                  : osr_parameters::kHgvAxleCount;
 }
 
 template <typename T>
@@ -226,17 +188,12 @@ float hgv_axle_load(T const&) {
 
 template <typename T>
 float hgv_axle_load(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleAxleLoad_ } -> std::same_as<std::optional<double> const&>;
-  }
+  requires requires(T const& x) { x.vehicleAxleLoad_; }
 {
-  return params.vehicleAxleLoad_
-      .and_then([](double const axle_load) {
-        return axle_load > 0.1 && axle_load < 100.0
-                   ? std::optional{static_cast<float>(axle_load)}
-                   : std::nullopt;
-      })
-      .value_or(osr_parameters::kHgvAxleLoadTons);
+  double const axle_load = params.vehicleAxleLoad_;
+  return axle_load > 0.1 && axle_load < 100.0
+             ? static_cast<float>(axle_load)
+             : osr_parameters::kHgvAxleLoadTons;
 }
 
 template <typename T>
@@ -246,11 +203,9 @@ bool hgv_trailer(T const&) {
 
 template <typename T>
 bool hgv_trailer(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleTrailer_ } -> std::same_as<std::optional<bool> const&>;
-  }
+  requires requires(T const& x) { x.vehicleTrailer_; }
 {
-  return params.vehicleTrailer_.value_or(osr_parameters::kHgvTrailer);
+  return params.vehicleTrailer_;
 }
 
 template <typename T>
@@ -260,17 +215,11 @@ std::uint8_t hgv_top_speed(T const&) {
 
 template <typename T>
 std::uint8_t hgv_top_speed(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleTopSpeed_ } -> std::same_as<std::optional<std::int64_t> const&>;
-  }
+  requires requires(T const& x) { x.vehicleTopSpeed_; }
 {
-  return params.vehicleTopSpeed_
-      .and_then([](std::int64_t const top_speed) {
-        return top_speed > 0 && top_speed < 256
-                   ? std::optional{static_cast<std::uint8_t>(top_speed)}
-                   : std::nullopt;
-      })
-      .value_or(osr_parameters::kHgvTopSpeedKmh);
+  std::int64_t const top_speed = params.vehicleTopSpeed_;
+  return top_speed > 0 && top_speed < 256 ? static_cast<std::uint8_t>(top_speed)
+                                          : osr_parameters::kHgvTopSpeedKmh;
 }
 
 template <typename T>
@@ -280,12 +229,9 @@ bool hgv_low_emission_zone_access(T const&) {
 
 template <typename T>
 bool hgv_low_emission_zone_access(T const& params)
-  requires requires(T const& x) {
-    { x.vehicleLezAccess_ } -> std::same_as<std::optional<bool> const&>;
-  }
+  requires requires(T const& x) { x.vehicleLezAccess_; }
 {
-  return params.vehicleLezAccess_.value_or(
-      osr_parameters::kHgvLowEmissionZoneAccess);
+  return params.vehicleLezAccess_;
 }
 
 template <typename T>
@@ -350,8 +296,10 @@ osr_parameters get_osr_parameters(
   return to_osr_parameters(params);
 }
 
-osr::profile_parameters to_profile_parameters(osr::search_profile const p,
-                                              osr_parameters const& params) {
+osr::profile_parameters to_profile_parameters(
+    osr::search_profile const p,
+    osr_parameters const& params,
+    std::function<bool(geo::latlng const&)> vehicle_return_allowed) {
   // Ensure correct speed is used when using default parameters
   auto const wheelchair_speed = params.use_wheelchair_
                                     ? params.pedestrian_speed_
@@ -410,11 +358,13 @@ osr::profile_parameters to_profile_parameters(osr::search_profile const p,
     case osr::search_profile::kBikeSharing:
       return osr::bike_sharing::parameters{
           .bike_ = {.speed_meters_per_second_ = params.cycling_speed_},
-          .foot_ = {.speed_meters_per_second_ = params.pedestrian_speed_}};
+          .foot_ = {.speed_meters_per_second_ = params.pedestrian_speed_},
+          .vehicle_return_allowed_ = std::move(vehicle_return_allowed)};
     case osr::search_profile::kCarSharing:
       return osr::car_sharing<osr::track_node_tracking>::parameters{
           .car_ = {},
-          .foot_ = {.speed_meters_per_second_ = params.pedestrian_speed_}};
+          .foot_ = {.speed_meters_per_second_ = params.pedestrian_speed_},
+          .vehicle_return_allowed_ = std::move(vehicle_return_allowed)};
     case osr::search_profile::kBus: return osr::bus::parameters{};
     case osr::search_profile::kRailway: return osr::railway::parameters{};
     case osr::search_profile::kFerry: return osr::ferry::parameters{};

@@ -5,12 +5,14 @@
 #include "utl/verify.h"
 
 #include "net/bad_request_exception.h"
+#include "net/too_many_exception.h"
 
 #include "nigiri/rt/frun.h"
 #include "nigiri/timetable.h"
 #include "nigiri/types.h"
 
 #include "motis/collect_locations.h"
+#include "motis/config.h"
 #include "motis/data.h"
 #include "motis/parse_location.h"
 #include "motis/place.h"
@@ -41,17 +43,26 @@ api::stopInfo_response stop::operator()(
     add_location(tt_, t_, ae_, locations, l, query.exactRadius_);
   };
 
+  auto const max_radius =
+      std::int64_t{config_.get_limits().stop_max_radius_meters_};
+  utl::verify<net::too_many_exception>(
+      query.radius_.value_or(0) <= max_radius,
+      "radius={} > {} not allowed. The server admin can change this limit in "
+      "config.yml with 'stop_max_radius_meters'. See documentation for "
+      "details.",
+      query.radius_.value_or(0), max_radius);
+  auto const radius = query.radius_.transform(
+      [](std::int64_t const r) { return static_cast<double>(r); });
   if (query_stop.has_value()) {
     locations.emplace_back(tt_.locations_.get_root_idx(*query_stop));
-    if (query.radius_) {
-      loc_rtree_.in_radius(tt_.locations_.coordinates_[*query_stop],
-                           static_cast<double>(*query.radius_), add);
+    if (radius) {
+      loc_rtree_.in_radius(tt_.locations_.coordinates_[*query_stop], *radius,
+                           add);
     } else {
       add(*query_stop);
     }
   } else {
-    loc_rtree_.in_radius(query_center->pos_,
-                         static_cast<double>(*query.radius_), add);
+    loc_rtree_.in_radius(query_center->pos_, *radius, add);
   }
 
   utl::erase_duplicates(locations);
@@ -119,10 +130,8 @@ api::stopInfo_response stop::operator()(
                .agencyUrl_ = std::string{tt_.translate(lang, agency.url_)},
                .routeColor_ = n::to_str(color.color_),
                .routeTextColor_ = n::to_str(color.text_color_),
-               .routeType_ =
-                   rs.route_type(ev).and_then([](n::route_type_t const x) {
-                     return std::optional{to_idx(x)};
-                   })});
+               .routeType_ = rs.route_type(ev).transform(
+                   [](n::route_type_t const x) { return to_idx(x); })});
         }
       }
     }

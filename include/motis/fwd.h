@@ -1,11 +1,12 @@
 #pragma once
 
+#include <cstdint>
+
 namespace adr {
 struct formatter;
 struct reverse;
 struct area_database;
 struct typeahead;
-struct cache;
 }  // namespace adr
 
 namespace osr {
@@ -24,6 +25,7 @@ namespace nigiri {
 struct timetable;
 struct rt_timetable;
 struct shapes_storage;
+enum class rt_data_state : std::uint8_t;
 
 namespace rt {
 struct run;
@@ -33,10 +35,6 @@ struct run_stop;
 namespace routing {
 struct td_offset;
 struct offset;
-
-namespace tb {
-struct tb_data;
-}
 
 namespace gpu {
 struct gpu_timetable;
@@ -57,6 +55,7 @@ struct railviz_static_index;
 struct railviz_rt_index;
 struct elevators;
 struct metrics_registry;
+struct http_cache;
 struct way_matches_storage;
 struct data;
 struct adr_ext;
