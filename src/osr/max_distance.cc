@@ -77,29 +77,12 @@ constexpr double get_max_distance(osr::profile_parameters const& p,
                     p);
 }
 
-constexpr double get_distance_upper_bound(osr::profile_parameters const& p,
-                                          std::chrono::seconds const t) {
-  return std::visit(
-      [&]<osr::ProfileParameters P>(P const& params) {
-        return static_cast<double>(t.count()) /
-               P::profile_t::lower_bound_heuristic(params, 1.0);
-      },
-      p);
-}
-
 }  // namespace
 
 double get_max_distance(osr::search_profile const profile,
                         osr_parameters const& osr_params,
                         std::chrono::seconds const t) {
   return get_max_distance(to_profile_parameters(profile, osr_params), t);
-}
-
-double get_distance_upper_bound(osr::search_profile const profile,
-                                osr_parameters const& osr_params,
-                                std::chrono::seconds const t) {
-  return get_distance_upper_bound(to_profile_parameters(profile, osr_params),
-                                  t);
 }
 
 }  // namespace motis

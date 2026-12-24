@@ -12,8 +12,4 @@ double get_max_distance(osr::search_profile,
                         osr_parameters const&,
                         std::chrono::seconds);
 
-double get_distance_upper_bound(osr::search_profile,
-                                osr_parameters const&,
-                                std::chrono::seconds);
-
 }  // namespace motis
