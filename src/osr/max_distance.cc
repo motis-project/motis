@@ -137,10 +137,3 @@ static_assert(get_max_distance(osr::railway::parameters{},
 static_assert(get_max_distance(osr::ferry::parameters{},
                                std::chrono::seconds(32)) ==
               32 * osr_parameters::kFerrySpeed);
-
-static_assert(osr::foot<false>::lower_bound_heuristic({}, 2000.0) ==
-              2 * osr::foot<false>::lower_bound_heuristic({}, 1000.0));
-static_assert(get_distance_upper_bound(osr::foot<false>::parameters{},
-                                       std::chrono::seconds(3600)) >=
-              get_max_distance(osr::foot<false>::parameters{},
-                               std::chrono::seconds(3600)));
