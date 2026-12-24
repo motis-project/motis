@@ -303,6 +303,7 @@
 			});
 			from = placeToLocation(legs[0].from);
 			to = placeToLocation(legs[legs.length - 1].to);
+			timeIsNow = false;
 			time = wholeMinute(new Date(arriveBy ? itinerary!.endTime : itinerary!.startTime));
 
 			// Suppress the initial auto-search.
@@ -429,6 +430,7 @@
 			: undefined
 	);
 	let arriveBy = $state<boolean>(urlParams?.get('arriveBy') == 'true');
+	let timeIsNow = $state<boolean>(urlParams?.get('arriveBy') != 'true' && !urlParams?.has('time'));
 	let useRoutedTransfers = $state(
 		urlParams?.get('useRoutedTransfers') == 'true' || defaultQuery.useRoutedTransfers
 	);
@@ -601,11 +603,13 @@
 			: transitModes) as Mode[]
 	);
 
+	const queryTime = () => (timeIsNow ? wholeMinute(new Date()) : time).toISOString();
+
 	let baseQuery = $derived(
 		from.match && to.match && !advancedOptionsOpen
 			? ({
 					query: {
-						time: time.toISOString(),
+						time: queryTime(),
 						fromPlace: toPlaceString(from),
 						toPlace: toPlaceString(to),
 						arriveBy,
@@ -824,6 +828,7 @@
 		pushStateWithQueryString(
 			{
 				...q,
+				time: timeIsNow ? undefined : q.time,
 				...(q.fromPlace == from.label ? {} : { fromName: from.label }),
 				...(q.toPlace == to.label ? {} : { toName: to.label }),
 				fromPos: toPosString(from),
@@ -833,6 +838,15 @@
 			{ activeTab: 'connections' },
 			true
 		);
+	};
+
+	const onSearch = () => {
+		if (baseQuery) {
+			const q = { ...baseQuery, query: { ...baseQuery.query, time: queryTime() } };
+			clearTimeout(searchDebounceTimer);
+			lastPlanQuery = q;
+			baseSearch(q);
+		}
 	};
 
 	const sameQuery = (a: { query: unknown } | undefined, b: { query: unknown } | undefined) =>
@@ -1112,6 +1126,7 @@
 						bind:from
 						bind:to
 						bind:time
+						bind:timeIsNow
 						bind:arriveBy
 						bind:useRoutedTransfers
 						bind:maxTransfers
@@ -1155,6 +1170,7 @@
 						bind:additionalTransferTime
 						bind:transferTimeFactor
 						{hasDebug}
+						{onSearch}
 					/>
 				</Card>
 			</Tabs.Content>
@@ -1173,7 +1189,13 @@
 						{serverConfig}
 						bind:maxTravelTime
 						geocodingBiasPlace={center}
-						bind:time
+						bind:time={
+							() => time,
+							(v) => {
+								time = v;
+								timeIsNow = false;
+							}
+						}
 						bind:useRoutedTransfers
 						bind:pedestrianProfile
 						bind:requireCarTransport
@@ -1189,7 +1211,15 @@
 						bind:pedestrianSpeed
 						bind:maxPreTransitTime
 						bind:maxPostTransitTime
-						bind:arriveBy
+						bind:arriveBy={
+							() => arriveBy,
+							(v) => {
+								arriveBy = v;
+								if (v) {
+									timeIsNow = false;
+								}
+							}
+						}
 						bind:elevationCosts
 						bind:ignorePreTransitRentalReturnConstraints
 						bind:ignorePostTransitRentalReturnConstraints

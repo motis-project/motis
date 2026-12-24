@@ -39,6 +39,8 @@ export type Translations = {
 	position: string;
 	arrival: string;
 	departure: string;
+	now: string;
+	search: string;
 	myLocation: string;
 	reverseDirections: string;
 	duration: string;
