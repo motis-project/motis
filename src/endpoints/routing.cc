@@ -35,6 +35,7 @@
 #include "osr/routing/profile.h"
 #include "osr/routing/route.h"
 #include "osr/routing/sharing_data.h"
+#include "osr/routing/with_profile.h"
 #include "osr/types.h"
 
 #include "nigiri/common/interval.h"
@@ -649,7 +650,21 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
   auto cache = street_routing_cache_t{};
   auto itineraries = std::vector<api::Itinerary>{};
 
+  auto const beeline =
+      geo::distance(get_location(from).pos_, get_location(to).pos_);
+  auto const out_of_reach = [&](osr::search_profile const p) {
+    auto const params = to_profile_parameters(p, osr_params);
+    return osr::with_profile(p, [&]<osr::Profile P>(P&&) {
+      return std::min(P::lower_bound_heuristic(
+                          std::get<typename P::parameters>(params), beeline),
+                      beeline) >= static_cast<double>(max.count() + 1);
+    });
+  };
+
   auto const route_with_profile = [&](output const& out) {
+    if (out_of_reach(out.get_profile())) {
+      return false;
+    }
     auto itinerary = street_routing(
         *w_, *l_, e, elevations_, lang, from, to, out,
         arrive_by ? std::nullopt : std::optional{time},
@@ -671,6 +686,9 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
     ctx::throw_if_cancelled();
     if (m == api::ModeEnum::FLEX) {
       utl::verify(tt_ && tags_ && fa_, "FLEX requires timetable");
+      if (out_of_reach(osr::search_profile::kCarSharing)) {
+        continue;
+      }
       auto const routings = flex::get_flex_routings(
           *tt_, *loc_tree_, time, get_location(from).pos_,
           osr::direction::kForward, max, osr_params);
