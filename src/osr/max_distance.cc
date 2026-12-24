@@ -77,8 +77,6 @@ constexpr double get_max_distance(osr::profile_parameters const& p,
                     p);
 }
 
-// Inverts the profile's lower bound on the cost of a distance, which is
-// assumed to be linear in the distance.
 constexpr double get_distance_upper_bound(osr::profile_parameters const& p,
                                           std::chrono::seconds const t) {
   return std::visit(

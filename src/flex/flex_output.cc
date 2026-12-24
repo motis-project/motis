@@ -89,10 +89,7 @@ void flex_output::annotate_leg(n::lang_t const& lang,
   auto from_stop = std::optional<n::stop_idx_t>{};
   auto to_stop = std::optional<n::stop_idx_t>{};
   for (auto i = 0U; i != stop_seq.size(); ++i) {
-    auto const stop_idx = static_cast<n::stop_idx_t>(
-        mode_payload_.get_dir() == osr::direction::kForward
-            ? i
-            : stop_seq.size() - i - 1U);
+    auto const stop_idx = static_cast<n::stop_idx_t>(i);
     auto const stop = stop_seq[stop_idx];
     if (!from_stop.has_value() &&
         is_in_flex_stop(tt_, w_, fa_, additional_nodes_, stop, from)) {

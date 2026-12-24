@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <utility>
 
 #include "utl/concat.h"
 #include "utl/enumerate.h"
@@ -139,6 +140,10 @@ osr::sharing_data prepare_sharing_data(n::timetable const& tt,
         }});
   }
 
+  if (dir == osr::direction::kBackward) {
+    std::swap(frd.start_allowed_, frd.end_allowed_);
+  }
+
   return frd.to_sharing_data();
 }
 
@@ -269,13 +274,6 @@ bool is_in_flex_stop(n::timetable const& tt,
 
 namespace {
 
-// The stops that can get a flex path from `pos`: a ride ends at a street node
-// inside an area (or at a location group stop), then the car_sharing profile
-// may still walk for the rest of the budget -- and it accepts a destination in
-// the foot state the search starts in, so stops within walking distance of
-// `pos` count as well. Backward, start and end roles follow real time order,
-// so all areas / groups of a stop sequence are taken, not only the ones after
-// the boarding stop. `margin` has to cover that walk plus the matching.
 struct flex_targets {
   explicit flex_targets(n::timetable const& tt) : tt_{tt} {}
 
@@ -362,8 +360,6 @@ void add_flex_td_offsets(osr::ways const& w,
     return;
   }
 
-  // Match only the stops a flex ride can reach, not every stop within an
-  // hour's drive: street matching dominates the preparation otherwise.
   auto const targets = get_flex_targets(
       tt, loc_rtree, routings, pos.pos_,
       get_distance_upper_bound(osr::search_profile::kFoot, osr_params, max) +
