@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/translation';
-	import { ArrowRight, ArrowUpDown, LocateFixed } from '@lucide/svelte';
+	import { ArrowUpDown, LocateFixed, Search } from '@lucide/svelte';
 	import type * as maplibregl from 'maplibre-gl';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import {
@@ -244,7 +244,7 @@
 				aria-label={t.search}
 				onclick={onSearch}
 			>
-				<ArrowRight class="h-5 w-5" />
+				<Search class="h-5 w-5" />
 			</Button>
 		</div>
 	</div>

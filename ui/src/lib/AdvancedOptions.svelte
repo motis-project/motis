@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Cog } from '@lucide/svelte';
+	import { Settings } from '@lucide/svelte';
 	import { buttonVariants } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { t } from '$lib/i18n/translation';
@@ -508,7 +508,7 @@
 		aria-label={t.advancedSearchOptions}
 		title={t.advancedSearchOptions}
 	>
-		<Cog class="h-5 w-5" />
+		<Settings class="h-5 w-5" />
 	</Dialog.Trigger>
 	<Dialog.Content class="flex max-h-[90vh] max-w-2xl flex-col">
 		<Dialog.Header>
