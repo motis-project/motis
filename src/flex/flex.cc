@@ -352,7 +352,7 @@ void add_flex_td_offsets(osr::ways const& w,
       tt, loc_rtree, routings, pos.pos_,
       get_max_distance(osr::search_profile::kFoot, osr_params, max) +
           max_matching_distance + kMaxGbfsMatchingDistance,
-      get_max_distance(osr::search_profile::kCarSharing, osr_params, max));
+      get_max_distance(osr::search_profile::kCar, osr_params, max));
   auto const near_stop_locations =
       utl::to_vec(near_stops, [&](n::location_idx_t const l) {
         return get_location(&tt, &w, pl, matches, tt_location{l});
