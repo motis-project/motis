@@ -692,8 +692,15 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
       auto const routings = flex::get_flex_routings(
           *tt_, *loc_tree_, time, get_location(from).pos_,
           osr::direction::kForward, max, osr_params);
+      auto const margin =
+          get_max_distance(osr::search_profile::kFoot, osr_params, max) +
+          max_matching_distance + kMaxGbfsMatchingDistance;
       for (auto const& [_, ids] : routings) {
         ctx::throw_if_cancelled();
+        if (!flex::may_reach(*tt_, ids.front(), get_location(from).pos_,
+                             get_location(to).pos_, margin)) {
+          continue;
+        }
         // No one-to-many search to reconstruct from here: this owns the
         // routing data for as long as the routing runs.
         auto frd = flex::flex_routing_data{};
@@ -744,7 +751,8 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
                   gbfs::gbfs_products_ref{pi, prod.idx_})) {
             continue;
           }
-          if (!gbfs::products_match(prod, form_factors, propulsion_types)) {
+          if (!gbfs::products_match(prod, form_factors, propulsion_types) ||
+              out_of_reach(gbfs::get_osr_profile(prod.form_factor_))) {
             continue;
           }
           route_with_profile(gbfs::gbfs_output{

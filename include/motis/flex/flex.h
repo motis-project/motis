@@ -37,6 +37,12 @@ bool is_in_flex_stop(nigiri::timetable const&,
                      nigiri::flex_stop_t const&,
                      osr::node_idx_t);
 
+bool may_reach(nigiri::timetable const&,
+               mode_payload,
+               geo::latlng const& from,
+               geo::latlng const& to,
+               double margin);
+
 flex_routings_t get_flex_routings(nigiri::timetable const&,
                                   point_rtree<nigiri::location_idx_t> const&,
                                   nigiri::routing::start_time_t,

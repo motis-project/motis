@@ -35,6 +35,20 @@ namespace n = nigiri;
 
 namespace motis::flex {
 
+auto get_to_stops(n::timetable const& tt,
+                  mode_payload const id,
+                  osr::direction const dir) {
+  auto const stop_seq =
+      tt.flex_stop_seq_[tt.flex_transport_stop_seq_[id.get_flex_transport()]];
+  auto const stop = std::size_t{id.get_stop()};
+  auto const fwd = dir == osr::direction::kForward;
+  auto const last = fwd ? stop_seq.size() - 1U - stop : stop;
+  return std::views::iota(std::size_t{1U}, last + 1U)  //
+         | std::views::transform([=](std::size_t const i) {
+             return stop_seq.at(fwd ? stop + i : stop - i);
+           });
+}
+
 osr::sharing_data prepare_sharing_data(n::timetable const& tt,
                                        osr::ways const& w,
                                        osr::lookup const& lookup,
@@ -47,14 +61,7 @@ osr::sharing_data prepare_sharing_data(n::timetable const& tt,
   auto const stop_seq =
       tt.flex_stop_seq_[tt.flex_transport_stop_seq_[id.get_flex_transport()]];
   auto const from_stop = stop_seq.at(id.get_stop());
-  auto to_stops = std::vector<n::flex_stop_t>{};
-  for (auto i = static_cast<int>(id.get_stop()) +
-                (dir == osr::direction::kForward ? 1 : -1);
-       dir == osr::direction::kForward ? i < static_cast<int>(stop_seq.size())
-                                       : i >= 0;
-       dir == osr::direction::kForward ? ++i : --i) {
-    to_stops.emplace_back(stop_seq.at(static_cast<n::stop_idx_t>(i)));
-  }
+  auto const to_stops = get_to_stops(tt, id, dir);
 
   // Count additional nodes and allocate bit vectors.
   auto n_nodes = w.n_nodes();
@@ -182,6 +189,39 @@ n::interval<n::day_idx_t> get_relevant_days(
                      tt.day_idx(std::clamp(iv.to_, from, tt_days.to_))};
 }
 
+template <typename Fn>
+void for_each_target_box(n::timetable const& tt,
+                         n::flex_stop_t const& stop,
+                         double const margin,
+                         Fn&& fn) {
+  utl::visit(
+      stop,
+      [&](n::flex_area_idx_t const a) {
+        auto b = tt.flex_area_bbox_[a];
+        b.extend(margin);
+        fn(b);
+      },
+      [&](n::location_group_idx_t const lg) {
+        for (auto const l : tt.location_group_locations_[lg]) {
+          fn(geo::box{tt.locations_.coordinates_[l], margin});
+        }
+      });
+}
+
+bool may_reach(n::timetable const& tt,
+               mode_payload const id,
+               geo::latlng const& from,
+               geo::latlng const& to,
+               double const margin) {
+  auto reached = geo::distance(from, to) < margin;
+  for (auto const& stop : get_to_stops(tt, id, id.get_dir())) {
+    for_each_target_box(tt, stop, margin, [&](geo::box const& b) {
+      reached = reached || b.contains(to);
+    });
+  }
+  return reached;
+}
+
 flex_routings_t get_flex_routings(
     n::timetable const& tt,
     point_rtree<n::location_idx_t> const& loc_rtree,
@@ -301,18 +341,9 @@ std::vector<n::location_idx_t> get_flex_targets(
   auto const add = [&](n::location_idx_t const l) { targets.push_back(l); };
   for (auto const& [key, _] : routings) {
     for (auto const& stop : tt.flex_stop_seq_[key.first]) {
-      utl::visit(
-          stop,
-          [&](n::flex_area_idx_t const a) {
-            auto b = tt.flex_area_bbox_[a];
-            b.extend(margin);
-            loc_rtree.find(b, [&](n::location_idx_t const l) { add(l); });
-          },
-          [&](n::location_group_idx_t const lg) {
-            for (auto const l : tt.location_group_locations_[lg]) {
-              loc_rtree.in_radius(tt.locations_.coordinates_[l], margin, add);
-            }
-          });
+      for_each_target_box(tt, stop, margin, [&](geo::box const& b) {
+        loc_rtree.find(b, [&](n::location_idx_t const l) { add(l); });
+      });
     }
   }
   utl::erase_duplicates(targets);

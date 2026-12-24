@@ -11,6 +11,7 @@
 #include "motis/config.h"
 #include "motis/data.h"
 #include "motis/endpoints/routing.h"
+#include "motis/flex/flex.h"
 #include "motis/import.h"
 
 using namespace motis;
@@ -100,4 +101,22 @@ TEST(motis, flex_egress_rides_in_travel_direction) {
   ASSERT_NE(end(legs), flex);
   EXPECT_EQ("south", flex->from_.flexId_.value_or(""));
   EXPECT_EQ("north", flex->to_.flexId_.value_or(""));
+
+  // ---- may_reach ----
+  // Direct flex search from SOUTH: the only ride boards in south (stop 0) and
+  // drops off in north (stop 1). The destination is in reach if it is within
+  // `margin` of the start (walk only) or of the north zone (walk after the
+  // drop-off). The south zone is boarding only, so it does not count.
+  auto const south = geo::latlng{49.87137, 8.62835};
+  auto const id = flex::mode_payload{nigiri::flex_transport_idx_t{0U}, 0U,
+                                     osr::direction::kForward};
+  auto const reach = [&](geo::latlng const& to, double const margin) {
+    return flex::may_reach(*d.tt_, id, south, to, margin);
+  };
+  EXPECT_TRUE(reach({49.87513, 8.63172}, 50.0));  // inside north
+  EXPECT_FALSE(reach({49.8762, 8.6317}, 50.0));  // 67 m north of north
+  EXPECT_TRUE(reach({49.8762, 8.6317}, 100.0));
+  EXPECT_TRUE(reach({49.87150, 8.62835}, 50.0));  // 14 m from the start
+  EXPECT_FALSE(reach({49.8709, 8.6276}, 50.0));  // south corner, 75 m away
+  EXPECT_FALSE(reach({50.10593, 8.66118}, 50.0));  // FFM Hbf, 26 km away
 }
