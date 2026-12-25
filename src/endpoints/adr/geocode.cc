@@ -27,10 +27,10 @@ namespace motis::ep {
 
 constexpr auto const kDefaultSuggestions = 10U;
 
-a::guess_context& get_guess_context(a::typeahead const& t, a::cache& cache) {
+a::guess_context& get_guess_context(a::typeahead const& t) {
   auto static ctx = boost::thread_specific_ptr<a::guess_context>{};
-  if (ctx.get() == nullptr || &ctx.get()->cache_ != &cache) {
-    ctx.reset(new a::guess_context{cache});
+  if (ctx.get() == nullptr) {
+    ctx.reset(new a::guess_context{});
   }
   ctx->resize(t);
   return *ctx;
@@ -39,18 +39,18 @@ a::guess_context& get_guess_context(a::typeahead const& t, a::cache& cache) {
 api::geocode_response geocode::operator()(
     boost::urls::url_view const& url) const {
   auto const params = api::geocode_params{url.params()};
-  auto const place = params.place_.and_then([](std::string const& s) {
+  auto const place = params.place_.transform([](std::string const& s) {
     auto const parsed = parse_location(s);
     utl::verify<net::bad_request_exception>(parsed.has_value(),
                                             "could not parse place {}", s);
-    return std::optional{parsed.value().pos_};
+    return parsed.value().pos_;
   });
   auto const required_modes =
       params.mode_.transform([](std::vector<api::ModeEnum> const& modes) {
         return to_clasz_mask(modes);
       });
 
-  auto& ctx = get_guess_context(t_, cache_);
+  auto& ctx = get_guess_context(t_);
 
   auto lang_indices = basic_string<a::language_idx_t>{{a::kDefaultLang}};
   if (params.language_.has_value()) {

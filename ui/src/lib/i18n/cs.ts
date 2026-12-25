@@ -40,6 +40,7 @@ const translations: Translations = {
 	arrivalsAt: (stop) => `Příjezdy do ${stop}`,
 	later: 'později',
 	earlier: 'dřive',
+	onDate: (date: string) => `dne ${date}`,
 	departures: 'Odjezdy',
 	departuresAt: (stop) => `Odjezdy ze ${stop}`,
 	connections: 'Spoje',
@@ -149,6 +150,12 @@ const translations: Translations = {
 		LOW: 'Malé odklony',
 		HIGH: 'Velké odklony'
 	},
+	minimize: {
+		nonTransitTime: 'Minimalizovat chůzi, jízdu na kole atd.',
+		modeSwitches: 'Minimalizovat změny dopravního prostředku',
+		avoidModes: 'Pokud možno se vyhnout',
+		noModes: 'žádným dopravním prostředkům'
+	},
 	isochronesOpacity: 'Krytí izochron',
 	isochrones: {
 		title: 'Izochrony',
@@ -200,6 +207,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Toggle hillshades overlay',
 	routes: (n: number) => {
 		switch (n) {

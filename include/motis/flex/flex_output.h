@@ -58,7 +58,6 @@ private:
   flex_areas const& fa_;
   flex_additional_nodes const& additional_nodes_;
   osr::sharing_data sharing_data_;
-  // Candidates for the leg (same stop sequence), see `get_flex_transport`.
   std::vector<mode_payload> ids_;
 };
 

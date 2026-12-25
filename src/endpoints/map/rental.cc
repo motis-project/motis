@@ -3,19 +3,22 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <memory>
 #include <set>
 #include <utility>
 #include <vector>
 
 #include "utl/enumerate.h"
 #include "utl/helpers/algorithm.h"
-#include "utl/overloaded.h"
+#include "utl/lookup.h"
 #include "utl/to_vec.h"
+#include "utl/visit.h"
 
 #include "geo/box.h"
 #include "geo/polyline.h"
 #include "geo/polyline_format.h"
 
+#include "nigiri/logging.h"
 #include "nigiri/timetable.h"
 
 #include "motis-api/motis-api.h"
@@ -25,6 +28,7 @@
 #include "motis/place.h"
 
 namespace json = boost::json;
+namespace n = nigiri;
 
 namespace motis::ep {
 
@@ -35,12 +39,12 @@ api::rentals_response rental::operator()(
   };
   auto const parse_place_pos = [&](std::string_view const sv) {
     auto const place = get_place(tt_, tags_, sv);
-    return std::visit(
-        utl::overloaded{[&](osr::location const& l) { return l.pos_; },
-                        [&](tt_location const tt_l) {
-                          return tt_->locations_.coordinates_.at(tt_l.l_);
-                        }},
-        place);
+    return utl::visit(
+        place,  //
+        [&](osr::location const& l) { return l.pos_; },
+        [&](tt_location const tt_l) {
+          return tt_->locations_.coordinates_.at(tt_l.l_);
+        });
   };
 
   auto const query = api::rentals_params{url.params()};
@@ -55,7 +59,7 @@ api::rentals_response rental::operator()(
   auto const filter_groups =
       query.providerGroups_.has_value() && !query.providerGroups_->empty();
 
-  auto gbfs = gbfs_;
+  auto gbfs = std::atomic_load(&gbfs_);
   auto res = api::rentals_response{};
 
   if (gbfs == nullptr) {
@@ -159,8 +163,9 @@ api::rentals_response rental::operator()(
       auto const& provider = gbfs->providers_.at(pi);
       if (provider == nullptr) {
         // shouldn't be possible, but just in case...
-        std::cerr << "[rental api] warning: provider group " << group.id_
-                  << " references missing provider idx " << to_idx(pi) << "\n";
+        n::log(n::log_lvl::error, "motis.rental",
+               "provider group {} references missing provider idx {}",
+               group.id_, to_idx(pi));
         continue;
       }
       for (auto const& vt : provider->vehicle_types_) {
@@ -180,9 +185,10 @@ api::rentals_response rental::operator()(
         auto const& provider = gbfs->providers_.at(pi);
         if (provider == nullptr) {
           // shouldn't be possible, but just in case...
-          std::cerr << "[rental api] warning: provider group " << group.id_
-                    << " references missing provider idx " << to_idx(pi)
-                    << " (providers list)\n";
+          n::log(n::log_lvl::error, "motis.rental",
+                 "provider group {} references missing provider idx {} "
+                 "(providers list)",
+                 group.id_, to_idx(pi));
           continue;
         }
         provider_ids.push_back(provider->id_);
@@ -286,9 +292,8 @@ api::rentals_response rental::operator()(
   } else if (filter_providers || filter_groups) {
     if (filter_providers) {
       for (auto const& id : *query.providers_) {
-        if (auto const it = gbfs->provider_by_id_.find(id);
-            it != end(gbfs->provider_by_id_)) {
-          auto const& provider = gbfs->providers_.at(it->second);
+        if (auto const idx = utl::lookup(gbfs->provider_by_id_, id)) {
+          auto const& provider = gbfs->providers_.at(*idx);
           if (provider != nullptr) {
             providers.insert(provider.get());
             provider_groups.insert(provider->group_id_);
@@ -304,9 +309,9 @@ api::rentals_response rental::operator()(
             auto const& provider = gbfs->providers_.at(pi);
             if (provider == nullptr) {
               // shouldn't be possible, but just in case...
-              std::cerr << "[rental api] warning: provider group "
-                        << it->second.id_ << " references missing provider idx "
-                        << to_idx(pi) << "\n";
+              n::log(n::log_lvl::error, "motis.rental",
+                     "provider group {} references missing provider idx {}",
+                     it->second.id_, to_idx(pi));
               continue;
             }
             providers.insert(provider.get());

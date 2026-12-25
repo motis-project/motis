@@ -5,6 +5,7 @@
 #include "utl/helpers/algorithm.h"
 #include "utl/parallel_for.h"
 #include "utl/parser/arg_parser.h"
+#include "utl/visit.h"
 
 #include "osr/geojson.h"
 #include "osr/location.h"
@@ -161,13 +162,12 @@ std::optional<geo::latlng> get_platform_center(osr::platforms const& pl,
                                                osr::platform_idx_t const x) {
   auto c = center{};
   for (auto const p : pl.platform_ref_[x]) {
-    std::visit(utl::overloaded{[&](osr::node_idx_t const node) {
-                                 c.add(pl.get_node_pos(node).as_latlng());
-                               },
-                               [&](osr::way_idx_t const way) {
-                                 c.add(w.way_polylines_[way]);
-                               }},
-               osr::to_ref(p));
+    utl::visit(
+        osr::to_ref(p),
+        [&](osr::node_idx_t const node) {
+          c.add(pl.get_node_pos(node).as_latlng());
+        },
+        [&](osr::way_idx_t const way) { c.add(w.way_polylines_[way]); });
   }
   if (c.n_ == 0U) {
     return std::nullopt;
@@ -186,21 +186,20 @@ std::optional<geo::latlng> get_platform_center(osr::platforms const& pl,
     }
   };
   for (auto const p : pl.platform_ref_[x]) {
-    std::visit(
-        utl::overloaded{
-            [&](osr::node_idx_t const node) {
-              auto const candidate = pl.get_node_pos(node).as_latlng();
-              update_closest(candidate, geo::approx_squared_distance(
-                                            candidate, center, lng_dist));
-            },
-            [&](osr::way_idx_t const way) {
-              for (auto const [a, b] : utl::pairwise(w.way_polylines_[way])) {
-                auto const [best, squared_dist] =
-                    geo::approx_closest_on_segment(center, a, b, lng_dist);
-                update_closest(best, squared_dist);
-              }
-            }},
-        osr::to_ref(p));
+    utl::visit(
+        osr::to_ref(p),
+        [&](osr::node_idx_t const node) {
+          auto const candidate = pl.get_node_pos(node).as_latlng();
+          update_closest(candidate, geo::approx_squared_distance(
+                                        candidate, center, lng_dist));
+        },
+        [&](osr::way_idx_t const way) {
+          for (auto const [a, b] : utl::pairwise(w.way_polylines_[way])) {
+            auto const [best, squared_dist] =
+                geo::approx_closest_on_segment(center, a, b, lng_dist);
+            update_closest(best, squared_dist);
+          }
+        });
   }
   return closest;
 }
@@ -228,7 +227,9 @@ vector_map<n::location_idx_t, osr::platform_idx_t> get_matches(
   m.resize(tt.n_locations());
   utl::parallel_for_run(tt.n_locations(), [&](auto const i) {
     auto const l = n::location_idx_t{i};
-    m[l] = get_match(tt, pl, w, lookup, l, max_matching_distance);
+    m[l] = tt.locations_.is_virt(l)
+               ? osr::platform_idx_t::invalid()
+               : get_match(tt, pl, w, lookup, l, max_matching_distance);
   });
   return m;
 }
@@ -314,6 +315,9 @@ void way_matches_storage::preprocess_osr_matches(
       [&](int, std::size_t const idx) {
         auto const l =
             n::location_idx_t{static_cast<n::location_idx_t::value_t>(idx)};
+        if (tt.locations_.is_virt(l)) {
+          return std::vector<osr::raw_way_candidate>{};
+        }
         return lookup.get_raw_match(
             osr::location{tt.locations_.coordinates_[l],
                           pl.get_level(w, platform_matches[l])},

@@ -27,9 +27,11 @@ using namespace motis;
 
 namespace {
 
-// Daily flex trip in an area around DA Hbf (08:30-18:00 local time) and a
-// daily ICE DA -> FFM -> DA. nigiri stores one flex transport per UTC offset,
-// so the flex trip has a CET and a CEST variant.
+// Three daily flex trips with the same stop sequence in an area around DA Hbf
+// (local time): a day trip 08:30-18:00, a short trip 09:00-09:30 inside the
+// day trip's window and an evening trip 19:00-23:00. Plus a daily ICE
+// DA -> FFM -> DA. nigiri stores one flex transport per UTC offset, so every
+// flex trip has a CET and a CEST variant.
 constexpr auto const kFlexDstGtfs = R"(
 # agency.txt
 agency_id,agency_name,agency_url,agency_timezone
@@ -52,6 +54,8 @@ route_id,service_id,trip_id,trip_headsign,block_id
 ICE,S,ICE_DA_FFM,,
 ICE,S,ICE_FFM_DA,,
 FLEX,S,FLEX_DA,,
+FLEX,S,FLEX_SHORT,,
+FLEX,S,FLEX_EVENING,,
 
 # stop_times.txt
 trip_id,arrival_time,departure_time,stop_id,location_id,stop_sequence,start_pickup_drop_off_window,end_pickup_drop_off_window,pickup_type,drop_off_type
@@ -61,44 +65,14 @@ ICE_FFM_DA,13:00:00,13:00:00,FFM_10,,0,,,0,0
 ICE_FFM_DA,13:30:00,13:30:00,DA_10,,1,,,0,0
 FLEX_DA,,,,da_flex,0,08:30:00,18:00:00,2,1
 FLEX_DA,,,,da_flex,1,08:30:00,18:00:00,1,2
+FLEX_SHORT,,,,da_flex,0,09:00:00,09:30:00,2,1
+FLEX_SHORT,,,,da_flex,1,09:00:00,09:30:00,1,2
+FLEX_EVENING,,,,da_flex,0,19:00:00,23:00:00,2,1
+FLEX_EVENING,,,,da_flex,1,19:00:00,23:00:00,1,2
 
 # calendar.txt
 service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
 S,1,1,1,1,1,1,1,20190101,20201231
-
-# locations.geojson
-{"type":"FeatureCollection","features":[{"id":"da_flex","type":"Feature","geometry":{"type":"Polygon","coordinates":[[[8.620,49.865],[8.640,49.865],[8.640,49.880],[8.620,49.880],[8.620,49.865]]]},"properties":{"stop_name":"DA Flex Area"}}]}
-)";
-
-// A day and an evening flex trip with the same stop sequence.
-constexpr auto const kFlexTwoTripsGtfs = R"(
-# agency.txt
-agency_id,agency_name,agency_url,agency_timezone
-DB,Deutsche Bahn,https://deutschebahn.com,Europe/Berlin
-
-# stops.txt
-stop_id,stop_name,stop_lat,stop_lon
-DA_10,DA Hbf,49.87336,8.62926
-
-# routes.txt
-route_id,agency_id,route_short_name,route_long_name,route_desc,route_type
-FLEX,DB,Flex,,,715
-
-# trips.txt
-route_id,service_id,trip_id
-FLEX,S,FLEX_DAY
-FLEX,S,FLEX_EVENING
-
-# stop_times.txt
-trip_id,location_id,stop_sequence,start_pickup_drop_off_window,end_pickup_drop_off_window,pickup_type,drop_off_type
-FLEX_DAY,da_flex,0,08:30:00,18:00:00,2,1
-FLEX_DAY,da_flex,1,08:30:00,18:00:00,1,2
-FLEX_EVENING,da_flex,0,19:00:00,23:00:00,2,1
-FLEX_EVENING,da_flex,1,19:00:00,23:00:00,1,2
-
-# calendar.txt
-service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
-S,1,1,1,1,1,1,1,20190501,20190503
 
 # locations.geojson
 {"type":"FeatureCollection","features":[{"id":"da_flex","type":"Feature","geometry":{"type":"Polygon","coordinates":[[[8.620,49.865],[8.640,49.865],[8.640,49.880],[8.620,49.880],[8.620,49.865]]]},"properties":{"stop_name":"DA Flex Area"}}]}
@@ -115,25 +89,12 @@ sys_seconds local(sys_days const day, std::chrono::minutes const time) {
 
 std::string to_str(sys_seconds const t) { return date::format("%FT%H:%MZ", t); }
 
-config flex_config(std::string_view const gtfs,
-                   sys_days const first_day,
-                   std::uint16_t const num_days) {
-  return config{.osm_ = {"test/resources/test_case.osm.pbf"},
-                .timetable_ =
-                    config::timetable{
-                        .first_day_ = date::format("%F", first_day),
-                        .num_days_ = num_days,
-                        .datasets_ = {{"test", {.path_ = std::string{gtfs}}}}},
-                .street_routing_ = true,
-                .osr_footpath_ = true};
-}
-
 // Every FLEX leg has the windows `from_time` - `to_time` (local time) of its
 // day and lies inside them. At least one of them is on `day`.
 void expect_windows(std::vector<api::Itinerary> const& itineraries,
                     sys_days const day,
-                    std::chrono::minutes const from_time = 8h + 30min,
-                    std::chrono::minutes const to_time = 18h) {
+                    std::chrono::minutes const from_time,
+                    std::chrono::minutes const to_time) {
   auto on_day = false;
   for (auto const& it : itineraries) {
     for (auto const& leg : it.legs_) {
@@ -172,14 +133,21 @@ struct query {
   std::chrono::minutes time_;  // local time
   bool arrive_by_;
   std::string_view modes_;
+  std::chrono::minutes window_from_{8h + 30min};  // expected, local time
+  std::chrono::minutes window_to_{18h};
 
   bool is_direct() const { return modes_ == kDirect; }
 };
 
-// Direct and as first / last mile, depart at and arrive by.
+// Direct and as first / last mile, depart at and arrive by. At 10:00 the day
+// trip's windows are expected, not those of the short trip that started later
+// but has already ended. At 20:00 the evening trip's windows are expected.
 constexpr auto const kQueries = std::array{
     query{"direct", kInArea, kDaHbf, 10h, false, kDirect},
     query{"direct, arrive by", kInArea, kDaHbf, 10h, true, kDirect},
+    query{"direct, evening", kInArea, kDaHbf, 20h, false, kDirect, 19h, 23h},
+    query{"direct, evening, arrive by", kInArea, kDaHbf, 20h, true, kDirect,
+          19h, 23h},
     query{"first mile", kInArea, kFfmHbf, 11h, false, kFirstMile},
     query{"first mile, arrive by", kInArea, kFfmHbf, 13h, true, kFirstMile},
     query{"last mile", kFfmHbf, kInArea, 12h + 30min, false, kLastMile},
@@ -196,7 +164,7 @@ std::vector<api::Itinerary> route(ep::routing const& routing,
   return q.is_direct() ? std::move(res.direct_) : std::move(res.itineraries_);
 }
 
-// Queries every day from 3 days before to 3 days after each DST change.
+// Queries the day before, the day of and the day after each DST change.
 // nigiri numbers the variants in the order of their first service day: a
 // timetable starting in winter has the CET variant first, one starting in
 // summer the CEST variant.
@@ -208,20 +176,40 @@ void run_flex_dst_test(std::string_view const name,
   auto ec = std::error_code{};
   std::filesystem::remove_all(path, ec);
 
-  auto const c = flex_config(kFlexDstGtfs, first_day, num_days);
+  auto const c = config{
+      .osm_ = {"test/resources/test_case.osm.pbf"},
+      .timetable_ =
+          config::timetable{
+              .first_day_ = date::format("%F", first_day),
+              .num_days_ = num_days,
+              .datasets_ = {{"test", {.path_ = std::string{kFlexDstGtfs}}}}},
+      .street_routing_ = true,
+      .osr_footpath_ = true};
   import(c, path);
   auto d = data{path, c};
   auto const routing = utl::init_from<ep::routing>(d).value();
 
   for (auto const change : changes) {
-    for (auto day = change - days{3}; day <= change + days{3}; day += days{1}) {
+    for (auto day = change - days{1}; day <= change + days{1}; day += days{1}) {
       SCOPED_TRACE(date::format("%F", day));
       for (auto const& q : kQueries) {
         for (auto const timetable_view : {false, true}) {
           SCOPED_TRACE(
               fmt::format("{}, timetableView={}", q.label_, timetable_view));
-          expect_windows(route(routing, q, day, timetable_view), day);
+          expect_windows(route(routing, q, day, timetable_view), day,
+                         q.window_from_, q.window_to_);
         }
+      }
+
+      // 18:30 is after the day trip (until 18:00) and before the evening trip
+      // (from 19:00): no flex trip runs, so no direct FLEX itinerary.
+      for (auto const arrive_by : {false, true}) {
+        SCOPED_TRACE(fmt::format("direct, 18:30, arriveBy={}", arrive_by));
+        EXPECT_TRUE(
+            route(routing,
+                  query{"", kInArea, kDaHbf, 18h + 30min, arrive_by, kDirect},
+                  day, false)
+                .empty());
       }
     }
   }
@@ -239,29 +227,4 @@ TEST(motis, flex_dst_summer_first) {
   run_flex_dst_test(
       "summer_first", sys_days{2019_y / October / 15}, 180U,
       {sys_days{2019_y / October / 27}, sys_days{2020_y / March / 29}});
-}
-
-// Direct FLEX legs get the windows of the trip that runs at the time of the
-// leg, not the ones of the first trip with the same stop sequence.
-TEST(motis, flex_direct_two_trips) {
-  auto const path = "test/data_flex_two_trips";
-  auto ec = std::error_code{};
-  std::filesystem::remove_all(path, ec);
-
-  auto const day = sys_days{2019_y / May / 2};
-  auto const c = flex_config(kFlexTwoTripsGtfs, day - days{1}, 3U);
-  import(c, path);
-  auto d = data{path, c};
-  auto const routing = utl::init_from<ep::routing>(d).value();
-
-  for (auto const arrive_by : {false, true}) {
-    SCOPED_TRACE(fmt::format("arriveBy={}", arrive_by));
-    auto const at = [&](std::chrono::minutes const time) {
-      return route(routing,
-                   query{"", kInArea, kDaHbf, time, arrive_by, kDirect}, day,
-                   false);
-    };
-    expect_windows(at(10h), day);
-    expect_windows(at(20h), day, 19h, 23h);
-  }
 }

@@ -7,7 +7,6 @@ struct formatter;
 struct reverse;
 struct area_database;
 struct typeahead;
-struct cache;
 }  // namespace adr
 
 namespace osr {
@@ -37,10 +36,6 @@ namespace routing {
 struct td_offset;
 struct offset;
 
-namespace tb {
-struct tb_data;
-}
-
 namespace gpu {
 struct gpu_timetable;
 struct gpu_raptor_state;
@@ -60,6 +55,7 @@ struct railviz_static_index;
 struct railviz_rt_index;
 struct elevators;
 struct metrics_registry;
+struct http_cache;
 struct way_matches_storage;
 struct data;
 struct adr_ext;

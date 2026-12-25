@@ -11,6 +11,7 @@
 #include "motis/data.h"
 #include "motis/gbfs/update.h"
 #include "motis/motis_instance.h"
+#include "motis/parse_location.h"
 #include "motis/rt_update.h"
 
 #include "./flags.h"
@@ -131,13 +132,15 @@ int batch(int ac, char** av) {
   auto data_path = fs::path{"data"};
   auto queries_path = fs::path{"queries.txt"};
   auto responses_path = fs::path{"responses.txt"};
-  auto n_threads = std::thread::hardware_concurrency();
   auto rt = false;
+  auto n_threads = 0U;  // 0 = hardware_concurrency
+  auto rt_day = std::string{};
 
   auto desc = po::options_description{"Options"};
   desc.add_options()  //
       ("help", "Prints this help message")  //
-      ("n_threads,nt", po::value(&n_threads)->default_value(n_threads))  //
+      ("n_threads,j", po::value(&n_threads)->default_value(n_threads),
+       "number of worker threads (0 = all cores)")  //
       ("queries,q", po::value(&queries_path)->default_value(queries_path),
        "queries file")  //
       ("responses,r", po::value(&responses_path)->default_value(responses_path),
@@ -145,7 +148,9 @@ int batch(int ac, char** av) {
       ("rt", po::bool_switch(&rt),
        "apply a canned rt update (dump_rt/ in the working directory, written "
        "by a server run with an existing dump_rt directory) before running "
-       "the queries");
+       "the queries")  //
+      ("rt_day", po::value(&rt_day),
+       "day of the canned rt update (YYYY-MM-DD), default: today");
   add_data_path_opt(desc, data_path);
 
   auto vm = parse_opt(ac, av, desc);
@@ -170,7 +175,11 @@ int batch(int ac, char** av) {
                std::thread::hardware_concurrency(), n_threads);
 
   if (rt) {
-    apply_canned_rt_update(c, d);
+    apply_canned_rt_update(c, d,
+                           rt_day.empty()
+                               ? std::chrono::time_point_cast<date::days>(
+                                     std::chrono::system_clock::now())
+                               : parse_iso_date(rt_day));
   }
   gbfs::apply_canned_gbfs_update(c, d);
 

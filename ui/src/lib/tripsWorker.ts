@@ -1,8 +1,13 @@
 /// <reference lib="webworker" />trips
 import polyline from '@mapbox/polyline';
-import { client, trips, type Mode, type TripSegment } from '@motis-project/motis-client';
+import {
+	client,
+	trips,
+	type Mode,
+	type QuerySerializerOptions,
+	type TripSegment
+} from '@motis-project/motis-client';
 import type { Trip, TransferData, MetaData } from './types';
-import type { QuerySerializerOptions } from '@hey-api/client-fetch';
 import { getDelayColor, hexToRgb } from './Color';
 import { getModeStyle, getColor } from './modeStyle';
 

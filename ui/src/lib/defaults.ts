@@ -1,82 +1,37 @@
-import { type PlanData } from '@motis-project/motis-client';
+import { defaultsByPath, planDefaults, type PedestrianProfile } from '@motis-project/motis-client';
 
 export const defaultQuery = {
-	time: undefined,
-	fromPlace: undefined,
-	toPlace: undefined,
-	via: undefined,
-	viaMinimumStay: undefined,
-	arriveBy: false,
-	timetableView: true,
-	withFares: false,
-	numLegAlternatives: 0,
-	searchWindow: 900,
-	pedestrianProfile: 'FOOT',
-	transitModes: ['TRANSIT'],
-	preTransitModes: ['WALK'],
-	postTransitModes: ['WALK'],
-	directModes: ['WALK'],
-	preTransitRentalFormFactors: [],
-	postTransitRentalFormFactors: [],
-	directRentalFormFactors: [],
-	preTransitRentalProviderGroups: [],
-	postTransitRentalProviderGroups: [],
-	directRentalProviderGroups: [],
-	preTransitRentalPropulsionTypes: [],
-	postTransitRentalPropulsionTypes: [],
-	directRentalPropulsionTypes: [],
-	ignorePreTransitRentalReturnConstraints: false,
-	ignorePostTransitRentalReturnConstraints: false,
-	ignoreDirectRentalReturnConstraints: false,
-	requireBikeTransport: false,
-	requireCarTransport: false,
-	noCompulsoryReservation: false,
-	elevationCosts: 'NONE',
-	vehicleHeight: 4.0,
-	vehicleWidth: 2.55,
-	vehicleLength: 18.75,
-	vehicleWeight: 40.0,
-	vehicleHazmat: false,
-	vehicleHazmatWater: false,
-	vehicleAxleCount: 5,
-	vehicleAxleLoad: 11.5,
-	vehicleTrailer: true,
-	vehicleTopSpeed: 80,
-	vehicleLezAccess: true,
-	useRoutedTransfers: false,
-	joinInterlinedLegs: true,
-	maxMatchingDistance: 25,
-	maxTransfers: 14,
-	maxTravelTime: 300 * 60,
-	maxPreTransitTime: 900,
-	maxPostTransitTime: 900,
-	maxDirectTime: 1800,
-	pedestrianSpeed: 1.2,
-	cyclingSpeed: 4.2,
-	fastestDirectFactor: 10,
-	additionalTransferTime: undefined,
-	transferTimeFactor: 1,
-	numItineraries: 5,
-	maxItineraries: undefined,
-	passengers: 1,
-	luggage: 0,
-	slowDirect: false,
-	isochronesOpacity: 600,
-	algorithm: 'PONG'
+	...planDefaults,
+	isochronesOpacity: 600
 };
 
-export const omitDefaults = (query: PlanData['query']): PlanData['query'] => {
-	const queryCopy: PlanData['query'] = { ...query };
-	Object.keys(queryCopy).forEach((key) => {
-		if (key in defaultQuery) {
-			const value = queryCopy[key as keyof PlanData['query']];
-			const defaultValue = defaultQuery[key as keyof typeof defaultQuery];
-			if (JSON.stringify(value) === JSON.stringify(defaultValue)) {
-				delete queryCopy[key as keyof PlanData['query']];
-			}
-		} else {
-			console.warn(`Unknown query parameter: ${key}`);
-		}
-	});
-	return queryCopy;
+export const defaultPedestrianSpeed = (profile: PedestrianProfile) =>
+	profile === 'WHEELCHAIR' ? 0.8 : 1.2;
+
+const specDefaults: Record<string, unknown> = Object.assign({}, ...Object.values(defaultsByPath), {
+	// on by default in the UI, not in the API
+	minimizeNonTransit: true,
+	minimizeModeSwitches: true
+});
+
+export const isSpecDefault = (key: string, value: unknown) =>
+	key in specDefaults && JSON.stringify(value) === JSON.stringify(specDefaults[key]);
+
+const serialize = (value: unknown) => (Array.isArray(value) ? value.join(',') : String(value));
+
+export const stripDefaults = (request: Request, options: { url: string }) => {
+	const defaults = defaultsByPath[options.url];
+	const url = new URL(request.url);
+	if (defaults === undefined || url.search === '') {
+		return request;
+	}
+	url.search = url.search
+		.slice(1)
+		.split('&')
+		.filter((pair) => {
+			const [key, value = ''] = pair.split('=').map(decodeURIComponent);
+			return !(key in defaults) || value !== serialize(defaults[key]);
+		})
+		.join('&');
+	return new Request(url, request);
 };

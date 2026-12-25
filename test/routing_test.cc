@@ -414,7 +414,9 @@ TEST(motis, routing_post_client_offsets) {
 
   // exercises the generated JSON parsing the query router uses
   auto const to_body = [](api::PlanPostBody const& b) {
-    return json::value_to<api::PlanPostBody>(json::value_from(b));
+    auto x = api::PlanPostBody{};
+    from_json(to_json(b), x);
+    return x;
   };
 
   constexpr auto const kUrl =
@@ -578,8 +580,8 @@ TEST(motis, routing) {
     ioc.run();
   }
 
-  auto const stats = n::rt::gtfsrt_update_msg(
-      *d.tt_, *d.rt_->rtt_, n::source_idx_t{0}, "test",
+  auto const stats = test::gtfsrt_update(
+      d,
       test::to_feed_msg(
           {test::trip_update{.trip_ = {.trip_id_ = "ICE",
                                        .start_time_ = {"03:35:00"},
@@ -622,18 +624,20 @@ TEST(motis, routing) {
 
     ASSERT_TRUE(res.direct_.front().legs_.front().steps_.has_value());
     auto const& steps = *res.direct_.front().legs_.front().steps_;
-    ASSERT_GE(steps.size(), 2);
+    ASSERT_GE(steps.size(), 3);
 
-    // additional edge
     EXPECT_FALSE(steps[0].osmWay_.has_value());
     EXPECT_FALSE(steps[0].fromOsmNode_.has_value());
-    EXPECT_TRUE(steps[0].toOsmNode_.has_value());
-    EXPECT_EQ(533673, steps[0].toOsmNode_);
+    EXPECT_EQ(2624559589, steps[0].toOsmNode_);
 
-    EXPECT_FALSE(steps[1].osmWay_.has_value());
-    EXPECT_TRUE(steps[1].fromOsmNode_.has_value());
-    EXPECT_FALSE(steps[1].toOsmNode_.has_value());
-    EXPECT_EQ(533673, steps[1].fromOsmNode_);
+    EXPECT_EQ(150003465, steps[1].osmWay_);
+    EXPECT_EQ(2624559589, steps[1].fromOsmNode_);
+    EXPECT_EQ(533673, steps[1].toOsmNode_);
+
+    // additional edge
+    EXPECT_FALSE(steps[2].osmWay_.has_value());
+    EXPECT_EQ(533673, steps[2].fromOsmNode_);
+    EXPECT_FALSE(steps[2].toOsmNode_.has_value());
 
     EXPECT_EQ(
         R"(date=2019-05-01, start=01:25, end=01:34, duration=00:09, transfers=0, legs=[
@@ -1116,7 +1120,7 @@ S,20190501,1
                                        d.matches_.get(), tt_location{stop});
 
     auto otm = one_to_many_searches{};
-    auto stats = ep::stats_map_t{};
+    auto stats = meta_t{};
     auto const offsets = routing.get_offsets(
         d.rt_->rtt_.get(), pos, dir, {api::ModeEnum::RENTAL},
         rental_options{.ignore_return_constraints_ = true}, {},

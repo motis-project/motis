@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <chrono>
 #include <limits>
+#include <memory>
 #include <optional>
 
 #include "utl/enumerate.h"
+#include "utl/verify.h"
 
+#include "net/bad_request_exception.h"
 #include "net/too_many_exception.h"
 
 #include "nigiri/common/delta_t.h"
@@ -18,6 +21,7 @@
 #include "motis/gbfs/routing_data.h"
 #include "motis/osr/mode_to_profile.h"
 #include "motis/timetable/modes_to_clasz_mask.h"
+#include "motis/timetable/transfer_time_settings.h"
 
 namespace motis::ep {
 
@@ -119,12 +123,13 @@ std::vector<api::ParetoSet> transit_durations(
   auto const unreachable = arrive_by ? n::kInvalidDelta<n::direction::kBackward>
                                      : n::kInvalidDelta<n::direction::kForward>;
 
-  auto const r = routing{ep.config_,     ep.w_,   ep.l_,       ep.pl_,
-                         ep.elevations_, &ep.tt_, nullptr,     &ep.tags_,
-                         ep.loc_tree_,   ep.fa_,  ep.matches_, ep.way_matches_,
-                         ep.rt_,         nullptr, ep.gbfs_,    nullptr,
-                         nullptr,        nullptr, nullptr,     ep.metrics_};
-  auto gbfs_rd = gbfs::gbfs_routing_data{ep.w_, ep.l_, ep.gbfs_};
+  auto const r = routing{
+      ep.config_,      ep.w_,     ep.l_,        ep.pl_,     ep.elevations_,
+      &ep.tt_,         &ep.tags_, ep.loc_tree_, ep.fa_,     ep.matches_,
+      ep.way_matches_, ep.rt_,    nullptr,      ep.gbfs_,   nullptr,
+      nullptr,         nullptr,   nullptr,      ep.metrics_};
+  auto gbfs_rd =
+      gbfs::gbfs_routing_data{ep.w_, ep.l_, std::atomic_load(&ep.gbfs_)};
 
   auto prepare_stats = std::map<std::string, std::uint64_t>{};
 
@@ -141,33 +146,15 @@ std::vector<api::ParetoSet> transit_durations(
                                     osr_params, pedestrian_profile,
                                     elevation_costs, max_matching_distance,
                                     one_max_seconds, time, prepare_stats),
-      .max_transfers_ = static_cast<std::uint8_t>(
-          query.maxTransfers_.value_or(n::routing::kMaxTransfers)),
+      .max_transfers_ = static_cast<std::uint8_t>(std::min(
+          query.maxTransfers_, std::int64_t{n::routing::kMaxTransfers})),
       .max_travel_time_ =
           std::chrono::duration_cast<n::duration_t>(max_travel_time),
-      .prf_idx_ = query.useRoutedTransfers_
-                      ? (query.pedestrianProfile_ ==
-                                 api::PedestrianProfileEnum::WHEELCHAIR
-                             ? n::kWheelchairProfile
-                             : n::kFootProfile)
-                      : n::kDefaultProfile,
+      .prf_idx_ = get_profile_idx(ep.tt_, query),
       .allowed_claszes_ = to_clasz_mask(query.transitModes_),
-      .require_bike_transport_ = query.requireBikeTransport_,
-      .require_car_transport_ = query.requireCarTransport_,
-      .no_compulsory_reservation_ = query.noCompulsoryReservation_,
-      .transfer_time_settings_ =
-          n::routing::transfer_time_settings{
-              .default_ = (query.minTransferTime_ == 0 &&
-                           query.additionalTransferTime_ == 0 &&
-                           query.transferTimeFactor_ == 1.0),
-              .min_transfer_time_ = n::duration_t{query.minTransferTime_},
-              .additional_time_ = n::duration_t{query.additionalTransferTime_},
-              .factor_ = static_cast<float>(query.transferTimeFactor_)},
+      .required_filters_ = get_required_filters(query),
+      .transfer_time_settings_ = get_transfer_time_settings(ep.tt_, query),
   };
-
-  if (ep.tt_.locations_.footpaths_out_.at(q.prf_idx_).empty()) {
-    q.prf_idx_ = n::kDefaultProfile;
-  }
 
   // Compute and update durations using transits
 
@@ -241,15 +228,26 @@ api::OneToManyIntermodalResponse run_one_to_many_intermodal(
     Query const& query,
     place_t const& one,
     std::vector<place_t> const& many) {
+  utl::verify<net::bad_request_exception>(
+      ep.w_ != nullptr && ep.l_ != nullptr,
+      "one-to-many-intermodal requires street routing (OSM)");
   ep.metrics_->one_to_many_requests_.Increment();
   auto const time = std::chrono::time_point_cast<std::chrono::minutes>(
       *query.time_.value_or(openapi::now()));
+
+  utl::verify<net::bad_request_exception>(
+      query.maxTransfers_ >= 0, "maxTransfers < 0: {}", query.maxTransfers_);
+  utl::verify<net::bad_request_exception>(query.maxTravelTime_.value_or(0) >= 0,
+                                          "maxTravelTime < 0: {}",
+                                          query.maxTravelTime_.value_or(0));
 
   auto const max_travel_time =
       query.maxTravelTime_
           .transform([](std::int64_t const dur) {
             using namespace std::chrono;
-            return duration_cast<seconds>(minutes{dur});
+            return duration_cast<seconds>(
+                std::min(minutes{dur},
+                         duration_cast<minutes>(n::routing::kMaxTravelTime)));
           })
           .value_or(n::routing::kMaxTravelTime);
 

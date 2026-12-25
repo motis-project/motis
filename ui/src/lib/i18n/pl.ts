@@ -40,6 +40,7 @@ const translations: Translations = {
 	arrivalsAt: (stop) => `Przyjazdy do ${stop}`,
 	later: 'później',
 	earlier: 'wcześniej',
+	onDate: (date: string) => `dnia ${date}`,
 	departures: 'Odjazdy',
 	departuresAt: (stop) => `Odjazdy z ${stop}`,
 	connections: 'Połączenia',
@@ -149,6 +150,12 @@ const translations: Translations = {
 		LOW: 'Małe odchylenia od trasy',
 		HIGH: 'Duże odchylenia od trasy'
 	},
+	minimize: {
+		nonTransitTime: 'Minimalizuj chodzenie, jazdę rowerem itp.',
+		modeSwitches: 'Minimalizuj zmiany środka transportu',
+		avoidModes: 'W miarę możliwości unikaj',
+		noModes: 'żadnych środków transportu'
+	},
 	isochronesOpacity: 'Krycie izochron',
 	isochrones: {
 		title: 'Izochrony',
@@ -200,6 +207,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Toggle hillshades overlay',
 	routes: (n: number) => {
 		switch (n) {

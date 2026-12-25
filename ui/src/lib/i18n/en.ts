@@ -41,6 +41,7 @@ const translations: Translations = {
 	arrivalsAt: (stop) => `Arrivals at ${stop}`,
 	later: 'later',
 	earlier: 'earlier',
+	onDate: (date: string) => `on ${date}`,
 	departures: 'Departures',
 	departuresAt: (stop) => `Departures at ${stop}`,
 	switchToArrivals: 'Switch to arrivals',
@@ -157,6 +158,12 @@ const translations: Translations = {
 		LOW: 'Small detours',
 		HIGH: 'Large detours'
 	},
+	minimize: {
+		nonTransitTime: 'Minimize walking, cycling, etc.',
+		modeSwitches: 'Minimize mode switches',
+		avoidModes: 'Avoid if possible',
+		noModes: 'no modes'
+	},
 	isochronesOpacity: 'Isochrones Opacity',
 	isochrones: {
 		title: 'Isochrones',
@@ -196,6 +203,8 @@ const translations: Translations = {
 		route: 'Timetable: Line Colors',
 		mode: 'Timetable: Transport Modes'
 	},
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
 	toggleHillshades: 'Toggle hillshades overlay',

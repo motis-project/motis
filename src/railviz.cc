@@ -29,6 +29,7 @@
 
 #include "nigiri/common/interval.h"
 #include "nigiri/common/linear_lower_bound.h"
+#include "nigiri/routing/clasz_mask.h"
 #include "nigiri/routing/journey.h"
 #include "nigiri/rt/frun.h"
 #include "nigiri/rt/rt_timetable.h"
@@ -43,13 +44,10 @@
 #include "motis/place.h"
 #include "motis/tag_lookup.h"
 #include "motis/timetable/clasz_to_mode.h"
+#include "motis/timetable/modes_to_clasz_mask.h"
 #include "motis/timetable/time_conv.h"
 
 namespace n = nigiri;
-
-constexpr auto const kTripsLimit = 12'000U;
-constexpr auto const kRoutesLimit = 20'000U;
-constexpr auto const kRoutesPolylinesLimit = 20'000U;
 
 using static_rtree = cista::raw::rtree<n::route_idx_t>;
 using rt_rtree = cista::raw::rtree<n::rt_transport_idx_t>;
@@ -57,6 +55,17 @@ using rt_rtree = cista::raw::rtree<n::rt_transport_idx_t>;
 using int_clasz = std::underlying_type_t<n::clasz>;
 
 namespace motis {
+
+void verify_max_results(std::size_t const n,
+                        unsigned const max_results,
+                        std::string_view what) {
+  utl::verify<net::too_many_exception>(
+      n < max_results,
+      "too many {} (> {}). The server admin can change this limit in "
+      "config.yml with 'map_max_results'. See documentation for "
+      "details.",
+      what, max_results);
+}
 
 struct stop_pair {
   n::rt::run r_;
@@ -109,8 +118,10 @@ int min_zoom_level(n::clasz const clasz, float const distance) {
 
 bool should_display(n::clasz const clasz,
                     int const zoom_level,
-                    float const distance) {
-  return zoom_level >= min_zoom_level(clasz, distance);
+                    float const distance,
+                    std::optional<n::routing::clasz_mask_t> const& modes) {
+  return modes.has_value() ? n::routing::is_allowed(*modes, clasz)
+                           : zoom_level >= min_zoom_level(clasz, distance);
 }
 
 struct route_geo_index {
@@ -241,6 +252,7 @@ void add_rt_transports(n::timetable const& tt,
                        n::rt_transport_idx_t const rt_t,
                        n::interval<n::unixtime_t> const time_interval,
                        geo::box const& area,
+                       unsigned const max_results,
                        std::vector<stop_pair>& runs) {
   auto const fr = n::rt::frun::from_rt(tt, &rtt, rt_t);
   // Cancelled/skipped stops are excluded from the segments below, so a
@@ -261,11 +273,11 @@ void add_rt_transports(n::timetable const& tt,
     auto const box = geo::make_box({from.pos(), to.pos()});
     if (box.overlaps(area)) {
       auto const active =
-          n::interval{from.time(n::event_type::kDep),
+          n::interval{from.time(from.stop_idx_ == 0U ? n::event_type::kDep
+                                                     : n::event_type::kArr),
                       to.time(n::event_type::kArr) + n::i32_minutes{1}};
       if (active.overlaps(time_interval)) {
-        utl::verify<net::too_many_exception>(runs.size() < kTripsLimit,
-                                             "too many trips");
+        verify_max_results(runs.size(), max_results, "trips");
         runs.emplace_back(
             stop_pair{.r_ = fr,  // NOLINT(cppcoreguidelines-slicing)
                       .from_ = from.stop_idx_,
@@ -282,6 +294,7 @@ void add_static_transports(n::timetable const& tt,
                            n::interval<n::unixtime_t> const time_interval,
                            geo::box const& area,
                            n::shapes_storage const* shapes_data,
+                           unsigned const max_results,
                            std::vector<stop_pair>& runs) {
   auto const is_active = [&](n::transport const t) -> bool {
     return rtt == nullptr ? tt.is_transport_active(t.t_idx_, t.day_)
@@ -306,7 +319,6 @@ void add_static_transports(n::timetable const& tt,
          tt.locations_.coordinates_[n::stop{seq[segment + 1]}.location_idx()]});
   };
   for (auto const [from, to] : utl::pairwise(stop_indices)) {
-    // TODO dwell times
     auto const box = get_box(from);
     if (!box.overlaps(area)) {
       continue;
@@ -320,12 +332,14 @@ void add_static_transports(n::timetable const& tt,
       for (auto traffic_day = start_day - day_offset; traffic_day <= end_day;
            ++traffic_day) {
         auto const t = n::transport{t_idx, traffic_day};
-        if (time_interval.overlaps({tt.event_time(t, from, n::event_type::kDep),
-                                    tt.event_time(t, to, n::event_type::kArr) +
-                                        n::unixtime_t::duration{1}}) &&
+        if (time_interval.overlaps(
+                {tt.event_time(
+                     t, from,
+                     from == 0U ? n::event_type::kDep : n::event_type::kArr),
+                 tt.event_time(t, to, n::event_type::kArr) +
+                     n::unixtime_t::duration{1}}) &&
             is_active(t)) {
-          utl::verify<net::too_many_exception>(runs.size() < kTripsLimit,
-                                               "too many trips");
+          verify_max_results(runs.size(), max_results, "trips");
           runs.emplace_back(stop_pair{
               .r_ = n::rt::run{.t_ = t,
                                .stop_range_ = {from, static_cast<n::stop_idx_t>(
@@ -351,9 +365,11 @@ api::trips_response get_trains(tag_lookup const& tags,
                                railviz_static_index::impl const& static_index,
                                railviz_rt_index::impl const& rt_index,
                                api::trips_params const& query,
-                               unsigned const api_version) {
+                               unsigned const api_version,
+                               unsigned const max_results) {
   // Parse query.
   auto const zoom_level = static_cast<int>(query.zoom_);
+  auto const modes = query.modes_.transform(to_clasz_mask);
   auto const min = parse_location(query.min_);
   auto const max = parse_location(query.max_);
   utl::verify(min.has_value(), "min not a coordinate: {}", query.min_);
@@ -362,30 +378,38 @@ api::trips_response get_trains(tag_lookup const& tags,
       std::chrono::time_point_cast<n::unixtime_t::duration>(*query.startTime_);
   auto const end_time =
       std::chrono::time_point_cast<n::unixtime_t::duration>(*query.endTime_);
-  auto const time_interval = n::interval{start_time, end_time};
+  auto const query_interval = n::interval{start_time, end_time};
+  if (!tt.internal_interval().overlaps(query_interval)) {
+    return {};
+  }
+  auto const time_interval = tt.internal_interval().intersect(query_interval);
   auto const area = geo::make_box({min->pos_, max->pos_});
 
   // Collect runs within time+location window.
   auto runs = std::vector<stop_pair>{};
   for (auto c = int_clasz{0U}; c != n::kNumClasses; ++c) {
     auto const cl = n::clasz{c};
-    if (!should_display(cl, zoom_level,
-                        std::numeric_limits<float>::infinity())) {
+    if (!should_display(cl, zoom_level, std::numeric_limits<float>::infinity(),
+                        modes)) {
       continue;
     }
 
     if (rtt != nullptr) {
       for (auto const& rt_t :
            rt_index.rt_geo_indices_[c].get_rt_transports(*rtt, area)) {
-        if (should_display(cl, zoom_level, rt_index.rt_distances_[rt_t])) {
-          add_rt_transports(tt, *rtt, rt_t, time_interval, area, runs);
+        if (should_display(cl, zoom_level, rt_index.rt_distances_[rt_t],
+                           modes)) {
+          add_rt_transports(tt, *rtt, rt_t, time_interval, area, max_results,
+                            runs);
         }
       }
     }
 
     for (auto const& r : static_index.static_geo_indices_[c].get_routes(area)) {
-      if (should_display(cl, zoom_level, static_index.static_distances_[r])) {
-        add_static_transports(tt, rtt, r, time_interval, area, shapes, runs);
+      if (should_display(cl, zoom_level, static_index.static_distances_[r],
+                         modes)) {
+        add_static_transports(tt, rtt, r, time_interval, area, shapes,
+                              max_results, runs);
       }
     }
   }
@@ -464,7 +488,8 @@ Response build_routes_response(
     platform_matches_t const* matches,
     std::vector<n::route_idx_t> const& route_indexes,
     std::optional<geo::box> const& area,
-    std::optional<std::vector<std::string>> const& language) {
+    std::optional<std::vector<std::string>> const& language,
+    unsigned const max_results) {
   auto res = Response{};
   auto enc = geo::polyline_encoder<6>{};
 
@@ -504,8 +529,7 @@ Response build_routes_response(
     auto const new_index = static_cast<std::int64_t>(res.polylines_.size());
     auto const [it, inserted] = polyline_indexes.try_emplace(points, new_index);
     if (inserted) {
-      utl::verify<net::too_many_exception>(
-          res.polylines_.size() < kRoutesPolylinesLimit, "too many polylines");
+      verify_max_results(res.polylines_.size(), max_results, "polylines");
       res.polylines_.emplace_back(api::RoutePolyline{
           .polyline_ = api::EncodedPolyline{.points_ = std::move(points),
                                             .precision_ = 6,
@@ -518,8 +542,7 @@ Response build_routes_response(
   };
 
   for (auto const r : route_indexes) {
-    utl::verify<net::too_many_exception>(res.routes_.size() < kRoutesLimit,
-                                         "too many routes");
+    verify_max_results(res.routes_.size(), max_results, "routes");
 
     auto route_segments = std::vector<api::RouteSegment>{};
     auto route_polyline_indexes = std::vector<std::int64_t>{};
@@ -579,7 +602,7 @@ Response build_routes_response(
               enc.push(p);
               ++n_points;
             });
-        if (fr.is_scheduled()) {
+        if (shapes != nullptr && fr.is_scheduled()) {
           auto const trp_idx = fr.trip_idx();
           auto const shp_idx = shapes->get_shape_idx(trp_idx);
           if (shp_idx != n::scoped_shape_idx_t::invalid()) {
@@ -657,8 +680,10 @@ api::routes_response get_routes(tag_lookup const& tags,
                                 railviz_static_index::impl const& static_index,
                                 railviz_rt_index::impl const&,
                                 api::routes_params const& query,
-                                unsigned const /*api_version*/) {
+                                unsigned const /*api_version*/,
+                                unsigned const max_results) {
   auto const zoom_level = static_cast<int>(query.zoom_);
+  auto const modes = query.modes_.transform(to_clasz_mask);
   auto const min = parse_location(query.min_);
   auto const max = parse_location(query.max_);
   utl::verify(min.has_value(), "min not a coordinate: {}", query.min_);
@@ -670,14 +695,15 @@ api::routes_response get_routes(tag_lookup const& tags,
   static_assert(static_cast<int_clasz>(n::clasz::kAir) == 0U);  // skip air
   for (auto c = int_clasz{1U}; c != n::kNumClasses; ++c) {
     auto const cl = n::clasz{c};
-    if (!should_display(cl, zoom_level,
-                        std::numeric_limits<float>::infinity())) {
-      zoom_filtered = true;
+    if (!should_display(cl, zoom_level, std::numeric_limits<float>::infinity(),
+                        modes)) {
+      zoom_filtered = !modes.has_value();
       continue;
     }
 
     for (auto const& r : static_index.static_geo_indices_[c].get_routes(area)) {
-      if (should_display(cl, zoom_level, static_index.static_distances_[r])) {
+      if (should_display(cl, zoom_level, static_index.static_distances_[r],
+                         modes)) {
         route_indexes.emplace_back(r);
       } else {
         zoom_filtered = true;
@@ -686,7 +712,8 @@ api::routes_response get_routes(tag_lookup const& tags,
   }
 
   auto res = build_routes_response<api::routes_response>(
-      tags, tt, shapes, w, pl, matches, route_indexes, area, query.language_);
+      tags, tt, shapes, w, pl, matches, route_indexes, area, query.language_,
+      max_results);
   res.zoomFiltered_ = zoom_filtered;
   return res;
 }
@@ -714,7 +741,8 @@ api::routeDetails_response get_route_details(
       n::route_idx_t{static_cast<n::route_idx_t::value_t>(query.routeIdx_)};
 
   auto res = build_routes_response<api::routeDetails_response>(
-      tags, tt, shapes, w, pl, matches, {route}, std::nullopt, query.language_);
+      tags, tt, shapes, w, pl, matches, {route}, std::nullopt, query.language_,
+      std::numeric_limits<unsigned>::max());
   res.zoomFiltered_ = false;
   return res;
 }

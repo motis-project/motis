@@ -1,18 +1,26 @@
 #include "motis/flex/flex.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <utility>
 
 #include "utl/concat.h"
 #include "utl/enumerate.h"
+#include "utl/erase_duplicates.h"
+#include "utl/erase_if.h"
 #include "utl/to_vec.h"
+#include "utl/visit.h"
 
 #include "osr/lookup.h"
 #include "osr/routing/parameters.h"
 #include "osr/routing/profiles/foot.h"
 #include "osr/routing/route.h"
 #include "osr/ways.h"
+
+#include "nigiri/routing/limits.h"
+#include "nigiri/routing/raptor/pong.h"
 
 #include "motis/constants.h"
 #include "motis/data.h"
@@ -27,6 +35,20 @@ namespace n = nigiri;
 
 namespace motis::flex {
 
+auto get_to_stops(n::timetable const& tt,
+                  mode_payload const id,
+                  osr::direction const dir) {
+  auto const stop_seq =
+      tt.flex_stop_seq_[tt.flex_transport_stop_seq_[id.get_flex_transport()]];
+  auto const stop = std::size_t{id.get_stop()};
+  auto const fwd = dir == osr::direction::kForward;
+  auto const last = fwd ? stop_seq.size() - 1U - stop : stop;
+  return std::views::iota(std::size_t{1U}, last + 1U)  //
+         | std::views::transform([=](std::size_t const i) {
+             return stop_seq.at(fwd ? stop + i : stop - i);
+           });
+}
+
 osr::sharing_data prepare_sharing_data(n::timetable const& tt,
                                        osr::ways const& w,
                                        osr::lookup const& lookup,
@@ -39,24 +61,17 @@ osr::sharing_data prepare_sharing_data(n::timetable const& tt,
   auto const stop_seq =
       tt.flex_stop_seq_[tt.flex_transport_stop_seq_[id.get_flex_transport()]];
   auto const from_stop = stop_seq.at(id.get_stop());
-  auto to_stops = std::vector<n::flex_stop_t>{};
-  for (auto i = static_cast<int>(id.get_stop()) +
-                (dir == osr::direction::kForward ? 1 : -1);
-       dir == osr::direction::kForward ? i < static_cast<int>(stop_seq.size())
-                                       : i >= 0;
-       dir == osr::direction::kForward ? ++i : --i) {
-    to_stops.emplace_back(stop_seq.at(static_cast<n::stop_idx_t>(i)));
-  }
+  auto const to_stops = get_to_stops(tt, id, dir);
 
   // Count additional nodes and allocate bit vectors.
   auto n_nodes = w.n_nodes();
-  from_stop.apply(utl::overloaded{[&](n::location_group_idx_t const from_lg) {
+  utl::visit(from_stop, [&](n::location_group_idx_t const from_lg) {
     n_nodes += tt.location_group_locations_[from_lg].size();
-  }});
+  });
   for (auto const& to_stop : to_stops) {
-    to_stop.apply(utl::overloaded{[&](n::location_group_idx_t const to_lg) {
+    utl::visit(to_stop, [&](n::location_group_idx_t const to_lg) {
       n_nodes += tt.location_group_locations_[to_lg].size();
-    }});
+    });
   }
   frd.additional_nodes_.reset(w.n_nodes());
   frd.start_allowed_.resize(n_nodes);
@@ -117,7 +132,8 @@ osr::sharing_data prepare_sharing_data(n::timetable const& tt,
 
   // Set start allowed in start area / location group.
   auto tmp = osr::bitvec<osr::node_idx_t>{};
-  from_stop.apply(utl::overloaded{
+  utl::visit(
+      from_stop,
       [&](n::location_group_idx_t const from_lg) {
         for (auto const& l : tt.location_group_locations_[from_lg]) {
           frd.start_allowed_.set(add_tt_location(l), true);
@@ -125,11 +141,12 @@ osr::sharing_data prepare_sharing_data(n::timetable const& tt,
       },
       [&](n::flex_area_idx_t const from_area) {
         fa.add_area(from_area, frd.start_allowed_, tmp);
-      }});
+      });
 
   // Set end allowed in follow-up areas / location groups.
   for (auto const& to_stop : to_stops) {
-    to_stop.apply(utl::overloaded{
+    utl::visit(
+        to_stop,
         [&](n::location_group_idx_t const to_lg) {
           for (auto const& l : tt.location_group_locations_[to_lg]) {
             frd.end_allowed_.set(add_tt_location(l), true);
@@ -137,7 +154,11 @@ osr::sharing_data prepare_sharing_data(n::timetable const& tt,
         },
         [&](n::flex_area_idx_t const to_area) {
           fa.add_area(to_area, frd.end_allowed_, tmp);
-        }});
+        });
+  }
+
+  if (dir == osr::direction::kBackward) {
+    std::swap(frd.start_allowed_, frd.end_allowed_);
   }
 
   return frd.to_sharing_data();
@@ -148,17 +169,52 @@ n::interval<n::day_idx_t> get_relevant_days(
   auto const to_sys_days = [](n::unixtime_t const t) {
     return std::chrono::time_point_cast<date::sys_days::duration>(t);
   };
-  auto const iv = std::visit(
-      utl::overloaded{[&](n::unixtime_t const t) {
-                        return n::interval{to_sys_days(t) - date::days{2},
-                                           to_sys_days(t) + date::days{3}};
-                      },
-                      [&](n::interval<n::unixtime_t> const x) {
-                        return n::interval{to_sys_days(x.from_) - date::days{2},
-                                           to_sys_days(x.to_) + date::days{3}};
-                      }},
-      start_time);
-  return n::interval{tt.day_idx(iv.from_), tt.day_idx(iv.to_)};
+  auto const margin =
+      std::chrono::duration_cast<date::days>(n::routing::kMaxLookAhead +
+                                             n::routing::kMaxTravelTime) +
+      date::days{1};
+  auto const iv = utl::visit(
+      start_time, [](n::unixtime_t const t) { return n::interval{t, t}; },
+      [](n::interval<n::unixtime_t> const x) { return x; });
+  auto const tt_days = tt.internal_interval_days();
+  auto const from =
+      std::clamp(to_sys_days(iv.from_) - margin, tt_days.from_, tt_days.to_);
+  return n::interval{
+      tt.day_idx(from),
+      tt.day_idx(std::clamp(to_sys_days(iv.to_) + margin, from, tt_days.to_))};
+}
+
+template <typename Fn>
+void for_each_target_box(n::timetable const& tt,
+                         n::flex_stop_t const& stop,
+                         double const margin,
+                         Fn&& fn) {
+  utl::visit(
+      stop,
+      [&](n::flex_area_idx_t const a) {
+        auto b = tt.flex_area_bbox_[a];
+        b.extend(margin);
+        fn(b);
+      },
+      [&](n::location_group_idx_t const lg) {
+        for (auto const l : tt.location_group_locations_[lg]) {
+          fn(geo::box{tt.locations_.coordinates_[l], margin});
+        }
+      });
+}
+
+bool may_reach(n::timetable const& tt,
+               mode_payload const id,
+               geo::latlng const& from,
+               geo::latlng const& to,
+               double const margin) {
+  auto reached = geo::distance(from, to) < margin;
+  for (auto const& stop : get_to_stops(tt, id, id.get_dir())) {
+    for_each_target_box(tt, stop, margin, [&](geo::box const& b) {
+      reached = reached || b.contains(to);
+    });
+  }
+  return reached;
 }
 
 flex_routings_t get_flex_routings(
@@ -213,8 +269,9 @@ flex_routings_t get_flex_routings(
       }
     }
   };
-  auto const box = geo::box{
-      pos, get_max_distance(osr::search_profile::kFoot, osr_params, max)};
+  auto const walk_dist =
+      get_max_distance(osr::search_profile::kFoot, osr_params, max);
+  auto const box = geo::box{pos, walk_dist};
   tt.flex_area_rtree_.search(box.min_.lnglat_float(), box.max_.lnglat_float(),
                              [&](auto&&, auto&&, n::flex_area_idx_t const a) {
                                add_area_flex_transports(a);
@@ -223,14 +280,12 @@ flex_routings_t get_flex_routings(
 
   // Collect location group transports.
   auto location_groups = hash_set<n::location_group_idx_t>{};
-  loc_rtree.in_radius(
-      pos, get_max_distance(osr::search_profile::kFoot, osr_params, max),
-      [&](n::location_idx_t const l) {
-        for (auto const lg : tt.location_location_groups_[l]) {
-          location_groups.emplace(lg);
-        }
-        return true;
-      });
+  loc_rtree.in_radius(pos, walk_dist, [&](n::location_idx_t const l) {
+    for (auto const lg : tt.location_location_groups_[l]) {
+      location_groups.emplace(lg);
+    }
+    return true;
+  });
   for (auto const& lg : location_groups) {
     for (auto const t : tt.location_group_transports_[lg]) {
       if (!is_active(t)) {
@@ -248,31 +303,21 @@ flex_routings_t get_flex_routings(
   return routings;
 }
 
-std::pair<n::flex_transport_idx_t, n::unixtime_t> get_flex_transport(
-    n::timetable const& tt,
-    std::vector<mode_payload> const& ids,
-    n::stop_idx_t const stop,
-    n::unixtime_t const t) {
-  // Fallback, no window on a traffic day started before `t`: the window of the
-  // first transport that started last before `t`, ignoring traffic days.
-  auto const first = ids.front().get_flex_transport();
-  auto ret = std::pair{
-      first, n::unixtime_t{std::chrono::floor<date::days>(
-                 t - tt.flex_transport_stop_time_windows_[first][stop].from_)}};
-
-  auto latest_start = std::optional<n::unixtime_t>{};
-  for (auto const id : ids) {
-    auto const x = id.get_flex_transport();
-    auto const& traffic_days =
-        tt.bitfields_[tt.flex_transport_traffic_days_[x]];
-    for (auto const day_idx : get_relevant_days(tt, t)) {
-      auto const day =
-          tt.internal_interval().from_ + to_idx(day_idx) * date::days{1U};
-      auto const start =
-          day + tt.flex_transport_stop_time_windows_[x][stop].from_;
-      if (traffic_days.test(to_idx(day_idx)) && start <= t &&
-          (!latest_start.has_value() || *latest_start < start)) {
-        ret = {x, day};
+std::optional<std::pair<n::flex_transport_idx_t, n::unixtime_t>>
+get_flex_transport(n::timetable const& tt,
+                   std::vector<mode_payload> const& ids,
+                   n::stop_idx_t const stop,
+                   n::unixtime_t const t) {
+  auto ret = std::optional<std::pair<n::flex_transport_idx_t, n::unixtime_t>>{};
+  auto latest_start = n::unixtime_t::min();
+  for (auto const d : get_relevant_days(tt, t)) {
+    for (auto const id : ids) {
+      auto const x = id.get_flex_transport();
+      auto const w = tt.flex_transport_stop_time_windows_[x][stop];
+      auto const start = tt.to_unixtime(d, w.from_);
+      if (latest_start < start && start <= t && t < tt.to_unixtime(d, w.to_) &&
+          tt.bitfields_[tt.flex_transport_traffic_days_[x]].test(to_idx(d))) {
+        ret = std::pair{x, tt.to_unixtime(d)};
         latest_start = start;
       }
     }
@@ -286,7 +331,8 @@ bool is_in_flex_stop(n::timetable const& tt,
                      flex_additional_nodes const& additional_nodes,
                      n::flex_stop_t const& s,
                      osr::node_idx_t const n) {
-  return s.apply(utl::overloaded{
+  return utl::visit(
+      s,
       [&](n::flex_area_idx_t const a) {
         return !w.is_additional_node(n) && n != osr::node_idx_t::invalid() &&
                fa.is_in_area(a, w.get_node_pos(n));
@@ -298,7 +344,30 @@ bool is_in_flex_stop(n::timetable const& tt,
         auto const locations = tt.location_group_locations_.at(lg);
         auto const l = additional_nodes.get(n);
         return utl::find(locations, l) != end(locations);
-      }});
+      });
+}
+
+std::vector<n::location_idx_t> get_flex_targets(
+    n::timetable const& tt,
+    point_rtree<n::location_idx_t> const& loc_rtree,
+    flex_routings_t const& routings,
+    geo::latlng const& pos,
+    double const margin,
+    double const max_dist) {
+  auto targets = loc_rtree.in_radius(pos, margin);
+  auto const add = [&](n::location_idx_t const l) { targets.push_back(l); };
+  for (auto const& [key, _] : routings) {
+    for (auto const& stop : tt.flex_stop_seq_[key.first]) {
+      for_each_target_box(tt, stop, margin, [&](geo::box const& b) {
+        loc_rtree.find(b, [&](n::location_idx_t const l) { add(l); });
+      });
+    }
+  }
+  utl::erase_duplicates(targets);
+  utl::erase_if(targets, [&](n::location_idx_t const l) {
+    return geo::distance(pos, tt.locations_.coordinates_[l]) >= max_dist;
+  });
+  return targets;
 }
 
 void add_flex_td_offsets(osr::ways const& w,
@@ -321,9 +390,17 @@ void add_flex_td_offsets(osr::ways const& w,
                          one_to_many_side* const states) {
   UTL_START_TIMING(flex_lookup_timer);
 
-  auto const max_dist =
-      get_max_distance(osr::search_profile::kCarSharing, osr_params, max);
-  auto const near_stops = loc_rtree.in_radius(pos.pos_, max_dist);
+  auto const routings = get_flex_routings(tt, loc_rtree, start_time, pos.pos_,
+                                          dir, max, osr_params);
+  if (routings.empty()) {
+    return;
+  }
+
+  auto const near_stops = get_flex_targets(
+      tt, loc_rtree, routings, pos.pos_,
+      get_max_distance(osr::search_profile::kFoot, osr_params, max) +
+          max_matching_distance + kMaxGbfsMatchingDistance,
+      get_max_distance(osr::search_profile::kCar, osr_params, max));
   auto const near_stop_locations =
       utl::to_vec(near_stops, [&](n::location_idx_t const l) {
         return get_location(&tt, &w, pl, matches, tt_location{l});
@@ -337,9 +414,6 @@ void add_flex_td_offsets(osr::ways const& w,
   auto const near_stop_matches = get_reverse_platform_way_matches(
       lookup, way_matches, osr::search_profile::kCarSharing, near_stops,
       near_stop_locations, dir, max_matching_distance);
-
-  auto const routings = get_flex_routings(tt, loc_rtree, start_time, pos.pos_,
-                                          dir, max, osr_params);
 
   stats.emplace(fmt::format("prepare_{}_FLEX_lookup", to_str(dir)),
                 UTL_GET_TIMING_MS(flex_lookup_timer));
@@ -366,6 +440,7 @@ void add_flex_td_offsets(osr::ways const& w,
       }
 
       if (!dest_idx.empty()) {
+        state->prune();
         auto const search_idx = states->searches_.size();
         states->searches_.emplace_back(
             one_to_many_search{std::move(state), std::move(dest_idx),
@@ -418,15 +493,14 @@ void add_flex_td_offsets(osr::ways const& w,
                                              ? iv_at_to_stop << duration
                                              : iv_at_to_stop >> duration;
 
-            if (iv_at_from_stop.from_ < iv_at_from_stop.to_ &&
-                duration < n::footpath::kMaxDuration) {
+            if (iv_at_from_stop.from_ < iv_at_from_stop.to_) {
               auto const mode =
                   transport_mode(api::ModeEnum::FLEX, id.to_payload());
               auto& offsets = ret[l];
               offsets.push_back(n::routing::td_offset::make(
                   iv_at_from_stop.from_, duration, mode));
               offsets.push_back(n::routing::td_offset::make(
-                  iv_at_from_stop.to_, n::footpath::kMaxDuration, mode));
+                  iv_at_from_stop.to_, n::kTdFootpathBan, mode));
             }
           }
         }
@@ -434,16 +508,16 @@ void add_flex_td_offsets(osr::ways const& w,
     }
 
     stats.emplace(
-        fmt::format("prepare_{}_FLEX_{}", to_str(dir),
-                    tt.flex_stop_seq_[stop_seq.first][stop_seq.second].apply(
-                        utl::overloaded{[&](n::location_group_idx_t const g) {
-                                          return tt.get_default_translation(
-                                              tt.location_group_name_[g]);
-                                        },
-                                        [&](n::flex_area_idx_t const a) {
-                                          return tt.get_default_translation(
-                                              tt.flex_area_name_[a]);
-                                        }})),
+        fmt::format(
+            "prepare_{}_FLEX_{}", to_str(dir),
+            utl::visit(
+                tt.flex_stop_seq_[stop_seq.first][stop_seq.second],
+                [&](n::location_group_idx_t const g) {
+                  return tt.get_default_translation(tt.location_group_name_[g]);
+                },
+                [&](n::flex_area_idx_t const a) {
+                  return tt.get_default_translation(tt.flex_area_name_[a]);
+                })),
         UTL_GET_TIMING_MS(routing_timer));
   }
 }

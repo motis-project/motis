@@ -1,6 +1,5 @@
 #pragma once
 
-#include <optional>
 #include <variant>
 #include <vector>
 
@@ -101,18 +100,14 @@ private:
   std::vector<api::ModeEnum> start_modes_;
   std::vector<api::ModeEnum> dest_modes_;
 
-  std::optional<std::vector<api::RentalFormFactorEnum>> const&
-      start_form_factors_;
-  std::optional<std::vector<api::RentalFormFactorEnum>> const&
-      dest_form_factors_;
-  std::optional<std::vector<api::RentalPropulsionTypeEnum>> const&
-      start_propulsion_types_;
-  std::optional<std::vector<api::RentalPropulsionTypeEnum>> const&
-      dest_propulsion_types_;
-  std::optional<std::vector<std::string>> const& start_rental_providers_;
-  std::optional<std::vector<std::string>> const& dest_rental_providers_;
-  std::optional<std::vector<std::string>> const& start_rental_provider_groups_;
-  std::optional<std::vector<std::string>> const& dest_rental_provider_groups_;
+  std::vector<api::RentalFormFactorEnum> const& start_form_factors_;
+  std::vector<api::RentalFormFactorEnum> const& dest_form_factors_;
+  std::vector<api::RentalPropulsionTypeEnum> const& start_propulsion_types_;
+  std::vector<api::RentalPropulsionTypeEnum> const& dest_propulsion_types_;
+  std::vector<std::string> const& start_rental_providers_;
+  std::vector<std::string> const& dest_rental_providers_;
+  std::vector<std::string> const& start_rental_provider_groups_;
+  std::vector<std::string> const& dest_rental_provider_groups_;
   bool start_ignore_rental_return_constraints_{};
   bool dest_ignore_rental_return_constraints_{};
   double max_matching_distance_;

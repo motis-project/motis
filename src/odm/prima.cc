@@ -1,17 +1,20 @@
 #include "motis/odm/prima.h"
 
 #include <algorithm>
+#include <tuple>
 #include <variant>
 
 #include "boost/asio/io_context.hpp"
 #include "boost/json.hpp"
 
+#include "utl/erase_duplicates.h"
 #include "utl/erase_if.h"
 #include "utl/pipes.h"
 #include "utl/zip.h"
 
 #include "nigiri/common/parse_time.h"
 #include "nigiri/logging.h"
+#include "nigiri/rt/rt_timetable.h"
 #include "nigiri/timetable.h"
 
 #include "motis/elevators/elevators.h"
@@ -45,8 +48,8 @@ prima::prima(std::string const& prima_url,
                   : 0U),
           .bikes_ =
               static_cast<std::uint8_t>(query.requireBikeTransport_ ? 1 : 0),
-          .passengers_ = query.passengers_.value_or(1U),
-          .luggage_ = query.luggage_.value_or(0U)} {}
+          .passengers_ = query.passengers_,
+          .luggage_ = query.luggage_} {}
 
 n::duration_t init_direct(std::vector<direct_ride>& rides,
                           ep::routing const& r,
@@ -62,11 +65,11 @@ n::duration_t init_direct(std::vector<direct_ride>& rides,
       std::min(query.maxMatchingDistance_,
                r.config_.get_limits().max_max_matching_distance_);
   auto [_, direct_duration] = r.route_direct(
-      rtt, e, gbfs, {}, from_p, to_p, {api::ModeEnum::CAR}, std::nullopt,
-      std::nullopt, std::nullopt, std::nullopt, false, intvl.from_, false,
-      get_osr_parameters(query), query.pedestrianProfile_,
-      query.elevationCosts_, kODMMaxDuration, max_matching_distance,
-      kODMDirectFactor, query.detailedLegs_, api_version);
+      rtt, e, gbfs, {}, from_p, to_p, {api::ModeEnum::CAR}, {}, {}, {}, {},
+      false, intvl.from_, false, get_osr_parameters(query),
+      query.pedestrianProfile_, query.elevationCosts_, kODMMaxDuration,
+      max_matching_distance, kODMDirectFactor, query.detailedLegs_,
+      api_version);
 
   auto const step =
       std::chrono::duration_cast<n::unixtime_t::duration>(kODMDirectPeriod);
@@ -139,9 +142,20 @@ void init_pt(std::vector<n::routing::offset>& offsets,
   n::routing::get_starts(
       dir == osr::direction::kForward ? n::direction::kForward
                                       : n::direction::kBackward,
-      tt, rtt, intvl, offsets, {}, {}, n::routing::kMaxTravelTime,
-      location_match_mode, false, rides, true, start_time.prf_idx_,
-      start_time.transfer_time_settings_);
+      tt, rtt, intvl,
+      n::routing::query{
+          .start_match_mode_ = location_match_mode,
+          .start_ = offsets,
+          .prf_idx_ = start_time.prf_idx_,
+          .transfer_time_settings_ = start_time.transfer_time_settings_},
+      rides, true);
+  for (auto& s : rides) {
+    s.stop_ = n::rt::base(tt, rtt, s.stop_);
+  }
+  utl::erase_duplicates(
+      rides, [](n::routing::start const& a, n::routing::start const& b) {
+        return std::tie(a.stop_, a) < std::tie(b.stop_, b);
+      });
 }
 
 void prima::init(n::interval<n::unixtime_t> const& search_intvl,

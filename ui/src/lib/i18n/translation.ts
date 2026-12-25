@@ -44,6 +44,7 @@ export type Translations = {
 	duration: string;
 	later: string;
 	earlier: string;
+	onDate: (date: string) => string;
 	arrivals: string;
 	arrivalsAt: (stop: string) => string;
 	departures: string;
@@ -144,6 +145,12 @@ export type Translations = {
 		LOW: string;
 		HIGH: string;
 	};
+	minimize: {
+		nonTransitTime: string;
+		modeSwitches: string;
+		avoidModes: string;
+		noModes: string;
+	};
 	isochronesOpacity: string;
 	isochrones: {
 		title: string;
@@ -193,6 +200,8 @@ export type Translations = {
 		route: string;
 		mode: string;
 	};
+	debugModeTitle: string;
+	routesOverlayTitle: string;
 	resetToNorth: string;
 	showMyLocation: string;
 	toggleHillshades: string;

@@ -51,7 +51,7 @@
 	import LevelSelect from '$lib/LevelSelect.svelte';
 	import { lngLatToStr } from '$lib/lngLatToStr';
 	import Drawer from '$lib/map/Drawer.svelte';
-	import { client } from '@motis-project/motis-client';
+	import { client, oneToAllDefaults } from '@motis-project/motis-client';
 	import StopTimes from '$lib/StopTimes.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { language, t } from '$lib/i18n/translation';
@@ -74,7 +74,7 @@
 		prePostModesToModes,
 		type PrePostDirectMode
 	} from '$lib/Modes';
-	import { defaultQuery, omitDefaults } from '$lib/defaults';
+	import { defaultQuery } from '$lib/defaults';
 	import { LEVEL_MIN_ZOOM } from '$lib/constants';
 	import StopGeoJSON from '$lib/map/stops/StopsGeoJSON.svelte';
 	import RailViz from '$lib/RailViz.svelte';
@@ -192,17 +192,13 @@
 		applyPageStateFromURL();
 	});
 
-	// Drops undefined values so they don't end up as the string "undefined" in the URL.
-	const definedOnly = <T extends Record<string, unknown>>(obj: T): T =>
-		Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
-
 	// Navigate to the connection detail of an itinerary. Reflects the itinerary ID
 	// and all parameters used to reconstruct (refresh) it in the URL query string
 	// so that the view can be restored / shared via the URL.
 	const onSelectItinerary = (itinerary: Itinerary, replace: boolean = false) => {
 		pushStateWithQueryString(
 			itinerary.id
-				? definedOnly({
+				? {
 						itineraryId: itinerary.id,
 						fromName: from.label || undefined,
 						toName: to.label || undefined,
@@ -215,7 +211,7 @@
 						numLegAlternatives: 3,
 						language: [language],
 						...refreshLegAlternativeParams
-					})
+					}
 				: {},
 			{
 				selectedItinerary: itinerary,
@@ -240,7 +236,7 @@
 			return a.length ? a : undefined; // absent = undefined
 		};
 		const transitModesUrl = getUrlArray('transitModes');
-		const query = definedOnly({
+		const query = {
 			itineraryId,
 			requireDisplayNameMatch: boolParam('requireDisplayNameMatch'),
 			joinInterlinedLegs: boolParam('joinInterlinedLegs'),
@@ -252,8 +248,7 @@
 			language: getUrlArray('language', [language]),
 			transitModes: transitModesUrl.length ? (transitModesUrl as Mode[]) : undefined,
 			pedestrianProfile: (urlParams?.get('pedestrianProfile') ?? undefined) as
-				| PedestrianProfile
-				| undefined,
+				PedestrianProfile | undefined,
 			useRoutedTransfers: boolParam('useRoutedTransfers'),
 			requireBikeTransport: boolParam('requireBikeTransport'),
 			requireCarTransport: boolParam('requireCarTransport'),
@@ -261,11 +256,9 @@
 			preTransitModes: arrParam('preTransitModes') as Mode[] | undefined,
 			postTransitModes: arrParam('postTransitModes') as Mode[] | undefined,
 			preTransitRentalFormFactors: arrParam('preTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			postTransitRentalFormFactors: arrParam('postTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			preTransitRentalProviderGroups: arrParam('preTransitRentalProviderGroups'),
 			postTransitRentalProviderGroups: arrParam('postTransitRentalProviderGroups'),
 			ignorePreTransitRentalReturnConstraints: boolParam('ignorePreTransitRentalReturnConstraints'),
@@ -279,7 +272,7 @@
 			maxPreTransitTime: parseIntOr(urlParams?.get('maxPreTransitTime'), undefined),
 			maxPostTransitTime: parseIntOr(urlParams?.get('maxPostTransitTime'), undefined),
 			maxDirectTime: parseIntOr(urlParams?.get('maxDirectTime'), undefined)
-		});
+		};
 
 		const { data: itinerary, error } = await refreshItinerary({ query });
 		if (error) {
@@ -317,13 +310,13 @@
 		}
 
 		pushStateWithQueryString(
-			definedOnly({
+			{
 				...query,
 				fromName: from.label || undefined,
 				toName: to.label || undefined,
 				fromPos: toPosString(from),
 				toPos: toPosString(to)
-			}),
+			},
 			{
 				selectedItinerary: itinerary,
 				selectedStop: replace ? undefined : page.state.selectedStop,
@@ -436,9 +429,6 @@
 			: undefined
 	);
 	let arriveBy = $state<boolean>(urlParams?.get('arriveBy') == 'true');
-	let algorithm = $state<PlanData['query']['algorithm']>(
-		(urlParams?.get('algorithm') ?? 'PONG') as PlanData['query']['algorithm']
-	);
 	let useRoutedTransfers = $state(
 		urlParams?.get('useRoutedTransfers') == 'true' || defaultQuery.useRoutedTransfers
 	);
@@ -447,15 +437,17 @@
 			? urlParams.get('pedestrianProfile')
 			: defaultQuery.pedestrianProfile) as PedestrianProfile
 	);
-	let pedestrianSpeed = $state(
-		parseFloatOr(urlParams?.get('pedestrianSpeed'), defaultQuery.pedestrianSpeed)
-	) as PedestrianSpeed;
+	let pedestrianSpeed = $state(parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined)) as
+		PedestrianSpeed | undefined;
 	let cyclingSpeed = $state(
 		parseFloatOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
 	) as CyclingSpeed;
 	let requireBikeTransport = $state(urlParams?.get('requireBikeTransport') == 'true');
 	let requireCarTransport = $state(urlParams?.get('requireCarTransport') == 'true');
 	let noCompulsoryReservation = $state(urlParams?.get('noCompulsoryReservation') == 'true');
+	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') != 'false');
+	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') != 'false');
+	let avoidModes = $state<Mode[]>(getUrlArray('avoidModes') as Mode[]);
 	let transitModes = $state<Mode[]>(
 		getUrlArray('transitModes', defaultQuery.transitModes) as Mode[]
 	);
@@ -490,7 +482,7 @@
 		parseIntOr(
 			urlParams?.get('maxTravelTime'),
 			Math.min(
-				defaultQuery.maxTravelTime,
+				60 * oneToAllDefaults.maxTravelTime,
 				60 * (serverConfig?.maxOneToAllTravelTimeLimit ?? Infinity)
 			)
 		)
@@ -612,7 +604,7 @@
 	let baseQuery = $derived(
 		from.match && to.match && !advancedOptionsOpen
 			? ({
-					query: omitDefaults({
+					query: {
 						time: time.toISOString(),
 						fromPlace: toPlaceString(from),
 						toPlace: toPlaceString(to),
@@ -646,6 +638,9 @@
 						requireBikeTransport,
 						requireCarTransport,
 						noCompulsoryReservation,
+						minimizeNonTransit,
+						minimizeModeSwitches,
+						avoidModes,
 						elevationCosts,
 						useRoutedTransfers,
 						maxTransfers: maxTransfers,
@@ -675,10 +670,9 @@
 									vehicleLezAccess
 								}
 							: {}),
-						algorithm,
 						via: via ? via.map((v) => v.match?.id) : undefined,
 						viaMinimumStay
-					} as PlanData['query'])
+					} as PlanData['query']
 				} as PlanData)
 			: undefined
 	);
@@ -832,7 +826,8 @@
 				...q,
 				...(q.fromPlace == from.label ? {} : { fromName: from.label }),
 				...(q.toPlace == to.label ? {} : { toName: to.label }),
-				...definedOnly({ fromPos: toPosString(from), toPos: toPosString(to) }),
+				fromPos: toPosString(from),
+				toPos: toPosString(to),
 				...viaLabels
 			},
 			{ activeTab: 'connections' },
@@ -898,9 +893,13 @@
 					{
 						...q,
 						...(q.one == one.label ? {} : { oneName: one.label }),
-						...definedOnly({ onePos: toPosString(one) }),
-						maxTravelTime: q.maxTravelTime * 60,
-						isochronesOpacity
+						onePos: toPosString(one),
+						maxTravelTime:
+							q.maxTravelTime === oneToAllDefaults.maxTravelTime
+								? undefined
+								: q.maxTravelTime! * 60,
+						isochronesOpacity:
+							isochronesOpacity === defaultQuery.isochronesOpacity ? undefined : isochronesOpacity
 					},
 					{ activeTab: 'isochrones' },
 					true
@@ -922,6 +921,9 @@
 		});
 	}
 
+	const isInView = (box: maplibregl.LngLatBounds, map: maplibregl.Map) =>
+		map.getBounds().intersects(box);
+
 	const flyToItineraries = (itineraries: Itinerary[], map: maplibregl.Map) => {
 		const start = maplibregl.LngLat.convert(itineraries[0].legs[0].from);
 		const box = new maplibregl.LngLatBounds(start, start);
@@ -934,6 +936,9 @@
 				});
 			});
 		});
+		if (isInView(box, map)) {
+			return;
+		}
 		map.flyTo({
 			...map.cameraForBounds(box, {
 				padding: {
@@ -948,11 +953,15 @@
 
 	let lastFlownTo: Match | undefined = undefined;
 	const flyToLocation = (location: Location, zoom: number = 18) => {
-		if (location.match == lastFlownTo) {
+		if (!map || !location.match || location.match == lastFlownTo) {
 			return;
 		}
 		lastFlownTo = location.match;
-		map?.flyTo({ center: location.match, zoom });
+		const center = maplibregl.LngLat.convert(location.match);
+		if (isInView(new maplibregl.LngLatBounds(center, center), map)) {
+			return;
+		}
+		map.flyTo({ center, zoom });
 	};
 
 	// Show the whole reachable area instead of zooming onto the start position.
@@ -979,6 +988,9 @@
 		}
 		lastFittedIsochrones = data;
 		const box = isochronesBounds(data);
+		if (isInView(box, map)) {
+			return;
+		}
 		const camera = map.cameraForBounds(box, {
 			maxZoom: 15, // keeps a single reachable place from zooming to street level
 			padding: {
@@ -1086,9 +1098,9 @@
 		>
 			<Tabs.List class="grid shrink-0 grid-cols-3">
 				<Tabs.Trigger value="connections">{t.connections}</Tabs.Trigger>
-				<Tabs.Trigger value="departures"
-					>{page.state.stopArriveBy ? t.arrivals : t.departures}</Tabs.Trigger
-				>
+				<Tabs.Trigger value="departures">
+					{page.state.stopArriveBy ? t.arrivals : t.departures}
+				</Tabs.Trigger>
 				<Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="connections" class="min-h-0 overflow-hidden">
@@ -1107,6 +1119,9 @@
 						bind:requireCarTransport
 						bind:requireBikeTransport
 						bind:noCompulsoryReservation
+						bind:minimizeNonTransit
+						bind:minimizeModeSwitches
+						bind:avoidModes
 						bind:transitModes
 						bind:preTransitModes
 						bind:postTransitModes
@@ -1350,7 +1365,9 @@
 				<Button
 					size="icon"
 					variant={showRoutes ? 'default' : 'outline'}
-					aria-label="Toggle routes overlay"
+					aria-label={t.routesOverlayTitle}
+					aria-pressed={showRoutes}
+					title={t.routesOverlayTitle}
 					onclick={() => {
 						showRoutes = !showRoutes;
 					}}
@@ -1426,6 +1443,7 @@
 					<Button
 						size="icon"
 						title={t.toggleHillshades}
+						aria-pressed={withHillshades}
 						variant={withHillshades ? 'default' : 'outline'}
 						onclick={() => (withHillshades = !withHillshades)}
 					>

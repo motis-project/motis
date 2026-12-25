@@ -75,8 +75,8 @@ std::vector<api::StepInstruction> get_step_instructions(
         .stayOn_ = false,  // TODO
         .area_ = false,  // TODO
         .toll_ = props.has_toll(),
-        .accessRestriction_ = w.get_access_restriction(s.way_).and_then(
-            [](std::string_view s) { return std::optional{std::string{s}}; }),
+        .accessRestriction_ = w.get_access_restriction(s.way_).transform(
+            [](std::string_view s) { return std::string{s}; }),
         .elevationUp_ =
             elevations ? std::optional{to_idx(s.elevation_.up_)} : std::nullopt,
         .elevationDown_ = elevations ? std::optional{to_idx(s.elevation_.down_)}
@@ -185,18 +185,19 @@ api::Itinerary street_routing(osr::ways const& w,
       return precomputed.state_->reconstruct(w, l, precomputed.dest_idx_,
                                              out.get_sharing_data());
     }
-    auto const& [e_nodes, e_states] = *s;
     assert(blocked_mem.none());
-    auto const reset =
-        utl::finally{[&]() { reset_blocked(e_nodes, blocked_mem); }};
+    auto const reset = utl::finally{[&]() {
+      if (s.has_value()) {
+        reset_blocked(s->first, blocked_mem);
+      }
+    }};
     auto const profile = out.get_profile();
     return osr::route(
-        to_profile_parameters(profile, osr_params,
-                              [&](geo::latlng const& pos) {
-                                return out.allows_free_floating_return_at(pos);
-                              }),
+        to_profile_parameters(
+            profile, osr_params,
+            [&](geo::latlng const& pos) { return out.allows_return_at(pos); }),
         w, l, profile, from, to, max, osr_dir, max_matching_distance,
-        s ? &set_blocked(e_nodes, e_states, blocked_mem) : nullptr,
+        s ? &set_blocked(s->first, s->second, blocked_mem) : nullptr,
         out.get_sharing_data(), elevations, osr::routing_algorithm::kAStarBi,
         osr_start_time);
   });

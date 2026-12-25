@@ -2207,6 +2207,33 @@ computation.
     }
 } as const;
 
+export const ItineraryCriteriaSchema = {
+    description: `Experimental. Debug output.
+
+The values of the criteria the multi-criteria engine optimized for this itinerary.
+Each value is only present if its criterion was requested (see plan parameters)
+and the multi-criteria engine was supported.
+`,
+    type: 'object',
+    properties: {
+        nonTransit: {
+            description: `see \`minimizeNonTransit\`
+`,
+            type: 'integer'
+        },
+        modeSwitches: {
+            description: `see \`minimizeModeSwitches\`
+`,
+            type: 'integer'
+        },
+        usesAvoidedMode: {
+            description: `see \`avoidModes\`
+`,
+            type: 'boolean'
+        }
+    }
+} as const;
+
 export const ItinerarySchema = {
     type: 'object',
     required: ['duration', 'startTime', 'endTime', 'transfers', 'id', 'legs'],
@@ -2248,6 +2275,9 @@ Pass it as \`itineraryId\` to \`refresh-itinerary\` endpoint for reconstruction 
             items: {
                 '$ref': '#/components/schemas/FareTransfer'
             }
+        },
+        criteria: {
+            '$ref': '#/components/schemas/ItineraryCriteria'
         }
     }
 } as const;
@@ -2422,6 +2452,7 @@ Departure time ($arriveBy=false) / arrival date ($arriveBy=true),
             description: `The maximum travel time in minutes.
 If not provided, the routing uses the value
 hardcoded in the server which is usually quite high.
+Larger values are capped to this hardcoded value.
 
 *Warning*: Use with care. Setting this too low can lead to
 optimal (e.g. the least transfers) journeys not being found.
@@ -2454,15 +2485,16 @@ pre- and postTransit do not count as transfers).
 If you want to search only for non-transit connections (\`FOOT\`, \`CAR\`, etc.),
 send an empty \`transitModes\` parameter instead.
 
-If not provided, the routing uses the server-side default value
-which is hardcoded and very high to cover all use cases.
+If not provided, the routing uses the default of 14.
+Larger values are capped to this hardcoded value.
 
 *Warning*: Use with care. Setting this too low can lead to
 optimal (e.g. the fastest) journeys not being found.
 If this value is too low to reach the destination at all,
 it can lead to slow routing performance.
 `,
-            type: 'integer'
+            type: 'integer',
+            default: 14
         },
         minTransferTime: {
             description: `Optional. Default is 0 minutes.
@@ -2484,7 +2516,7 @@ Additional transfer time reserved for each transfer in minutes.
             description: `Optional. Default is 1.0
 
 Factor to multiply minimum required transfer times with.
-Values smaller than 1.0 are not supported.
+For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
 `,
             type: 'number',
             default: 1
@@ -2518,40 +2550,52 @@ Average speed for pedestrian routing.
 
 Average speed for bike routing.
 `,
-            '$ref': '#/components/schemas/CyclingSpeed'
+            '$ref': '#/components/schemas/CyclingSpeed',
+            default: 4.2
         },
         vehicleHeight: {
-            '$ref': '#/components/schemas/VehicleHeight'
+            '$ref': '#/components/schemas/VehicleHeight',
+            default: 4
         },
         vehicleWidth: {
-            '$ref': '#/components/schemas/VehicleWidth'
+            '$ref': '#/components/schemas/VehicleWidth',
+            default: 2.55
         },
         vehicleLength: {
-            '$ref': '#/components/schemas/VehicleLength'
+            '$ref': '#/components/schemas/VehicleLength',
+            default: 18.75
         },
         vehicleWeight: {
-            '$ref': '#/components/schemas/VehicleWeight'
+            '$ref': '#/components/schemas/VehicleWeight',
+            default: 40
         },
         vehicleHazmat: {
-            '$ref': '#/components/schemas/VehicleHazmat'
+            '$ref': '#/components/schemas/VehicleHazmat',
+            default: false
         },
         vehicleHazmatWater: {
-            '$ref': '#/components/schemas/VehicleHazmatWater'
+            '$ref': '#/components/schemas/VehicleHazmatWater',
+            default: false
         },
         vehicleAxleCount: {
-            '$ref': '#/components/schemas/VehicleAxleCount'
+            '$ref': '#/components/schemas/VehicleAxleCount',
+            default: 5
         },
         vehicleAxleLoad: {
-            '$ref': '#/components/schemas/VehicleAxleLoad'
+            '$ref': '#/components/schemas/VehicleAxleLoad',
+            default: 11.5
         },
         vehicleTrailer: {
-            '$ref': '#/components/schemas/VehicleTrailer'
+            '$ref': '#/components/schemas/VehicleTrailer',
+            default: true
         },
         vehicleTopSpeed: {
-            '$ref': '#/components/schemas/VehicleTopSpeed'
+            '$ref': '#/components/schemas/VehicleTopSpeed',
+            default: 80
         },
         vehicleLezAccess: {
-            '$ref': '#/components/schemas/VehicleLezAccess'
+            '$ref': '#/components/schemas/VehicleLezAccess',
+            default: true
         },
         elevationCosts: {
             description: `Optional. Default is \`NONE\`.

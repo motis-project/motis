@@ -1,21 +1,27 @@
 #include "motis/rt_update.h"
 
 #include <filesystem>
+#include <variant>
 
 #include "boost/asio/co_spawn.hpp"
 #include "boost/asio/detached.hpp"
 #include "boost/asio/experimental/parallel_group.hpp"
+#include "boost/asio/io_context.hpp"
 #include "boost/asio/this_coro.hpp"
 #include "boost/asio/use_awaitable.hpp"
 #include "boost/beast/core/buffers_to_string.hpp"
 
+#include "fmt/chrono.h"
+
 #include "utl/read_file.h"
 #include "utl/timer.h"
 #include "utl/verify.h"
+#include "utl/visit.h"
 
 #include "nigiri/rt/create_rt_timetable.h"
 #include "nigiri/rt/gtfsrt_update.h"
 #include "nigiri/rt/rt_timetable.h"
+#include "nigiri/rt/rt_transfer_rules.h"
 
 #if defined(NIGIRI_CUDA)
 #include "nigiri/routing/gpu/raptor.h"
@@ -24,6 +30,7 @@
 #include "motis/config.h"
 #include "motis/data.h"
 #include "motis/elevators/update_elevators.h"
+#include "motis/http_cache.h"
 #include "motis/http_req.h"
 #include "motis/railviz.h"
 #include "motis/repeat.h"
@@ -40,14 +47,54 @@ namespace motis {
 
 asio::awaitable<ptr<elevators>> update_elevators(config const& c,
                                                  data const& d,
-                                                 n::rt_timetable& new_rtt) {
+                                                 n::rt_timetable& new_rtt,
+                                                 http_cache* cache) {
   utl::verify(c.has_elevators() && c.get_elevators()->url_ && c.timetable_,
               "elevator update requires settings for timetable + elevators");
-  auto const res =
-      co_await http_GET(boost::urls::url{*c.get_elevators()->url_},
-                        c.get_elevators()->headers_.value_or(headers_t{}),
-                        std::chrono::seconds{c.get_elevators()->http_timeout_});
-  co_return update_elevators(c, d, get_http_body(res), new_rtt);
+  auto const& url = *c.get_elevators()->url_;
+  auto const res = co_await cached_http_GET(
+      cache, fmt::format("elevators|{}", url), boost::urls::url{url},
+      c.get_elevators()->headers_.value_or(headers_t{}),
+      std::chrono::seconds{c.get_elevators()->http_timeout_},
+      std::chrono::seconds{c.get_elevators()->max_stale_age_});
+  if (res.status_ == http_cache::status::kStale) {
+    n::log(n::log_lvl::error, "motis.rt",
+           "elevator fetch failed, using cached version: url={}, error={}", url,
+           res.download_error_);
+  }
+  co_return update_elevators(c, d, res.decoded_body_, new_rtt);
+}
+
+std::string get_cache_key(auto&& ep) {
+  return fmt::format("{}|{}", ep.tag_, ep.ep_.url_);
+}
+
+void count_and_log_fetch(auto const& ep,
+                         std::string_view const protocol,
+                         http_cache::result const& res) {
+  switch (res.status_) {
+    case http_cache::status::kDownloaded: break;
+    case http_cache::status::kNotModified:
+      ep.metrics_.updates_not_modified_.Increment();
+      break;
+    case http_cache::status::kStale:
+      ep.metrics_.updates_error_.Increment();
+      ep.metrics_.updates_stale_.Increment();
+      n::log(n::log_lvl::error, "motis.rt",
+             "{} FETCH ERROR: tag={}, url={}, error={} - using cached version "
+             "(confirmed {:%FT%TZ})",
+             protocol, ep.tag_, ep.ep_.url_, res.download_error_,
+             std::chrono::floor<std::chrono::seconds>(res.confirmed_at_));
+      break;
+  }
+}
+
+// Stale data counts as error (see count_and_log_fetch).
+void count_applied_update(auto const& ep, http_cache::result const& res) {
+  if (res.status_ != http_cache::status::kStale) {
+    ep.metrics_.updates_successful_.Increment();
+    ep.metrics_.last_update_timestamp_.SetToCurrentTime();
+  }
 }
 
 std::string get_dump_path(auto&& ep) {
@@ -87,20 +134,27 @@ using endpoints_t = std::vector<std::variant<gtfs_rt_endpoint, auser_endpoint>>;
 
 using stats_t = std::variant<n::rt::statistics, n::rt::vdv_aus::statistics>;
 
-void upload_gpu_rtt([[maybe_unused]] data const& d,
-                    [[maybe_unused]] n::rt_timetable& rtt) {
+bool finalize_rtt([[maybe_unused]] config const& c,
+                  n::timetable const& tt,
+                  n::rt_timetable& rtt) {
+  n::rt::resolve_conflicts(tt, rtt);
+  rtt.update_lbs(tt);
 #if defined(NIGIRI_CUDA)
-  utl::verify(d.gpu_tt_ != nullptr, "upload_gpu_rtt: gpu timetable missing");
+  auto& uploads = rtt.gpu_rtt_.ptrs_;
+  uploads.clear();
   try {
-    rtt.gpu_rtt_.ptr_ = n::routing::gpu::make_gpu_rtt(*d.tt_, rtt);
-    d.metrics_->gpu_rt_timetable_.Set(1);
+    auto const n_gpus = static_cast<int>(c.get_gpus().size());
+    for (auto device = 0; device != n_gpus; ++device) {
+      uploads.emplace_back(n::routing::gpu::make_gpu_rtt(tt, rtt, device));
+    }
+    return true;
   } catch (std::exception const& e) {
     n::log(n::log_lvl::error, "motis.rt", "GPU rt timetable upload failed: {}",
            e.what());
-    rtt.gpu_rtt_.ptr_.reset();
-    d.metrics_->gpu_rt_timetable_.Set(0);
+    uploads.clear();
   }
 #endif
+  return false;
 }
 
 endpoints_t make_endpoints(config const& c, data& d) {
@@ -182,7 +236,8 @@ void apply_canned(data& d, endpoints_t const& endpoints, n::rt_timetable& rtt) {
 awaitable<void> update_rt(config const& c,
                           data& d,
                           bool const dump_rt,
-                          endpoints_t const& endpoints) {
+                          endpoints_t const& endpoints,
+                          http_cache* cache) {
   auto executor = co_await asio::this_coro::executor;
   // Create new real-time timetable.
   auto const today = std::chrono::time_point_cast<date::days>(
@@ -194,6 +249,8 @@ awaitable<void> update_rt(config const& c,
 
   // Schedule updates for each real-time endpoint.
   auto const timeout = std::chrono::seconds{c.timetable_->http_timeout_};
+  auto const max_stale_age =
+      std::chrono::seconds{c.timetable_->rt_max_stale_age_};
 
   if (c.timetable_->canned_rt_) {
     apply_canned(d, endpoints, *rtt);
@@ -212,16 +269,20 @@ awaitable<void> update_rt(config const& c,
                         [&](gtfs_rt_endpoint const& g) -> awaitable<void> {
                           g.metrics_.updates_requested_.Increment();
                           try {
-                            auto const res = co_await http_GET(
+                            auto const res = co_await cached_http_GET(
+                                cache, get_cache_key(g),
                                 boost::urls::url{g.ep_.url_},
-                                g.ep_.headers_.value_or(headers_t{}), timeout);
-                            auto const body = get_http_body(res);
+                                g.ep_.headers_.value_or(headers_t{}), timeout,
+                                max_stale_age);
+                            count_and_log_fetch(g, "RT", res);
+                            auto const& body = res.decoded_body_;
                             if (dump_rt) {
                               std::ofstream{get_dump_path(g)}.write(
                                   body.c_str(), static_cast<long>(body.size()));
                             }
                             ret = n::rt::gtfsrt_update_buf(*d.tt_, *rtt, g.src_,
                                                            g.tag_, body);
+                            count_applied_update(g, res);
                           } catch (std::exception const& e) {
                             g.metrics_.updates_error_.Increment();
                             n::log(n::log_lvl::error, "motis.rt",
@@ -239,15 +300,22 @@ awaitable<void> update_rt(config const& c,
                                 boost::urls::url{auser.fetch_url(a.ep_.url_)};
                             fmt::println("[auser] fetch url: {}",
                                          fetch_url.c_str());
-                            auto const res = co_await http_GET(
-                                fetch_url, a.ep_.headers_.value_or(headers_t{}),
-                                timeout);
-                            auto body = get_http_body(res);
+                            auto const is_incremental_vdv_aus =
+                                auser.upd_.get_format() ==
+                                n::rt::vdv_aus::updater::xml_format::kVdv;
+                            auto res = co_await cached_http_GET(
+                                is_incremental_vdv_aus ? nullptr : cache,
+                                get_cache_key(a), fetch_url,
+                                a.ep_.headers_.value_or(headers_t{}), timeout,
+                                max_stale_age);
+                            count_and_log_fetch(a, "VDV AUS", res);
+                            auto& body = res.decoded_body_;
                             if (dump_rt) {
                               std::ofstream{get_dump_path(a)}.write(
                                   body.c_str(), static_cast<long>(body.size()));
                             }
                             ret = auser.consume_update(body, *rtt, true);
+                            count_applied_update(a, res);
                           } catch (std::exception const& e) {
                             a.metrics_.updates_error_.Increment();
                             n::log(
@@ -272,64 +340,52 @@ awaitable<void> update_rt(config const& c,
 
     //  Print statistics.
     for (auto const [ep, ex, s] : utl::zip(endpoints, exceptions, stats)) {
-      std::visit(
-          utl::overloaded{
-              [&](gtfs_rt_endpoint const& g) {
-                try {
-                  if (ex) {
-                    std::rethrow_exception(ex);
-                  }
+      utl::visit(
+          ep,
+          [&](gtfs_rt_endpoint const& g) {
+            try {
+              if (ex) {
+                std::rethrow_exception(ex);
+              }
 
-                  g.metrics_.updates_successful_.Increment();
-                  g.metrics_.last_update_timestamp_.SetToCurrentTime();
-                  g.metrics_.update(std::get<n::rt::statistics>(s));
+              g.metrics_.update(std::get<n::rt::statistics>(s));
 
-                  n::log(n::log_lvl::info, "motis.rt",
-                         "GTFS-RT update stats for tag={}, url={}: {}", g.tag_,
-                         g.ep_.url_,
-                         fmt::streamed(std::get<n::rt::statistics>(s)));
-                } catch (std::exception const& e) {
-                  g.metrics_.updates_error_.Increment();
-                  n::log(n::log_lvl::error, "motis.rt",
-                         "GTFS-RT update failed: tag={}, url={}, error={}",
-                         g.tag_, g.ep_.url_, e.what());
-                }
-              },
-              [&](auser_endpoint const& a) {
-                try {
-                  if (ex) {
-                    std::rethrow_exception(ex);
-                  }
+              n::log(n::log_lvl::info, "motis.rt",
+                     "GTFS-RT update stats for tag={}, url={}: {}", g.tag_,
+                     g.ep_.url_, fmt::streamed(std::get<n::rt::statistics>(s)));
+            } catch (std::exception const& e) {
+              g.metrics_.updates_error_.Increment();
+              n::log(n::log_lvl::error, "motis.rt",
+                     "GTFS-RT update failed: tag={}, url={}, error={}", g.tag_,
+                     g.ep_.url_, e.what());
+            }
+          },
+          [&](auser_endpoint const& a) {
+            try {
+              if (ex) {
+                std::rethrow_exception(ex);
+              }
 
-                  a.metrics_.updates_successful_.Increment();
-                  a.metrics_.last_update_timestamp_.SetToCurrentTime();
-                  a.metrics_.update(std::get<n::rt::vdv_aus::statistics>(s));
+              a.metrics_.update(std::get<n::rt::vdv_aus::statistics>(s));
 
-                  n::log(
-                      n::log_lvl::info, "motis.rt",
-                      "VDV AUS update stats for tag={}, url={}:\n{}", a.tag_,
-                      a.ep_.url_,
-                      fmt::streamed(std::get<n::rt::vdv_aus::statistics>(s)));
-                } catch (std::exception const& e) {
-                  a.metrics_.updates_error_.Increment();
-                  n::log(n::log_lvl::error, "motis.rt",
-                         "VDV AUS update failed: tag={}, url={}, error={}",
-                         a.tag_, a.ep_.url_, e.what());
-                }
-              }},
-          ep);
+              n::log(n::log_lvl::info, "motis.rt",
+                     "VDV AUS update stats for tag={}, url={}:\n{}", a.tag_,
+                     a.ep_.url_,
+                     fmt::streamed(std::get<n::rt::vdv_aus::statistics>(s)));
+            } catch (std::exception const& e) {
+              a.metrics_.updates_error_.Increment();
+              n::log(n::log_lvl::error, "motis.rt",
+                     "VDV AUS update failed: tag={}, url={}, error={}", a.tag_,
+                     a.ep_.url_, e.what());
+            }
+          });
     }
   }
 
-  // Update lbs.
-  rtt->update_lbs(*d.tt_);
-
-  // Update real-time timetable shared pointer.
-  auto railviz_rt = std::make_unique<railviz_rt_index>(*d.tt_, *rtt);
   auto elevators = std::unique_ptr<motis::elevators>{};
   if (c.has_elevators() && c.get_elevators()->url_) {
     try {
-      elevators = co_await update_elevators(c, d, *rtt);
+      elevators = co_await update_elevators(c, d, *rtt, cache);
     } catch (std::exception const& e) {
       n::log(n::log_lvl::error, "motis.rt",
              "elevator update failed, keeping previous elevators: {}",
@@ -339,8 +395,10 @@ awaitable<void> update_rt(config const& c,
   } else {
     elevators = std::move(d.rt_->e_);
   }
+  d.metrics_->gpu_rt_timetable_.Set(finalize_rtt(c, *d.tt_, *rtt) ? 1.0 : 0.0);
 
-  upload_gpu_rtt(d, *rtt);
+  // Update real-time timetable shared pointer.
+  auto railviz_rt = std::make_unique<railviz_rt_index>(*d.tt_, *rtt);
   auto new_rt = std::make_shared<rt>(std::move(rtt), std::move(elevators),
                                      std::move(railviz_rt));
   std::atomic_store(&d.rt_, std::move(new_rt));
@@ -348,15 +406,14 @@ awaitable<void> update_rt(config const& c,
   d.metrics_->last_update_rt_.SetToCurrentTime();
 }
 
-void apply_canned_rt_update(config const& c, data& d) {
+void apply_canned_rt_update(config const& c,
+                            data& d,
+                            date::sys_days const day) {
   auto const endpoints = make_endpoints(c, d);
-  auto const today = std::chrono::time_point_cast<date::days>(
-      std::chrono::system_clock::now());
   auto rtt = std::make_unique<n::rt_timetable>(
-      n::rt::create_rt_timetable(*d.tt_, today));
+      n::rt::create_rt_timetable(*d.tt_, day));
   apply_canned(d, endpoints, *rtt);
-  rtt->update_lbs(*d.tt_);
-  upload_gpu_rtt(d, *rtt);
+  d.metrics_->gpu_rt_timetable_.Set(finalize_rtt(c, *d.tt_, *rtt) ? 1.0 : 0.0);
 
   auto railviz_rt = std::make_unique<railviz_rt_index>(*d.tt_, *rtt);
   auto new_rt = std::make_shared<rt>(std::move(rtt), std::move(d.rt_->e_),
@@ -376,10 +433,11 @@ void run_rt_update(boost::asio::io_context& ioc, config const& c, data& d) {
         auto executor = co_await asio::this_coro::executor;
 
         auto const endpoints = make_endpoints(c, d);
+        auto cache = http_cache{};
 
-        co_await repeat(std::chrono::seconds{c.timetable_->update_interval_},
-                        "rt update",
-                        [&] { return update_rt(c, d, dump_rt, endpoints); });
+        co_await repeat(
+            std::chrono::seconds{c.timetable_->update_interval_}, "rt update",
+            [&] { return update_rt(c, d, dump_rt, endpoints, &cache); });
       },
       boost::asio::detached);
 }
