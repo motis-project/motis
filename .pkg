@@ -48,7 +48,7 @@
   commit=f2240dc890f3bf68fe6fa5a80450e93aab09578e
 [osr]
   url=git@github.com:motis-project/osr.git
-  branch=parallel-ways
+  branch=master
   commit=52fa6ed54293a8f5613087e6eb6bcf6bb3e7e529
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
@@ -64,8 +64,8 @@
   commit=bb7f74e8a0f4c1545f37f11e7c198f32f8d0126a
 [tiles]
   url=git@github.com:motis-project/tiles.git
-  branch=osm-builder
-  commit=ea3de6520b88e86c1d35cd1f86325eb4cdcff8db
+  branch=master
+  commit=ec334309b3f1b933802b1d68d677e709e4ad494e
 [unordered_dense]
   url=git@github.com:motis-project/unordered_dense.git
   branch=main
