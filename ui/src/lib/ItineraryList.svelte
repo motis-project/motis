@@ -9,10 +9,7 @@
 		type Itinerary,
 		type Leg,
 		type PlanData,
-		type PlanError,
-		type PlanResponse,
-		type RequestResult,
-		type Error as ApiError
+		type PlanResponse
 	} from '@motis-project/motis-client';
 	import Time from '$lib/Time.svelte';
 	import DaySeparator from '$lib/DaySeparator.svelte';
@@ -33,13 +30,13 @@
 		baseResponse: Promise<PlanResponse> | undefined;
 		baseQuery: PlanData | undefined;
 		selectItinerary: (it: Itinerary) => void;
-		updateStartDest: (r: Awaited<RequestResult<PlanResponse, ApiError, false>>) => PlanResponse;
+		updateStartDest: (r: Awaited<ReturnType<typeof plan>>) => PlanResponse;
 	} = $props();
 
-	const throwOnError = (promise: RequestResult<PlanResponse, PlanError, false>) =>
+	const throwOnError = (promise: ReturnType<typeof plan>) =>
 		promise.then((res) => {
-			if (res.error) {
-				throw { error: res.error.error, status: res.response.status };
+			if ('error' in res && res.error) {
+				throw { error: res.error.error, status: res.response?.status ?? 0 };
 			}
 			return res;
 		});
