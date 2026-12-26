@@ -1,8 +1,11 @@
 #include "motis/import.h"
 
+#include <cstdio>
 #include <fstream>
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <ostream>
 #include <tuple>
 #include <vector>
@@ -15,6 +18,7 @@
 #include "adr/area_database.h"
 
 #include "utl/erase_if.h"
+#include "utl/progress_tracker.h"
 #include "utl/read_file.h"
 #include "utl/to_vec.h"
 
@@ -66,6 +70,51 @@ using std::chrono_literals::operator""min;
 using std::chrono_literals::operator""h;
 
 namespace motis {
+
+namespace {
+
+// Prints status changes and progress in steps of 10% as plain text lines.
+// Useful when stdout is not an interactive terminal (log files, CI, etc.).
+void print_plain_progress(utl::progress_tracker& pt, std::string name) {
+  struct state {
+    std::mutex mutex_;
+    std::string status_;
+    int percent_{-1};
+  };
+  pt.callback_ = [s = std::make_shared<state>(), name = std::move(name),
+                  prev =
+                      std::move(pt.callback_)](utl::progress_tracker const& t) {
+    if (prev) {
+      prev(t);
+    }
+
+    auto status = std::string{};
+    auto show_progress = true;
+    {
+      auto const tracker_lock = std::scoped_lock{t.mutex_};
+      status = t.context_.empty()
+                   ? t.status_
+                   : fmt::format("{}: {}", t.context_, t.status_);
+      show_progress = t.show_progress_;
+    }
+    auto const percent = static_cast<int>(t.out_.load()) / 10 * 10;
+
+    auto const lock = std::scoped_lock{s->mutex_};
+    if (status == s->status_ && (!show_progress || percent == s->percent_)) {
+      return;
+    }
+    s->status_ = status;
+    s->percent_ = percent;
+    if (show_progress) {
+      fmt::println("{}: {:>3}% | {}", name, percent, status);
+    } else {
+      fmt::println("{}: {}", name, status);
+    }
+    std::fflush(stdout);
+  };
+}
+
+}  // namespace
 
 struct task {
   friend std::ostream& operator<<(std::ostream& out, task const& t) {
@@ -186,7 +235,8 @@ std::pair<platform_matches_t, std::optional<way_matches_storage>> write_matches(
 
 void import(config const& c,
             fs::path const& data_path,
-            std::optional<std::vector<std::string>> const& task_filter) {
+            std::optional<std::vector<std::string>> const& task_filter,
+            bool const plain_progress) {
   c.verify_input_files_exist();
 
   auto ec = std::error_code{};
@@ -670,6 +720,9 @@ void import(config const& c,
                tasks | std::views::transform([](task* t) { return *t; }));
   for (auto* t : tasks) {
     t->pt_ = utl::activate_progress_tracker(t->name_);
+    if (plain_progress) {
+      print_plain_progress(*t->pt_, t->name_);
+    }
   }
 
   while (!tasks.empty()) {
