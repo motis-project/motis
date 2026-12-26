@@ -156,6 +156,7 @@ target_link_libraries(motislib
     reflectcpp
     web-server
     tiles
+    tiles-import-library
     ssl
     crypto
     tg
@@ -186,7 +187,6 @@ set_source_files_properties(exe/main.cc PROPERTIES COMPILE_DEFINITIONS MOTIS_VER
 target_link_libraries(motis
     motislib
     ianatzdb-res
-    tiles_server_res-res
     address_formatting_res-res
 )
 

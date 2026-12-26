@@ -19,6 +19,43 @@ info:
     * /api/v1/* all other endpoints
 
     If you use the JS client lib https://www.npmjs.com/package/@motis-project/motis-client, endpoint versions will be taken into account automatically (i.e. the newest one available will be used).
+
+    Selecting response fields with `withFields` / `withoutFields`:
+
+    All endpoints returning JSON accept two optional query parameters that reduce the response to the properties a client needs:
+
+    * `withFields`: comma-separated list of property names. Only these properties are written, wherever they appear in the response (at any nesting level), together with the objects and arrays that lead to them. A listed property keeps its complete value.
+    * `withoutFields`: comma-separated list of property names. These properties are removed wherever they appear, also inside a value kept by `withFields`. A removed property is removed with its complete value, including properties listed in `withFields` below it.
+
+    Without either parameter, the response is complete. Property names that do not exist are ignored.
+
+    **Warning:** the filter also removes properties that are marked as required in the response schemas of this specification. A filtered response does therefore not necessarily match these schemas, and clients that rely on required properties (e.g. generated client libraries) may fail to read it.
+
+    Example: the next departure near Darmstadt Willy-Brandt-Platz with only stop name, stop id, departure time, track, mode and display name:
+
+    https://test.motis-project.org/api/v6/stoptimes?center=49.876118,8.650175&radius=20&withFields=name,stopId,departure,mode,track,displayName&withoutFields=tripFrom,tripTo&n=1
+
+    ```json
+    {
+      "stopTimes": [
+        {
+          "place": {
+            "name": "Darmstadt Willy-Brandt-Platz",
+            "stopId": "de-DELFI_de:06411:24747:1:1",
+            "departure": "2026-12-26T23:10:00Z",
+            "track": "2"
+          },
+          "mode": "TRAM",
+          "displayName": "4"
+        }
+      ],
+      "place": {
+        "name": "center"
+      }
+    }
+    ```
+
+    `stopTimes` and both `place` objects are kept because they contain listed properties. `tripFrom` and `tripTo` (first and last stop of the trip) are places as well and would also be written with their `name` and `stopId`, so `withoutFields` removes them.
   contact:
     email: felix@triptix.tech
   license:
