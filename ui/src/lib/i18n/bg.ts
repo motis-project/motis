@@ -13,6 +13,7 @@ const translations: Translations = {
 	freeTransfer: 'Безплатно прекачване',
 	free: 'Безплатно',
 	andMore: 'и още {n}',
+	fareTotal: 'Общо',
 	journeyDetails: 'Детайли за пътуването',
 	refreshItinerary: 'Обнови пътуването',
 	transfers: 'прекачвания',

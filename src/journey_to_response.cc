@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <numeric>
 #include <span>
 #include <variant>
 
@@ -158,13 +159,18 @@ fares_response get_fares(n::timetable const& tt,
   };
   auto const to_fare_transfer =
       [&](n::fare_transfer const& t) -> api::FareTransfer {
-    return {.rule_ = t.rule_.transform([&](auto&& r) { return to_rule(r); }),
-            .transferProducts_ = t.rule_.and_then([&](auto&& r) {
-              return t.legs_.empty() ? std::nullopt
-                                     : std::optional{to_products(
-                                           tt.fares_[t.legs_.front().src_],
-                                           r.fare_product_)};
-            }),
+    auto const& f = tt.fares_[t.legs_.front().src_];
+    return {.rules_ = t.rules_.empty()
+                          ? std::nullopt
+                          : std::optional{utl::to_vec(t.rules_, to_rule)},
+            .transferProducts_ =
+                t.rules_.empty()
+                    ? std::nullopt
+                    : std::optional{utl::to_vec(
+                          t.rules_,
+                          [&](n::fares::fare_transfer_rule const& r) {
+                            return to_products(f, r.fare_product_);
+                          })},
             .effectiveFareLegProducts_ = utl::to_vec(t.legs_, [&](auto&& l) {
               return utl::to_vec(l.rule_, [&](auto&& r) {
                 return to_products(tt.fares_[l.src_], r.fare_product_);
@@ -177,21 +183,19 @@ fares_response get_fares(n::timetable const& tt,
           n::fare_option::traveler const& t) -> api::FareProfile {
     auto const& f = tt.fares_[o.transfers_.front().legs_.front().src_];
     auto const& p = t.profile_;
-    return {
-        .riderCategory_ =
-            p.rider_category_ == n::rider_category_idx_t::invalid()
-                ? std::nullopt
-                : std::optional{to_rider_category(
-                      f.rider_categories_[p.rider_category_])},
-        .media_ = p.media_ == n::fare_media_idx_t::invalid()
-                      ? std::nullopt
-                      : std::optional{to_media(f.fare_media_[p.media_])},
-        .totalAmount_ = t.total_.transform(to_amount),
-        .currency_ =
-            t.total_.has_value() && !t.tickets_.empty()
-                ? std::optional{std::string{tt.strings_.get(
-                      o.get_product(tt, t.tickets_.front()).currency_code_)}}
-                : std::nullopt};
+    return {.riderCategory_ =
+                p.rider_category_ == n::rider_category_idx_t::invalid()
+                    ? std::nullopt
+                    : std::optional{to_rider_category(
+                          f.rider_categories_[p.rider_category_])},
+            .media_ = p.media_ == n::fare_media_idx_t::invalid()
+                          ? std::nullopt
+                          : std::optional{to_media(f.fare_media_[p.media_])},
+            .totalAmount_ = t.total_.transform(to_amount),
+            .currency_ =
+                t.currency_ == n::string_idx_t::invalid()
+                    ? std::nullopt
+                    : std::optional{std::string{tt.strings_.get(t.currency_)}}};
   };
 
   auto chunks = std::vector<std::vector<n::fare_option const*>>{};
@@ -205,6 +209,15 @@ fares_response get_fares(n::timetable const& tt,
       utl::to_vec(chunks, [&](std::vector<n::fare_option const*> const& c) {
         return utl::to_vec(c.front()->transfers_, to_fare_transfer);
       });
+  auto offsets = std::vector<std::int64_t>{0};
+  for (auto const& d : defaults) {
+    offsets.push_back(offsets.back() + static_cast<std::int64_t>(d.size()));
+  }
+  auto const covered = [&](std::size_t const chunk, std::size_t const n) {
+    auto indices = std::vector<std::int64_t>(n);
+    std::iota(begin(indices), end(indices), offsets[chunk]);
+    return indices;
+  };
   auto const all = [&](std::size_t const chunk,
                        std::vector<api::FareTransfer> const* replacement) {
     auto out = std::vector<api::FareTransfer>{};
@@ -228,8 +241,15 @@ fares_response get_fares(n::timetable const& tt,
         api::FareOption{.profiles_ = {}, .fareTransfers_ = r.fare_transfers_});
     for (auto i = 0U; i != chunks.size(); ++i) {
       for (auto const& t : chunks[i].front()->travelers_) {
-        if (i == 0U || !is_default(t)) {
+        if (i == 0U && is_default(t)) {
           first.profiles_.push_back(to_fare_profile(*chunks[i].front(), t));
+        }
+        if (chunks.size() > 1U || !is_default(t)) {
+          auto& p = first.profiles_.emplace_back(
+              to_fare_profile(*chunks[i].front(), t));
+          if (chunks.size() > 1U) {
+            p.fareTransferIndices_ = covered(i, defaults[i].size());
+          }
         }
       }
     }
@@ -255,7 +275,12 @@ fares_response get_fares(n::timetable const& tt,
         r.fare_options_.push_back(api::FareOption{
             .profiles_ = utl::to_vec(o.travelers_,
                                      [&](n::fare_option::traveler const& t) {
-                                       return to_fare_profile(o, t);
+                                       auto p = to_fare_profile(o, t);
+                                       if (chunks.size() > 1U) {
+                                         p.fareTransferIndices_ =
+                                             covered(i, transfers.size());
+                                       }
+                                       return p;
                                      }),
             .fareTransfers_ = all(i, &transfers)});
       }

@@ -13,6 +13,7 @@ const translations: Translations = {
 	freeTransfer: 'Correspondance gratuite',
 	free: 'Gratuit',
 	andMore: 'et {n} autres',
+	fareTotal: 'Total',
 	journeyDetails: 'Détails du voyage',
 	refreshItinerary: 'Actualiser le voyage',
 	walk: 'À pied',

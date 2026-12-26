@@ -29,7 +29,20 @@
 	import Alerts from '$lib/Alerts.svelte';
 	import FareOptions from '$lib/FareOptions.svelte';
 	import LegFares from '$lib/LegFares.svelte';
-	import { fareCategories, fareLines, matchesCategory, mediaName, shownProducts } from '$lib/fares';
+	import {
+		combinedTransfers,
+		fareBlocks,
+		fareCategories,
+		fareLegBlock,
+		fareLines,
+		formatList,
+		formatSums,
+		isPaidFareLeg,
+		matchesCategory,
+		mediaName,
+		shownProducts,
+		type FareOptionsBlock
+	} from '$lib/fares';
 	import { getModeName } from '$lib/getModeName';
 	import { language, t } from '$lib/i18n/translation';
 	import { isRealtime, onClickStop, onClickTrip } from '$lib/utils';
@@ -44,35 +57,72 @@
 		itinerary: Itinerary;
 	} = $props();
 
-	let selectedFareLine = $state(0);
-	let fareCategory = $state<string | undefined>(undefined);
-	const fareCategoryNames = $derived(fareCategories(original).names);
-	const fareLineList = $derived(
-		fareLines(original, fareCategory, fareCategories(original).initial)
-	);
-	const selectedFareOption = $derived(fareLineList[selectedFareLine]?.option ?? 0);
-	const fareMedia = $derived.by(() => {
-		const names = (fareLineList[selectedFareLine]?.media ?? []).map(mediaName);
-		return names.length === 0 ? undefined : names;
-	});
+	const fareBlockList = $derived(fareBlocks(original));
+	let selectedFareLines = $state<number[]>([]);
+	let fareCategoryList = $state<(string | undefined)[]>([]);
 	$effect(() => {
-		selectedFareLine = 0;
-		fareCategory = fareCategories(original).initial;
+		const blocks = fareBlocks(original);
+		selectedFareLines = blocks.length === 0 ? [0] : blocks.map(() => 0);
+		fareCategoryList =
+			blocks.length === 0
+				? [fareCategories(original).initial]
+				: blocks.map((b) => b.initialCategory);
+	});
+	const fareOptionBlocks = $derived.by((): FareOptionsBlock[] => {
+		if (fareBlockList.length === 0) {
+			const { names, initial } = fareCategories(original);
+			return [
+				{
+					title: undefined,
+					lines: fareLines(original, fareCategoryList[0], initial),
+					selected: selectedFareLines[0] ?? 0,
+					category: fareCategoryList[0],
+					categories: names
+				}
+			];
+		}
+		return fareBlockList.map((b, i) => ({
+			title: formatList(b.agencies),
+			lines: fareLines(original, fareCategoryList[i], b.initialCategory, b.indices[0]),
+			selected: selectedFareLines[i] ?? 0,
+			category: fareCategoryList[i],
+			categories: b.categories
+		}));
+	});
+	const selectedLines = $derived(fareOptionBlocks.map((b) => b.lines[b.selected]));
+	const fareLegBlocks = $derived(fareLegBlock(original, fareBlockList));
+	const fareTotal = $derived.by(() => {
+		const picks = selectedLines.filter((_, i) => fareOptionBlocks[i].lines.length > 0);
+		if (fareBlockList.length === 0 || picks.length === 0) {
+			return undefined;
+		}
+		if (picks.some((l) => l?.amount === undefined)) {
+			return undefined;
+		}
+		return formatSums(picks.map((l) => ({ amount: l!.amount, currency: l!.currency })));
 	});
 
 	const fareLegPositions = (transfers: FareTransfer[]) =>
 		transfers.flatMap((t, i) => t.effectiveFareLegProducts.map((_, j) => [i, j]));
 
+	const selectedTransfers = $derived.by((): FareTransfer[] | undefined => {
+		if (fareBlockList.length !== 0) {
+			return combinedTransfers(original, fareBlockList, selectedLines);
+		}
+		const option = selectedLines[0]?.option ?? 0;
+		return option === 0 ? undefined : original.fareOptions?.[option]?.fareTransfers;
+	});
+
 	const itinerary = $derived.by((): Itinerary => {
-		const o = original.fareOptions?.[selectedFareOption];
-		if (selectedFareOption === 0 || !o || !original.fareTransfers) {
+		const transfers = selectedTransfers;
+		if (!transfers || !original.fareTransfers) {
 			return original;
 		}
 		const from = fareLegPositions(original.fareTransfers);
-		const to = fareLegPositions(o.fareTransfers);
+		const to = fareLegPositions(transfers);
 		return {
 			...original,
-			fareTransfers: o.fareTransfers,
+			fareTransfers: transfers,
 			legs: original.legs.map((l) => {
 				const p = from.findIndex(
 					([i, j]) => i === l.fareTransferIndex && j === l.effectiveFareLegIndex
@@ -83,6 +133,23 @@
 			})
 		};
 	});
+
+	const legBlock = (l: Leg): number => {
+		if (fareBlockList.length === 0) {
+			return 0;
+		}
+		const transfers = itinerary.fareTransfers ?? [];
+		let pos = l.effectiveFareLegIndex ?? 0;
+		for (let i = 0; i < (l.fareTransferIndex ?? 0); ++i) {
+			pos += transfers[i].effectiveFareLegProducts.length;
+		}
+		return fareLegBlocks[pos] ?? -1;
+	};
+	const legCategory = (l: Leg) => fareCategoryList[legBlock(l)];
+	const legMedia = (l: Leg) => {
+		const names = (selectedLines[legBlock(l)]?.media ?? []).map(mediaName);
+		return names.length === 0 ? undefined : names;
+	};
 
 	const isTransitLeg = (l: Leg) => !!l.displayName;
 	const isRelevantLeg = (l: Leg) => l.duration !== 0 || isTransitLeg(l);
@@ -332,6 +399,8 @@
 			prevTransitLeg.fareTransferIndex === l.fareTransferIndex &&
 			prevTransitLeg.effectiveFareLegIndex === l.effectiveFareLegIndex}
 		{@const first = l.effectiveFareLegIndex === 0}
+		{@const fareCategory = legCategory(l)}
+		{@const fareMedia = legMedia(l)}
 		{@const own = fareTransfer.effectiveFareLegProducts[l.effectiveFareLegIndex].flat()}
 		{@const freeAnyway =
 			own.some((p) => p.amount === 0 && matchesCategory(p, fareCategory)) ||
@@ -339,12 +408,14 @@
 				.flat()
 				.some((p) => p.amount > 0 && matchesCategory(p, fareCategory))}
 		{@const atChange = !sameFareLeg && !first}
-		{@const transferProducts = atChange ? (fareTransfer.transferProducts ?? []) : []}
+		{@const transferProducts = atChange
+			? (fareTransfer.transferProducts?.[l.effectiveFareLegIndex - 1] ?? [])
+			: []}
 		{@const coveredByTransfer =
-			fareTransfer.rule == 'AB' || (fareTransfer.rule == 'A_AB' && !first)}
+			fareTransfer.rules !== undefined && !isPaidFareLeg(fareTransfer, l.effectiveFareLegIndex)}
 		{@const freeTransfer =
 			atChange && transferProducts.length === 0 && coveredByTransfer && !freeAnyway}
-		{@const included = sameFareLeg || (fareTransfer.rule == 'AB' && first && !freeAnyway)}
+		{@const included = sameFareLeg || (fareTransfer.rules?.[0] === 'AB' && first && !freeAnyway)}
 		{@const products = included || (coveredByTransfer && !freeAnyway) ? [] : own}
 		{@const visible = (list: FareProduct[]) =>
 			shownProducts(list, fareCategory, fareMedia).length > 0}
@@ -660,15 +731,13 @@
 	</div>
 	{#if itinerary.fareOptions}
 		<FareOptions
-			lines={fareLineList}
-			selected={selectedFareLine}
-			category={fareCategory}
-			categories={fareCategoryNames}
-			onCategory={(c) => {
-				fareCategory = c;
-				selectedFareLine = 0;
+			blocks={fareOptionBlocks}
+			total={fareTotal}
+			onCategory={(b, c) => {
+				fareCategoryList[b] = c;
+				selectedFareLines[b] = 0;
 			}}
-			onSelect={(i) => (selectedFareLine = i)}
+			onSelect={(b, i) => (selectedFareLines[b] = i)}
 		/>
 	{/if}
 </div>

@@ -13,6 +13,7 @@ const translations: Translations = {
 	freeTransfer: 'Bezplatný přestup',
 	free: 'Zdarma',
 	andMore: 'a {n} další',
+	fareTotal: 'Celkem',
 	journeyDetails: 'Detail cesty',
 	refreshItinerary: 'Obnovit cestu',
 	transfers: 'přestupy',

@@ -13,6 +13,7 @@ const translations: Translations = {
 	freeTransfer: 'Free transfer',
 	free: 'Free',
 	andMore: 'and {n} more',
+	fareTotal: 'Total',
 	journeyDetails: 'Journey Details',
 	refreshItinerary: 'Refresh journey',
 	transfers: 'transfers',

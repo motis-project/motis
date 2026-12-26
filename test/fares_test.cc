@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <tuple>
 #include <vector>
 
 #include "utl/init_from.h"
@@ -137,15 +138,18 @@ TEST(motis, routing_fares) {
   ASSERT_TRUE(it.fareTransfers_.has_value());
   ASSERT_EQ(1U, it.fareTransfers_->size());
   auto const& t = it.fareTransfers_->front();
-  EXPECT_EQ(api::FareTransferRuleEnum::A_AB, t.rule_);
+  // One change (subway -> bus): one rule and one list of transfer products.
+  EXPECT_EQ(std::optional{std::vector{api::FareTransferRuleEnum::A_AB}},
+            t.rules_);
   EXPECT_EQ(
       (std::vector<std::vector<std::string>>{{"Subway Card"}, {"Bus Card"}}),
       product_names(t));
   ASSERT_TRUE(t.transferProducts_.has_value());
   ASSERT_EQ(1U, t.transferProducts_->size());
-  EXPECT_EQ("Transfer", t.transferProducts_->front().name_);
+  ASSERT_EQ(1U, t.transferProducts_->front().size());
+  EXPECT_EQ("Transfer", t.transferProducts_->front().front().name_);
   EXPECT_DOUBLE_EQ(2.9, t.effectiveFareLegProducts_[0][0][0].amount_);
-  EXPECT_DOUBLE_EQ(0.5, t.transferProducts_->front().amount_);
+  EXPECT_DOUBLE_EQ(0.5, t.transferProducts_->front().front().amount_);
   EXPECT_EQ("USD", t.effectiveFareLegProducts_[0][0][0].currency_);
   EXPECT_EQ(std::optional<std::int64_t>{0}, subway.fareTransferIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{0}, subway.effectiveFareLegIndex_);
@@ -180,8 +184,8 @@ TEST(motis, routing_fares) {
   EXPECT_EQ(std::optional<std::string>{"Cash"},
             cash.profiles_[0].media_->fareMediaName_);
   ASSERT_EQ(2U, cash.fareTransfers_.size());
-  EXPECT_FALSE(cash.fareTransfers_[0].rule_.has_value());
-  EXPECT_FALSE(cash.fareTransfers_[1].rule_.has_value());
+  EXPECT_FALSE(cash.fareTransfers_[0].rules_.has_value());
+  EXPECT_FALSE(cash.fareTransfers_[1].rules_.has_value());
   EXPECT_EQ(
       (std::vector<std::vector<std::string>>{{"Subway Cash", "Subway Card"}}),
       product_names(cash.fareTransfers_[0]));
@@ -215,4 +219,232 @@ TEST(motis, routing_fares) {
   // Without withFares, the reconstructed itinerary has no fare information.
   query.withFares_ = false;
   EXPECT_FALSE(refresh(query.to_url("?")).fareTransfers_.has_value());
+}
+
+namespace {
+
+// Two fare sources: feed "a" runs subway Red A -> B 10:00-10:30 (Cash 2.40 or
+// CharlieCard 2.90), feed "b" runs bus 7 from B2 (13 m from B, linked by a
+// footpath) to C2 10:40-11:00 with its own media (B-Card 1.55, Cash 2.00).
+// Both feeds call their media "Cash", but a feed's profiles only price its own
+// legs, so each must say which fare transfers its total covers.
+constexpr auto const kFeedA = R"(
+# agency.txt
+agency_id,agency_name,agency_url,agency_timezone
+MBTA,MBTA,https://mbta.com,America/New_York
+
+# calendar.txt
+service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+everyday,1,1,1,1,1,1,1,20190101,20191231
+
+# stops.txt
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+A,A,42.35,-71.06,0,
+B,B,42.36,-71.05,0,
+
+# routes.txt
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type,network_id
+Red,MBTA,Red,Red Line,,1,rapid_transit
+
+# trips.txt
+route_id,service_id,trip_id,trip_headsign,block_id
+Red,everyday,T1,T1,
+
+# stop_times.txt
+trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
+T1,10:00:00,10:00:00,A,1,0,0
+T1,10:30:00,10:30:00,B,2,0,0
+
+# fare_media.txt
+fare_media_id,fare_media_name,fare_media_type
+cash,Cash,0
+card,CharlieCard,2
+
+# fare_products.txt
+fare_product_id,fare_product_name,fare_media_id,amount,currency
+prod_cash,Subway Cash,cash,2.40,USD
+prod_card,Subway Card,card,2.90,USD
+
+# fare_leg_rules.txt
+leg_group_id,network_id,fare_product_id
+leg_cash,rapid_transit,prod_cash
+leg_card,rapid_transit,prod_card
+)";
+
+constexpr auto const kFeedB = R"(
+# agency.txt
+agency_id,agency_name,agency_url,agency_timezone
+CB,County Bus,https://example.com,America/New_York
+
+# calendar.txt
+service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+everyday,1,1,1,1,1,1,1,20190101,20191231
+
+# stops.txt
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+B2,B2,42.3601,-71.0501,0,
+C2,C2,42.37,-71.04,0,
+
+# routes.txt
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type,network_id
+7,CB,7,Bus 7,,3,county
+
+# trips.txt
+route_id,service_id,trip_id,trip_headsign,block_id
+7,everyday,T3,T3,
+
+# stop_times.txt
+trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
+T3,10:40:00,10:40:00,B2,1,0,0
+T3,11:00:00,11:00:00,C2,2,0,0
+
+# fare_media.txt
+fare_media_id,fare_media_name,fare_media_type
+cash,Cash,0
+bcard,B-Card,2
+
+# fare_products.txt
+fare_product_id,fare_product_name,fare_media_id,amount,currency
+prod_cash,Bus Cash,cash,2.00,USD
+prod_card,Bus Card,bcard,1.55,USD
+
+# fare_leg_rules.txt
+leg_group_id,network_id,fare_product_id
+leg_cash,county,prod_cash
+leg_card,county,prod_card
+)";
+
+}  // namespace
+
+TEST(motis, routing_fares_two_feeds) {
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data_fares_two_feeds", ec);
+
+  auto const c =
+      config{.server_ = {{.web_folder_ = "ui/build", .n_threads_ = 1U}},
+             .timetable_ = config::timetable{
+                 .first_day_ = "2019-05-01",
+                 .num_days_ = 2,
+                 .extend_missing_footpaths_ = false,
+                 .datasets_ = {{"a", {.path_ = std::string{kFeedA}}},
+                               {"b", {.path_ = std::string{kFeedB}}}}}};
+  import(c, "test/data_fares_two_feeds");
+  auto d = data{"test/data_fares_two_feeds", c};
+  auto const routing = utl::init_from<ep::routing>(d).value();
+
+  // 10:00 EDT = 14:00Z: subway T1 (feed a) to B, walk to B2, bus T3 (feed b).
+  auto const res = routing(
+      "?fromPlace=a_A&toPlace=b_C2"
+      "&time=2019-05-01T14:00Z"
+      "&timetableView=false"
+      "&withFares=true");
+  ASSERT_FALSE(res.itineraries_.empty());
+  auto const& it = res.itineraries_.front();
+
+  // One standalone fare transfer per feed: [0] = subway (a), [1] = bus (b).
+  ASSERT_TRUE(it.fareTransfers_.has_value());
+  ASSERT_EQ(2U, it.fareTransfers_->size());
+
+  // A single option (each feed has one grouping). Its profiles: the default
+  // traveler, summed over both feeds (cheapest per feed: 2.40 + 1.55) and
+  // without indices, then per feed its default traveler and media profiles,
+  // which only price that feed's legs: indices {0} for feed a, {1} for feed b.
+  // The two "Cash" profiles are told apart by their indices. Cash (fare media
+  // type 0 = none) is usable by every traveler, so the CharlieCard profile
+  // also pays the 2.40 cash fare.
+  ASSERT_TRUE(it.fareOptions_.has_value());
+  ASSERT_EQ(1U, it.fareOptions_->size());
+  auto const& o = (*it.fareOptions_)[0];
+  EXPECT_EQ(*it.fareTransfers_, o.fareTransfers_);
+
+  using profile_t =
+      std::tuple<std::optional<std::string>, std::optional<double>,
+                 std::optional<std::vector<std::int64_t>>>;
+  auto profiles = std::vector<profile_t>{};
+  for (auto const& p : o.profiles_) {
+    profiles.emplace_back(p.media_.transform([](api::FareMedia const& m) {
+      return m.fareMediaName_.value_or("");
+    }),
+                          p.totalAmount_, p.fareTransferIndices_);
+  }
+  using indices_t = std::vector<std::int64_t>;
+  EXPECT_EQ(
+      (std::vector<profile_t>{
+          {std::nullopt, std::optional{3.95}, std::nullopt},
+          {std::nullopt, std::optional{2.4}, std::optional{indices_t{0}}},
+          {std::optional<std::string>{"Cash"}, std::optional{2.4},
+           std::optional{indices_t{0}}},
+          {std::optional<std::string>{"CharlieCard"}, std::optional{2.4},
+           std::optional{indices_t{0}}},
+          {std::nullopt, std::optional{1.55}, std::optional{indices_t{1}}},
+          {std::optional<std::string>{"B-Card"}, std::optional{1.55},
+           std::optional{indices_t{1}}},
+          {std::optional<std::string>{"Cash"}, std::optional{2.0},
+           std::optional{indices_t{1}}}}),
+      profiles);
+}
+
+TEST(motis, routing_fares_two_currencies) {
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data_fares_two_currencies", ec);
+
+  // Same journey as routing_fares_two_feeds, but feed b sells in CAD.
+  auto feed_b = std::string{kFeedB};
+  for (auto pos = feed_b.find("USD"); pos != std::string::npos;
+       pos = feed_b.find("USD", pos)) {
+    feed_b.replace(pos, 3U, "CAD");
+  }
+  auto const c =
+      config{.server_ = {{.web_folder_ = "ui/build", .n_threads_ = 1U}},
+             .timetable_ = config::timetable{
+                 .first_day_ = "2019-05-01",
+                 .num_days_ = 2,
+                 .extend_missing_footpaths_ = false,
+                 .datasets_ = {{"a", {.path_ = std::string{kFeedA}}},
+                               {"b", {.path_ = feed_b}}}}};
+  import(c, "test/data_fares_two_currencies");
+  auto d = data{"test/data_fares_two_currencies", c};
+  auto const routing = utl::init_from<ep::routing>(d).value();
+
+  auto const res = routing(
+      "?fromPlace=a_A&toPlace=b_C2"
+      "&time=2019-05-01T14:00Z"
+      "&timetableView=false"
+      "&withFares=true");
+  ASSERT_FALSE(res.itineraries_.empty());
+  auto const& it = res.itineraries_.front();
+  ASSERT_TRUE(it.fareOptions_.has_value());
+  ASSERT_EQ(1U, it.fareOptions_->size());
+
+  // 2.40 USD + 1.55 CAD cannot be summed: the default traveler over both feeds
+  // has neither total nor currency. Each feed's own profiles keep their total
+  // in their own currency.
+  using profile_t =
+      std::tuple<std::optional<std::string>, std::optional<double>,
+                 std::optional<std::string>,
+                 std::optional<std::vector<std::int64_t>>>;
+  auto profiles = std::vector<profile_t>{};
+  for (auto const& p : (*it.fareOptions_)[0].profiles_) {
+    profiles.emplace_back(p.media_.transform([](api::FareMedia const& m) {
+      return m.fareMediaName_.value_or("");
+    }),
+                          p.totalAmount_, p.currency_, p.fareTransferIndices_);
+  }
+  using indices_t = std::vector<std::int64_t>;
+  auto const usd = std::optional<std::string>{"USD"};
+  auto const cad = std::optional<std::string>{"CAD"};
+  EXPECT_EQ(
+      (std::vector<profile_t>{
+          {std::nullopt, std::nullopt, std::nullopt, std::nullopt},
+          {std::nullopt, std::optional{2.4}, usd, std::optional{indices_t{0}}},
+          {std::optional<std::string>{"Cash"}, std::optional{2.4}, usd,
+           std::optional{indices_t{0}}},
+          {std::optional<std::string>{"CharlieCard"}, std::optional{2.4}, usd,
+           std::optional{indices_t{0}}},
+          {std::nullopt, std::optional{1.55}, cad, std::optional{indices_t{1}}},
+          {std::optional<std::string>{"B-Card"}, std::optional{1.55}, cad,
+           std::optional{indices_t{1}}},
+          {std::optional<std::string>{"Cash"}, std::optional{2.0}, cad,
+           std::optional{indices_t{1}}}}),
+      profiles);
 }

@@ -19,6 +19,7 @@ export type Translations = {
 	freeTransfer: string;
 	free: string;
 	andMore: string;
+	fareTotal: string;
 	journeyDetails: string;
 	refreshItinerary: string;
 	transfers: string;
