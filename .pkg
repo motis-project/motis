@@ -49,7 +49,7 @@
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=parallel-ways
-  commit=5d6d311a8d9daff6674cc96bb0c088004ab4e03c
+  commit=52fa6ed54293a8f5613087e6eb6bcf6bb3e7e529
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master
