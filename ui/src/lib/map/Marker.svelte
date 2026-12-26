@@ -10,13 +10,15 @@
 		draggable,
 		level,
 		location = $bindable(),
-		marker = $bindable()
+		marker = $bindable(),
+		title
 	}: {
 		color: string;
 		draggable: boolean;
 		level?: number;
 		location: Location;
 		marker?: maplibregl.Marker;
+		title?: string;
 	} = $props();
 
 	let initialized = false;
@@ -30,6 +32,9 @@
 				})
 					.setLngLat(location.match)
 					.addTo(ctx.map);
+				if (title) {
+					marker.getElement().title = title;
+				}
 				marker.on('dragend', () => {
 					if (marker && location.match) {
 						let x = posToLocation(marker.getLngLat(), level ?? 0);
