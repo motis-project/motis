@@ -17,10 +17,10 @@ meta_t join_meta(auto&&... maps) {
 }
 
 constexpr auto const osr_version = []() {
-  return meta_entry_t{"osr_bin_ver", 42U};
+  return meta_entry_t{"osr_bin_ver", 43U};
 };
 constexpr auto const adr_version = []() {
-  return meta_entry_t{"adr_bin_ver", 15U};
+  return meta_entry_t{"adr_bin_ver", 16U};
 };
 constexpr auto const adr_ext_version = []() {
   return meta_entry_t{"adr_ext_bin_ver", 7U};
@@ -32,7 +32,7 @@ constexpr auto const matches_version = []() {
   return meta_entry_t{"matches_bin_ver", 7U};
 };
 constexpr auto const tiles_version = []() {
-  return meta_entry_t{"tiles_bin_ver", 3U};
+  return meta_entry_t{"tiles_bin_ver", 4U};
 };
 constexpr auto const osr_footpath_version = []() {
   return meta_entry_t{"osr_footpath_bin_ver", 6U};
