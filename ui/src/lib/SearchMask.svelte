@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/translation';
-	import { ArrowUpDown, LocateFixed } from '@lucide/svelte';
+	import { ArrowUpDown, LocateFixed, Search } from '@lucide/svelte';
 	import type * as maplibregl from 'maplibre-gl';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import {
@@ -13,10 +13,9 @@
 	} from '@motis-project/motis-client';
 	import AddressTypeahead from '$lib/AddressTypeahead.svelte';
 	import AdvancedOptions from '$lib/AdvancedOptions.svelte';
-	import DateInput from '$lib/DateInput.svelte';
 	import { posToLocation, type Location } from '$lib/Location';
 	import type { PrePostDirectMode } from '$lib/Modes';
-	import DepartureArrivalSwitch from '$lib/DepartureArrivalSwitch.svelte';
+	import TimeSelect from '$lib/TimeSelect.svelte';
 
 	let {
 		geocodingBiasPlace,
@@ -25,6 +24,7 @@
 		from = $bindable(),
 		to = $bindable(),
 		time = $bindable(),
+		timeIsNow = $bindable(),
 		arriveBy = $bindable(),
 		pedestrianProfile = $bindable(),
 		useRoutedTransfers = $bindable(),
@@ -67,7 +67,8 @@
 		minimizeNonTransit = $bindable(),
 		minimizeModeSwitches = $bindable(),
 		avoidModes = $bindable(),
-		hasDebug = false
+		hasDebug = false,
+		onSearch
 	}: {
 		geocodingBiasPlace?: maplibregl.LngLatLike;
 		serverConfig: ServerConfig | undefined;
@@ -75,6 +76,7 @@
 		from: Location;
 		to: Location;
 		time: Date;
+		timeIsNow: boolean;
 		arriveBy: boolean;
 		pedestrianProfile: PedestrianProfile;
 		useRoutedTransfers: boolean;
@@ -118,6 +120,7 @@
 		minimizeModeSwitches: boolean;
 		avoidModes: Mode[];
 		hasDebug: boolean;
+		onSearch: () => void;
 	} = $props();
 
 	let fromItems = $state<Array<Location>>([]);
@@ -180,59 +183,69 @@
 	>
 		<ArrowUpDown class="w-5 h-5" />
 	</Button>
-	<div class="flex min-h-0 flex-row gap-2 flex-wrap">
-		<DateInput bind:value={time} />
-		<DepartureArrivalSwitch bind:arriveBy />
-		<AdvancedOptions
-			{serverConfig}
-			bind:advancedOptionsOpen
-			bind:useRoutedTransfers
-			bind:wheelchair={
-				() => pedestrianProfile === 'WHEELCHAIR',
-				(v) => (pedestrianProfile = v ? 'WHEELCHAIR' : 'FOOT')
-			}
-			bind:maxTransfers
-			maxTravelTime={undefined}
-			bind:requireBikeTransport
-			bind:requireCarTransport
-			bind:noCompulsoryReservation
-			bind:transitModes
-			bind:preTransitModes
-			bind:postTransitModes
-			bind:directModes
-			bind:transferTimeFactor
-			bind:maxPreTransitTime
-			bind:maxPostTransitTime
-			bind:maxDirectTime
-			bind:elevationCosts
-			bind:ignorePreTransitRentalReturnConstraints
-			bind:ignorePostTransitRentalReturnConstraints
-			bind:ignoreDirectRentalReturnConstraints
-			bind:preTransitProviderGroups
-			bind:postTransitProviderGroups
-			bind:directProviderGroups
-			bind:vehicleHeight
-			bind:vehicleWidth
-			bind:vehicleLength
-			bind:vehicleWeight
-			bind:vehicleHazmat
-			bind:vehicleHazmatWater
-			bind:vehicleAxleCount
-			bind:vehicleAxleLoad
-			bind:vehicleTrailer
-			bind:vehicleTopSpeed
-			bind:vehicleLezAccess
-			bind:via
-			bind:viaMinimumStay
-			bind:viaLabels
-			bind:pedestrianSpeed
-			bind:cyclingSpeed
-			bind:additionalTransferTime
-			bind:pedestrianProfile
-			bind:minimizeNonTransit
-			bind:minimizeModeSwitches
-			bind:avoidModes
-			{hasDebug}
-		/>
+	<div class="flex min-h-0 flex-row flex-wrap items-center gap-2">
+		<TimeSelect bind:time bind:arriveBy bind:now={timeIsNow} />
+		<div class="ml-auto flex shrink-0 items-center gap-2">
+			<AdvancedOptions
+				{serverConfig}
+				bind:advancedOptionsOpen
+				bind:useRoutedTransfers
+				bind:wheelchair={
+					() => pedestrianProfile === 'WHEELCHAIR',
+					(v) => (pedestrianProfile = v ? 'WHEELCHAIR' : 'FOOT')
+				}
+				bind:maxTransfers
+				maxTravelTime={undefined}
+				bind:requireBikeTransport
+				bind:requireCarTransport
+				bind:noCompulsoryReservation
+				bind:transitModes
+				bind:preTransitModes
+				bind:postTransitModes
+				bind:directModes
+				bind:transferTimeFactor
+				bind:maxPreTransitTime
+				bind:maxPostTransitTime
+				bind:maxDirectTime
+				bind:elevationCosts
+				bind:ignorePreTransitRentalReturnConstraints
+				bind:ignorePostTransitRentalReturnConstraints
+				bind:ignoreDirectRentalReturnConstraints
+				bind:preTransitProviderGroups
+				bind:postTransitProviderGroups
+				bind:directProviderGroups
+				bind:vehicleHeight
+				bind:vehicleWidth
+				bind:vehicleLength
+				bind:vehicleWeight
+				bind:vehicleHazmat
+				bind:vehicleHazmatWater
+				bind:vehicleAxleCount
+				bind:vehicleAxleLoad
+				bind:vehicleTrailer
+				bind:vehicleTopSpeed
+				bind:vehicleLezAccess
+				bind:via
+				bind:viaMinimumStay
+				bind:viaLabels
+				bind:pedestrianSpeed
+				bind:cyclingSpeed
+				bind:additionalTransferTime
+				bind:pedestrianProfile
+				bind:minimizeNonTransit
+				bind:minimizeModeSwitches
+				bind:avoidModes
+				{hasDebug}
+			/>
+			<Button
+				class="h-11 w-11 bg-blue-600 text-white hover:bg-blue-700 sm:h-10 sm:w-12"
+				size="icon"
+				title={t.search}
+				aria-label={t.search}
+				onclick={onSearch}
+			>
+				<Search class="h-5 w-5" />
+			</Button>
+		</div>
 	</div>
 </div>

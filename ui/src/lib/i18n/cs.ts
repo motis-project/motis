@@ -35,6 +35,8 @@ const translations: Translations = {
 	position: 'Pozice',
 	arrival: 'Příjezd',
 	departure: 'Odjezd',
+	now: 'Nyní',
+	search: 'Hledat',
 	duration: 'Čas cesty',
 	arrivals: 'Příjezdy',
 	arrivalsAt: (stop) => `Příjezdy do ${stop}`,
