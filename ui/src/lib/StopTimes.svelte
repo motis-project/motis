@@ -3,9 +3,7 @@
 		type Mode,
 		type StopTime,
 		stoptimes,
-		type StoptimesError,
-		type StoptimesResponse,
-		type RequestResult
+		type StoptimesResponse
 	} from '@motis-project/motis-client';
 	import { LoaderCircle, ArrowRight, CircleX } from '@lucide/svelte';
 	import ErrorMessage from '$lib/ErrorMessage.svelte';
@@ -67,14 +65,17 @@
 	const scheduledTimestampOf = (stopTime: StopTime) =>
 		arriveBy ? stopTime.place.scheduledArrival! : stopTime.place.scheduledDeparture!;
 
-	const throwOnError = (promise: RequestResult<StoptimesResponse, StoptimesError, false>) =>
+	const throwOnError = (promise: ReturnType<typeof stoptimes>) =>
 		promise.then((response) => {
-			if (response.error) {
+			if ('error' in response && response.error) {
 				console.log(response.error);
-				throw { error: response.error.error, status: response.response.status };
+				throw { error: response.error.error, status: response.response?.status ?? 0 };
 			}
-			stopNameFromResponse = response.data?.place?.name || '';
-			let placeFromResponse = response.data?.place;
+			if (!response.data?.place) {
+				throw { error: 'Missing stop data', status: response.response?.status ?? 500 };
+			}
+			stopNameFromResponse = response.data.place.name || '';
+			const placeFromResponse = response.data.place;
 			stop = posToLocation(
 				maplibregl.LngLat.convert([placeFromResponse.lon, placeFromResponse.lat])
 			);
