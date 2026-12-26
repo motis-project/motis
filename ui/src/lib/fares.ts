@@ -337,7 +337,7 @@ export const combinedTransfers = (
 		return undefined;
 	}
 	const out: FareTransfer[] = [];
-	for (let i = 0; i < first.fareTransfers.length; ) {
+	for (let i = 0; i < first.fareTransfers.length;) {
 		const b = blocks.findIndex((x) => x.indices[0] === i);
 		const pick = b === -1 ? undefined : picks[b];
 		if (b !== -1 && pick?.indices && pick.option !== 0) {

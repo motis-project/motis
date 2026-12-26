@@ -35,7 +35,7 @@
 				out.push(g);
 			}
 			g.min = Math.min(g.min, p.amount);
-			const price = formatAmount(p.amount, p.currency);
+			const price = p.amount === 0 ? t.free : formatAmount(p.amount, p.currency);
 			let l = g.lines.find((x) => x.price === price);
 			if (!l) {
 				l = { media: [], price, amount: p.amount };
