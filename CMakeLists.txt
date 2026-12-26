@@ -156,6 +156,7 @@ target_link_libraries(motislib
     reflectcpp
     web-server
     tiles
+    tiles-import-library
     ssl
     crypto
     tg

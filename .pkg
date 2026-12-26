@@ -1,7 +1,7 @@
 [adr]
   url=git@github.com:triptix-tech/adr.git
   branch=master
-  commit=658cab6a9540b4cbed2f1a8210c04937e83d3b5b
+  commit=fd8ef7d18a02cd28c4b0fdcc20984f7eaf5a7bc0
 [boost]
   url=git@github.com:motis-project/boost.git
   branch=boost-1.89.0
@@ -48,8 +48,8 @@
   commit=f2240dc890f3bf68fe6fa5a80450e93aab09578e
 [osr]
   url=git@github.com:motis-project/osr.git
-  branch=master
-  commit=a3e1b4dd83b8fb8a6e254cca1f8ad93196f6b0db
+  branch=parallel-ways
+  commit=97e006f3b00a472f40802b7369918b968edfabec
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master
@@ -64,8 +64,8 @@
   commit=bb7f74e8a0f4c1545f37f11e7c198f32f8d0126a
 [tiles]
   url=git@github.com:motis-project/tiles.git
-  branch=master
-  commit=89852ee034599e3b679773c2dd86300319f97b75
+  branch=osm-builder
+  commit=2d6cd1825062414930160f959522f00a4fa51b8f
 [unordered_dense]
   url=git@github.com:motis-project/unordered_dense.git
   branch=main
