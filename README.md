@@ -119,6 +119,7 @@ See its [README](https://github.com/motis-project/pkg/blob/master/README.md) for
 ## Configuration
 
 - [Advanced Setups](docs/setup.md)
+- [Running MOTIS with Docker](docs/docker.md)
 
 ## Contributing
 
