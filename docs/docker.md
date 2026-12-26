@@ -2,86 +2,68 @@
 
 A container image is published for every release at
 `ghcr.io/motis-project/motis` (`linux/amd64` and `linux/arm64`).
-Pulling it does not require authentication.
 
-| Tag        | Content                         |
-|------------|---------------------------------|
-| `latest`   | latest release                  |
-| `2`, `2.x` | latest release of that version  |
-| `edge`     | latest build of `master`        |
+| Tag        | Content                        |
+|------------|--------------------------------|
+| `latest`   | latest release                 |
+| `2`, `2.x` | latest release of that version |
+| `edge`     | latest build of `master`       |
 
-Inside the image, the MOTIS binary is located at `/motis`, the tile profiles at
-`/tiles-profiles` and the web UI at `/ui`. By default, the container runs
-`motis server` with `/data` as data directory and exposes port `8080`.
+The image contains the MOTIS binary at `/motis`, the tile profiles at
+`/tiles-profiles` and the web UI at `/ui`. By default, it runs `motis server`
+with `/data` as data directory on port `8080`.
 
 ## Quick Start
 
-The following example uses the Aachen dataset from the
-[Quick Start](../README.md#quick-start). Run all commands in a folder that
-contains the input files:
+Download the Aachen dataset from the [Quick Start](../README.md#quick-start)
+and run all commands in that folder:
 
 ```bash
 wget https://github.com/motis-project/test-data/raw/aachen/aachen.osm.pbf
 wget https://opendata.avv.de/current_GTFS/AVV_GTFS_Masten_mit_SPNV.zip
 ```
 
-**1. Generate `config.yml`**
+**1. Generate `config.yml`** in the current folder (`--user` lets the container
+write it with your user's permissions):
 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/input" -w /input \
   ghcr.io/motis-project/motis:latest \
-  /motis config aachen.osm.pbf AVV_GTFS_Masten_mit_SPNV.zip
+  /motis config /input/aachen.osm.pbf /input/AVV_GTFS_Masten_mit_SPNV.zip
 ```
 
-The generated config references the tile profile with a relative path
-(`tiles-profiles/full.lua`). Inside the container, the profiles are located at
-`/tiles-profiles`, so the path has to be made absolute:
+**2. Import** into the volume `motis-data`:
 
 ```bash
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/input" -w /input \
+docker run --rm -v "$PWD:/input:ro" -v motis-data:/data \
   ghcr.io/motis-project/motis:latest \
-  sed -i 's|profile: tiles-profiles/|profile: /tiles-profiles/|' config.yml
+  /motis import -c /input/config.yml -d /data
 ```
 
-**2. Import**
-
-The import reads the input files from the current folder and writes the
-preprocessed data to the volume `motis-data`:
-
-```bash
-docker run --rm -v "$PWD:/input:ro" -v motis-data:/data -w /input \
-  ghcr.io/motis-project/motis:latest \
-  /motis import -d /data
-```
-
-**3. Start the server**
+**3. Start the server** at [http://localhost:8080](http://localhost:8080):
 
 ```bash
 docker run --rm -p 8080:8080 -v motis-data:/data \
   ghcr.io/motis-project/motis:latest
 ```
 
-MOTIS is now available at [http://localhost:8080](http://localhost:8080).
-
 ## Notes
 
-- Use a named volume (as above) instead of a bind mount for the data directory.
-  With Docker Desktop on macOS, importing into a bind mounted folder fails
-  with `unable to import: resize error`.
-- `--user "$(id -u):$(id -g)"` lets the container write `config.yml` to the
-  bind mounted folder with your user's permissions.
-- The commands also work with Podman (replace `docker` with `podman`). With
-  rootless Podman, add `--userns=keep-id` to the commands that use `--user`,
-  otherwise `config.yml` cannot be written.
+- Keep the data directory in a named volume: with Docker Desktop on macOS,
+  importing into a bind mount fails with `unable to import: resize error`.
+- Podman: replace `docker` with `podman`. Rootless Podman also needs
+  `--userns=keep-id` in step 1.
 
 ## Docker Compose
 
-After the import, the server can also be started with Docker Compose:
+After the import, the server can also be started with Docker Compose. Replace
+`X` with the release to run (see the tags above), the same one that ran the
+import:
 
 ```yaml
 services:
   motis:
-    image: ghcr.io/motis-project/motis:latest
+    image: ghcr.io/motis-project/motis:X
     ports:
       - "8080:8080"
     volumes:
