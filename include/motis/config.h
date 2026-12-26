@@ -274,6 +274,7 @@ struct config {
     unsigned gpu_timeout_ms_{2'000U};
     unsigned gtfsrt_expose_max_trip_updates_{100U};
     unsigned levels_max_box_diagonal_meters_{20000U};
+    unsigned map_max_results_{20000U};
     double max_max_matching_distance_{250.0};
     unsigned onetoall_max_results_{65535U};
     unsigned onetoall_max_travel_minutes_{90U};

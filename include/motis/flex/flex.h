@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+#include <utility>
+#include <vector>
+
 #include "osr/location.h"
 #include "osr/routing/profile.h"
 #include "osr/types.h"
@@ -37,6 +41,12 @@ bool is_in_flex_stop(nigiri::timetable const&,
                      nigiri::flex_stop_t const&,
                      osr::node_idx_t);
 
+bool may_reach(nigiri::timetable const&,
+               mode_payload,
+               geo::latlng const& from,
+               geo::latlng const& to,
+               double margin);
+
 flex_routings_t get_flex_routings(nigiri::timetable const&,
                                   point_rtree<nigiri::location_idx_t> const&,
                                   nigiri::routing::start_time_t,
@@ -44,6 +54,12 @@ flex_routings_t get_flex_routings(nigiri::timetable const&,
                                   osr::direction,
                                   std::chrono::seconds max,
                                   osr_parameters const&);
+
+std::optional<std::pair<nigiri::flex_transport_idx_t, nigiri::unixtime_t>>
+get_flex_transport(nigiri::timetable const&,
+                   std::vector<mode_payload> const& ids,
+                   nigiri::stop_idx_t stop,
+                   nigiri::unixtime_t t);
 
 void add_flex_td_offsets(osr::ways const&,
                          osr::lookup const&,

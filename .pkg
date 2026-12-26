@@ -1,7 +1,7 @@
 [adr]
   url=git@github.com:triptix-tech/adr.git
   branch=master
-  commit=de299956f8205a366a454948b91da48ae9516376
+  commit=658cab6a9540b4cbed2f1a8210c04937e83d3b5b
 [boost]
   url=git@github.com:motis-project/boost.git
   branch=boost-1.89.0
@@ -9,15 +9,15 @@
 [cista]
   url=git@github.com:felixguendling/cista.git
   branch=master
-  commit=5e158bdffe1459389b89a0b739da59411ec26f3c
+  commit=4d944895df53532dda89415d2ffbf3880001dad9
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
-  commit=f016454952f5f0e4d58a69625b84f34b631e13dd
+  commit=cd55f34f934be1c68b13ae24e02155c10f059bc9
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
-  commit=22410d4b1a73d7b1841837264c9632ddcbe5dbf6
+  commit=bd4ef9f711b146852e30e2fa68f5dbf9546d32bc
 [googletest]
   url=git@github.com:motis-project/googletest.git
   branch=master
@@ -36,8 +36,8 @@
   commit=8991c8e9ddf85b9165bbb2016de069beff833c63
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
-  branch=fares-fix
-  commit=1fe548240cb8a6213398e80ce742e3bc94818191
+  branch=master
+  commit=f80767fb07379a732eeafef101f49bf912e6cf8c
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
@@ -49,7 +49,7 @@
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=master
-  commit=ef98ae8188cec4ec687a3329b31c2c6e867ec2de
+  commit=a3e1b4dd83b8fb8a6e254cca1f8ad93196f6b0db
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master

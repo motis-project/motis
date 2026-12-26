@@ -35,6 +35,7 @@
 #include "osr/routing/profile.h"
 #include "osr/routing/route.h"
 #include "osr/routing/sharing_data.h"
+#include "osr/routing/with_profile.h"
 #include "osr/types.h"
 
 #include "nigiri/common/interval.h"
@@ -372,6 +373,7 @@ std::vector<nr::offset> get_offsets(
           }
         }
         if (!dest_idx.empty()) {
+          state->prune();
           states->by_mode_[mode] = states->searches_.size();
           states->searches_.emplace_back(
               one_to_many_search{std::move(state), std::move(dest_idx), {}});
@@ -648,13 +650,31 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
   auto cache = street_routing_cache_t{};
   auto itineraries = std::vector<api::Itinerary>{};
 
+  auto const beeline =
+      geo::distance(get_location(from).pos_, get_location(to).pos_);
+  auto const out_of_reach = [&](osr::search_profile const p) {
+    auto const params = to_profile_parameters(p, osr_params);
+    return osr::with_profile(p, [&]<osr::Profile P>(P&&) {
+      return std::min(P::lower_bound_heuristic(
+                          std::get<typename P::parameters>(params), beeline),
+                      beeline) >= static_cast<double>(max.count() + 1);
+    });
+  };
+
   auto const route_with_profile = [&](output const& out) {
+    if (out_of_reach(out.get_profile())) {
+      return false;
+    }
     auto itinerary = street_routing(
         *w_, *l_, e, elevations_, lang, from, to, out,
         arrive_by ? std::nullopt : std::optional{time},
         arrive_by ? std::optional{time} : std::nullopt, max_matching_distance,
         osr_params, cache, *blocked, api_version, detailed_legs, max);
-    if (itinerary.legs_.empty()) {
+    if (itinerary.legs_.empty() ||
+        (out.get_mode() == api::ModeEnum::FLEX &&
+         utl::none_of(itinerary.legs_, [](api::Leg const& l) {
+           return l.mode_ == api::ModeEnum::FLEX;
+         }))) {
       return false;
     }
     auto const duration = std::chrono::duration_cast<n::duration_t>(
@@ -670,11 +690,21 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
     ctx::throw_if_cancelled();
     if (m == api::ModeEnum::FLEX) {
       utl::verify(tt_ && tags_ && fa_, "FLEX requires timetable");
+      if (out_of_reach(osr::search_profile::kCarSharing)) {
+        continue;
+      }
       auto const routings = flex::get_flex_routings(
           *tt_, *loc_tree_, time, get_location(from).pos_,
           osr::direction::kForward, max, osr_params);
+      auto const margin =
+          get_max_distance(osr::search_profile::kFoot, osr_params, max) +
+          max_matching_distance + kMaxGbfsMatchingDistance;
       for (auto const& [_, ids] : routings) {
         ctx::throw_if_cancelled();
+        if (!flex::may_reach(*tt_, ids.front(), get_location(from).pos_,
+                             get_location(to).pos_, margin)) {
+          continue;
+        }
         // No one-to-many search to reconstruct from here: this owns the
         // routing data for as long as the routing runs.
         auto frd = flex::flex_routing_data{};
@@ -682,7 +712,7 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
             flex::prepare_sharing_data(*tt_, *w_, *l_, pl_, *fa_, matches_,
                                        ids.front(), ids.front().get_dir(), frd);
         route_with_profile(flex::flex_output{
-            *w_, pl_, matches_, ae_, tz_, *tags_, *tt_, rtt, *fa_, ids.front(),
+            *w_, pl_, matches_, ae_, tz_, *tags_, *tt_, rtt, *fa_, ids,
             frd.additional_nodes_, std::move(sharing)});
       }
     } else if (m == api::ModeEnum::CAR || m == api::ModeEnum::HGV ||
@@ -725,7 +755,8 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
                   gbfs::gbfs_products_ref{pi, prod.idx_})) {
             continue;
           }
-          if (!gbfs::products_match(prod, form_factors, propulsion_types)) {
+          if (!gbfs::products_match(prod, form_factors, propulsion_types) ||
+              out_of_reach(gbfs::get_osr_profile(prod.form_factor_))) {
             continue;
           }
           route_with_profile(gbfs::gbfs_output{

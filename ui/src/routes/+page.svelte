@@ -248,8 +248,7 @@
 			language: getUrlArray('language', [language]),
 			transitModes: transitModesUrl.length ? (transitModesUrl as Mode[]) : undefined,
 			pedestrianProfile: (urlParams?.get('pedestrianProfile') ?? undefined) as
-				| PedestrianProfile
-				| undefined,
+				PedestrianProfile | undefined,
 			useRoutedTransfers: boolParam('useRoutedTransfers'),
 			requireBikeTransport: boolParam('requireBikeTransport'),
 			requireCarTransport: boolParam('requireCarTransport'),
@@ -257,11 +256,9 @@
 			preTransitModes: arrParam('preTransitModes') as Mode[] | undefined,
 			postTransitModes: arrParam('postTransitModes') as Mode[] | undefined,
 			preTransitRentalFormFactors: arrParam('preTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			postTransitRentalFormFactors: arrParam('postTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			preTransitRentalProviderGroups: arrParam('preTransitRentalProviderGroups'),
 			postTransitRentalProviderGroups: arrParam('postTransitRentalProviderGroups'),
 			ignorePreTransitRentalReturnConstraints: boolParam('ignorePreTransitRentalReturnConstraints'),
@@ -408,9 +405,13 @@
 	);
 	let via = $state(
 		urlParams?.has('via')
-			? viaParam.map((str, i) => parseLocation(str, viaLabels[`viaLabel${i}`]))
+			? viaParam.map((str, i) =>
+					parseLocation(str, viaLabels[`viaLabel${i}`], urlParams?.get(`viaPos${i}`))
+				)
 			: undefined
 	);
+	// Old URLs carry no position for via stops -> no marker.
+	const hasPosition = (l: Location) => !!l.match && (l.match.lat !== 0 || l.match.lon !== 0);
 	let viaMinimumStay = $state(
 		urlParams?.has('via') ? getUrlArray('viaMinimumStay').map((s) => parseIntOr(s, 0)) : undefined
 	);
@@ -441,8 +442,7 @@
 			: defaultQuery.pedestrianProfile) as PedestrianProfile
 	);
 	let pedestrianSpeed = $state(parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined)) as
-		| PedestrianSpeed
-		| undefined;
+		PedestrianSpeed | undefined;
 	let cyclingSpeed = $state(
 		parseFloatOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
 	) as CyclingSpeed;
@@ -832,7 +832,8 @@
 				...(q.toPlace == to.label ? {} : { toName: to.label }),
 				fromPos: toPosString(from),
 				toPos: toPosString(to),
-				...viaLabels
+				...viaLabels,
+				...Object.fromEntries((via ?? []).map((v, i) => [`viaPos${i}`, toPosString(v)]))
 			},
 			{ activeTab: 'connections' },
 			true
@@ -1102,9 +1103,9 @@
 		>
 			<Tabs.List class="grid shrink-0 grid-cols-3">
 				<Tabs.Trigger value="connections">{t.connections}</Tabs.Trigger>
-				<Tabs.Trigger value="departures"
-					>{page.state.stopArriveBy ? t.arrivals : t.departures}</Tabs.Trigger
-				>
+				<Tabs.Trigger value="departures">
+					{page.state.stopArriveBy ? t.arrivals : t.departures}
+				</Tabs.Trigger>
 				<Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="connections" class="min-h-0 overflow-hidden">
@@ -1518,6 +1519,14 @@
 
 			{#if to && activeTab == 'connections'}
 				<Marker color="red" draggable={true} {level} bind:location={to} bind:marker={toMarker} />
+			{/if}
+
+			{#if via && activeTab == 'connections'}
+				{#each via as v, i (`${i}-${v.match?.id}`)}
+					{#if hasPosition(v)}
+						<Marker color="#f59e0b" draggable={false} {level} location={v} title={v.label} />
+					{/if}
+				{/each}
 			{/if}
 
 			{#if one && activeTab == 'isochrones'}

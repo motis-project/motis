@@ -225,7 +225,7 @@ export const levels = <ThrowOnError extends boolean = false>(options: Options<Le
 /**
  * Given an area frame (box defined by the top-right and bottom-left corners),
  * it returns all routes and their respective shapes that operate within this area.
- * Routes are filtered by zoom level. On low zoom levels, only long distance trains will be shown
+ * Routes are filtered by zoom level, unless `modes` is set. On low zoom levels, only long distance trains will be shown
  * while on high zoom levels, also metros, buses and trams will be returned.
  *
  */
