@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { FareProduct, Leg } from '@motis-project/motis-client';
+	import type { FareOption, FareProduct, Leg } from '@motis-project/motis-client';
 	import LegFares from '$lib/LegFares.svelte';
-	import { applies, filterProducts, legProducts } from '$lib/fares';
+	import { applies, filterProducts } from '$lib/fares';
 	import type { FareSelection } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
 
@@ -14,6 +14,9 @@
 		prevTransitLeg: Leg | undefined;
 		leg: Leg;
 	} = $props();
+
+	const legProducts = (option: FareOption, index: number): FareProduct[] =>
+		option.effectiveFareLegProducts[index].flat();
 
 	const info = $derived.by(() => {
 		const fareLeg = fares.fareLeg(l);

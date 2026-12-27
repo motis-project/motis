@@ -1,13 +1,8 @@
 <script lang="ts">
 	import * as Select from '$lib/components/ui/select';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
-	import {
-		formatList,
-		formatPrice,
-		mediaName,
-		missingLabel,
-		type FareOptionsBlock
-	} from '$lib/fares';
+	import { formatList, formatPrice, mediaName, missingLabel } from '$lib/fares';
+	import type { FareOptionsBlock } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
 
 	const {

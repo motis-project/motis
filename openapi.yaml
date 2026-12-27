@@ -6002,9 +6002,8 @@ components:
     FareOption:
       type: object
       description: |
-        One way to group the effective fare legs of a feed into fare transfers,
-        together with the combinations of rider category and fare media for which it is the cheapest.
-        All options of the same feed cover the same effective fare legs in the same order.
+        A `FareOption` is an optimal way to split the journey into fare transfers and single legs.
+        A `FareOption` is only returned if it's optimal for at least (ridership category, fare media type) profile.
       required:
         - profiles
         - fareTransfers
@@ -6047,16 +6046,17 @@ components:
     FeedFares:
       type: object
       description: |
-        Experimental (format might change). Fares of the legs that belong to one GTFS feed.
-        Rider categories and fare media are specific to a feed.
+        Experimental (format might change).
+
+        `FeedFares` contains all `FareOptions` of a run of consecutive transit legs from one feed.
       required:
         - options
       properties:
         options:
           description: |
-            The cheapest grouping into fare transfers per combination of rider category and fare media.
-            The first option is the cheapest for the default profile
-            (`FareProfile` without rider category and fare media), which is its first profile.
+            Each fare option represents a different way to split the journey into fare transfers.
+            Each fare option is optimal for at least (ridership category, fare media) profile.
+            The first fare option at its first profile is representing the default traveler from the feed (usually: adult, single ticket, no discounts).
           type: array
           items:
             $ref: '#/components/schemas/FareOption'
@@ -6262,8 +6262,8 @@ components:
             $ref: '#/components/schemas/FareTransfer'
         feedFares:
           description: |
-            Experimental (format might change). Fare information, one entry per GTFS feed with fare data
-            in the order of the legs.
+            Experimental (format might change). Fare information, one entry per run of consecutive
+            transit legs from the same GTFS feed with fare data, in the order of the legs.
           type: array
           items:
             $ref: '#/components/schemas/FeedFares'

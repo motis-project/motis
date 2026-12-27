@@ -9,7 +9,6 @@ const translations: Translations = {
 	ticket: 'Bilet',
 	ticketOptions: 'Opcje biletu',
 	includedInTicket: 'Zawarte w ramach biletu',
-	defaultFareProfile: 'Standardowy',
 	fareOptions: 'Opcje taryfowe',
 	faresFor: 'dla',
 	moreTickets: 'Jeszcze {n} bilety, od {min} do {max}',

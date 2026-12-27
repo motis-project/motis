@@ -17,7 +17,13 @@
 	import { isRealtime } from '$lib/utils';
 	import { LoaderCircle } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
-	import { defaultFare } from '$lib/fares';
+	import {
+		agenciesWithoutFares,
+		fareLegAgencies,
+		formatSums,
+		missingLabel,
+		unique
+	} from '$lib/fares';
 	import DirectConnection from '$lib/DirectConnection.svelte';
 
 	let {
@@ -46,6 +52,23 @@
 		() => routingResponses,
 		(r: PlanResponse) => r.itineraries
 	);
+
+	const defaultFare = (it: Itinerary): string | undefined => {
+		const defaults = (it.feedFares ?? []).map((s) => s.options[0].profiles[0]);
+		const sum = defaults.some((p) => p.totalAmount === undefined)
+			? undefined
+			: formatSums(defaults.map((p) => ({ amount: p.totalAmount, currency: p.currency })));
+		if (sum === undefined) {
+			return undefined;
+		}
+		const missing = unique(
+			[
+				...defaults.flatMap((p, i) => p.unpricedFareLegs.map((x) => fareLegAgencies(it, i)[x])),
+				...agenciesWithoutFares(it)
+			].filter((x) => x)
+		);
+		return missing.length === 0 ? sum : `${sum} + ${missingLabel(missing)}`;
+	};
 </script>
 
 {#snippet legSummary(l: Leg)}

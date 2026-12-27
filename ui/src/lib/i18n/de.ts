@@ -9,7 +9,6 @@ const translations: Translations = {
 	ticket: 'Fahrschein',
 	ticketOptions: 'Fahrscheinoptionen',
 	includedInTicket: 'Im Fahrschein enthalten',
-	defaultFareProfile: 'Standard',
 	fareOptions: 'Tarifoptionen',
 	faresFor: 'für',
 	moreTickets: '{n} weitere Fahrscheine, {min} bis {max}',

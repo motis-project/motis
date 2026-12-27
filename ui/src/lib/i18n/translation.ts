@@ -15,7 +15,6 @@ export type Translations = {
 	ticket: string;
 	ticketOptions: string;
 	includedInTicket: string;
-	defaultFareProfile: string;
 	fareOptions: string;
 	faresFor: string;
 	moreTickets: string;

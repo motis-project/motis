@@ -1752,7 +1752,9 @@ export type FareOption = {
 };
 
 /**
- * Experimental (format might change). Fares of the legs that belong to one GTFS feed.
+ * Experimental (format might change). Fares of a run of consecutive transit legs from one GTFS feed.
+ * The same feed can appear several times if transit legs of other feeds are in between;
+ * each entry is priced on its own (no fare transfers across legs of other feeds).
  * Rider categories and fare media are specific to a feed.
  *
  */
@@ -1936,8 +1938,8 @@ export type Itinerary = {
      */
     fareTransfers?: Array<FareTransfer>;
     /**
-     * Experimental (format might change). Fare information, one entry per GTFS feed with fare data
-     * in the order of the legs.
+     * Experimental (format might change). Fare information, one entry per run of consecutive
+     * transit legs from the same GTFS feed with fare data, in the order of the legs.
      *
      */
     feedFares?: Array<FeedFares>;

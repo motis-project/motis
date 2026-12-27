@@ -2207,7 +2207,9 @@ because their fare transfer covers them.
 
 export const FeedFaresSchema = {
     type: 'object',
-    description: `Experimental (format might change). Fares of the legs that belong to one GTFS feed.
+    description: `Experimental (format might change). Fares of a run of consecutive transit legs from one GTFS feed.
+The same feed can appear several times if transit legs of other feeds are in between;
+each entry is priced on its own (no fare transfers across legs of other feeds).
 Rider categories and fare media are specific to a feed.
 `,
     required: ['options'],
@@ -2451,8 +2453,8 @@ Fare information for the default rider category and fare media (all feeds).
             }
         },
         feedFares: {
-            description: `Experimental (format might change). Fare information, one entry per GTFS feed with fare data
-in the order of the legs.
+            description: `Experimental (format might change). Fare information, one entry per run of consecutive
+transit legs from the same GTFS feed with fare data, in the order of the legs.
 `,
             type: 'array',
             items: {

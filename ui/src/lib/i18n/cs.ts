@@ -9,7 +9,6 @@ const translations: Translations = {
 	ticket: 'Jízdenka',
 	ticketOptions: 'Možnosti jízdenky',
 	includedInTicket: 'Zahrnuté v jízdence',
-	defaultFareProfile: 'Standardní',
 	fareOptions: 'Možnosti jízdného',
 	faresFor: 'pro',
 	moreTickets: 'Další jízdenky ({n}), {min} až {max}',

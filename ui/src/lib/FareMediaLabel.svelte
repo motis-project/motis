@@ -1,6 +1,22 @@
 <script lang="ts">
+	import { Banknote, CreditCard, Nfc, Smartphone, Ticket } from '@lucide/svelte';
 	import type { FareMedia } from '@motis-project/motis-client';
-	import { mediaIcon, mediaName } from '$lib/fares';
+	import { mediaName } from '$lib/fares';
+
+	const mediaIcon = (m: FareMedia) => {
+		switch (m.fareMediaType) {
+			case 'TRANSIT_CARD':
+				return CreditCard;
+			case 'CONTACTLESS_EMV':
+				return Nfc;
+			case 'MOBILE_APP':
+				return Smartphone;
+			case 'PAPER_TICKET':
+				return Ticket;
+			default:
+				return Banknote;
+		}
+	};
 
 	const { media }: { media: FareMedia } = $props();
 

@@ -9,7 +9,6 @@ const translations: Translations = {
 	ticket: 'Ticket',
 	ticketOptions: 'Ticket Options',
 	includedInTicket: 'Included in ticket',
-	defaultFareProfile: 'Default',
 	fareOptions: 'Fare Options',
 	faresFor: 'for',
 	moreTickets: '{n} more tickets, {min} to {max}',
