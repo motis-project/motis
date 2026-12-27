@@ -7,6 +7,11 @@ import pl from './pl';
 import cs from './cs';
 
 export type Translations = {
+	initialRequestError: {
+		title: string;
+		requestFailed: string;
+		retry: string;
+	};
 	ticket: string;
 	ticketOptions: string;
 	includedInTicket: string;
@@ -242,3 +247,4 @@ const translationsKey = (
 
 export const language = urlLanguage ?? translationsKey;
 export const t = translationsKey ? translations.get(translationsKey)! : en;
+export const initialRequestError = t.initialRequestError;
