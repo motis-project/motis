@@ -1,6 +1,11 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticket: 'Bilet',
 	ticketOptions: 'Opcje biletu',
 	includedInTicket: 'Zawarte w ramach biletu',

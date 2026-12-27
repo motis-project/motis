@@ -1,6 +1,11 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
+	initialRequestError: {
+		title: 'Startposition der Karte und Servereinstellungen konnten nicht geladen werden',
+		requestFailed: 'Die Anfrage ist fehlgeschlagen. Bitte versuche es erneut.',
+		retry: 'Erneut versuchen'
+	},
 	ticket: 'Fahrschein',
 	ticketOptions: 'Fahrscheinoptionen',
 	includedInTicket: 'Im Fahrschein enthalten',

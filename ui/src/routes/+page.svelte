@@ -54,7 +54,7 @@
 	import { client, oneToAllDefaults } from '@motis-project/motis-client';
 	import StopTimes from '$lib/StopTimes.svelte';
 	import { onMount, tick, untrack } from 'svelte';
-	import { language, t } from '$lib/i18n/translation';
+	import { initialRequestError, language, t } from '$lib/i18n/translation';
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { preprocessItinerary, updateItinerary } from '$lib/preprocessItinerary';
@@ -116,6 +116,7 @@
 	let lastPlanQuery: PlanData | undefined = undefined;
 	let serverConfig: ServerConfig | undefined = $state();
 	let dataLoaded: boolean = $state(false);
+	let initialRequest = $state<Promise<void>>();
 	$effect(() => {
 		if (!isSmallScreen.current) {
 			showMap = true;
@@ -173,21 +174,30 @@
 		geolocate.trigger();
 	};
 
-	onMount(async () => {
-		initial().then((d) => {
-			if (d.response.headers.has('Link')) {
-				dataAttributionLink = d.response.headers
-					.get('Link')!
-					.replace(/^<(.*)>; rel="license"$/, '$1');
-			}
-			const r = d.data;
-			if (r) {
-				center = [r.lon, r.lat];
-				zoom = r.zoom;
-				serverConfig = r.serverConfig;
-			}
-			dataLoaded = true;
+	const loadInitialData = async () => {
+		const { data, error, response } = await initial().catch((error) => {
+			console.error('Failed to load initial map data (/api/v1/map/initial):', error);
+			throw { message: initialRequestError.requestFailed, status: undefined };
 		});
+		if (error || !data) {
+			throw {
+				message:
+					(typeof error === 'string' ? error : error?.error) || initialRequestError.requestFailed,
+				status: response?.status
+			};
+		}
+		if (response?.headers.has('Link')) {
+			dataAttributionLink = response.headers.get('Link')!.replace(/^<(.*)>; rel="license"$/, '$1');
+		}
+		if (!dataLoaded) {
+			center = [data.lon, data.lat];
+			zoom = data.zoom;
+		}
+		serverConfig = data.serverConfig;
+	};
+
+	onMount(async () => {
+		initialRequest = loadInitialData().finally(() => (dataLoaded = true));
 		await tick();
 		applyPageStateFromURL();
 	});
@@ -1351,6 +1361,21 @@
 		</Control>
 	{/if}
 {/snippet}
+{#await initialRequest catch initialError}
+	<div
+		role="alert"
+		class="fixed bottom-8 right-2 z-50 w-[min(24rem,calc(100%-1rem))] rounded-md border border-destructive/20 bg-background p-4 shadow-lg"
+	>
+		<p class="font-semibold text-destructive">
+			{initialRequestError.title}{initialError.status ? ` (${initialError.status})` : ''}
+		</p>
+		<p class="my-2 break-words text-sm text-muted-foreground">{initialError.message}</p>
+		<Button variant="outline" onclick={() => (initialRequest = loadInitialData())}>
+			<RefreshCw />
+			{initialRequestError.retry}
+		</Button>
+	</div>
+{/await}
 {#if dataLoaded}
 	<Map
 		bind:map
