@@ -9,7 +9,7 @@
 [cista]
   url=git@github.com:felixguendling/cista.git
   branch=master
-  commit=90a98c6ef27e82553afd168e1c4e7414570b2d3b
+  commit=9f858a40fe6f36d67253340e912f2f62cff93cdc
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
