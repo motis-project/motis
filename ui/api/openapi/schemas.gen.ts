@@ -1847,13 +1847,27 @@ This field is omitted if the request disables detailed leg output.
         rental: {
             '$ref': '#/components/schemas/Rental'
         },
+        fareTransferIndex: {
+            type: 'integer',
+            description: `Deprecated, use \`feedFaresIndex\` and \`feedFareLegIndex\`.
+Index into \`Itinerary.fareTransfers\` array
+to identify which fare transfer this leg belongs to
+`
+        },
+        effectiveFareLegIndex: {
+            type: 'integer',
+            description: `Deprecated, use \`feedFaresIndex\` and \`feedFareLegIndex\`.
+Index into the \`Itinerary.fareTransfers[fareTransferIndex].effectiveFareLegProducts\` array
+to identify which effective fare leg this itinerary leg belongs to
+`
+        },
         feedFaresIndex: {
             type: 'integer',
             description: `Index into the \`Itinerary.feedFares\` array
 to identify the feed fares this leg belongs to
 `
         },
-        effectiveFareLegIndex: {
+        feedFareLegIndex: {
             type: 'integer',
             description: `Position of the effective fare leg this itinerary leg belongs to within its feed fares:
 index into \`effectiveFareLegProducts\` of each \`FareOption\` of the feed fares
@@ -2003,7 +2017,9 @@ export const FareTransferRuleSchema = {
 
 export const FareTransferSchema = {
     type: 'object',
-    description: `The concept is derived from: https://gtfs.org/documentation/schedule/reference/#fare_transfer_rulestxt
+    description: `Deprecated, use \`Itinerary.feedFares\`.
+
+The concept is derived from: https://gtfs.org/documentation/schedule/reference/#fare_transfer_rulestxt
 
 Terminology:
   - **Leg**: An itinerary leg as described by the \`Leg\` type of this API description.
@@ -2013,27 +2029,58 @@ Terminology:
   - **B** is any *effective fare leg* following the first *effective fare leg* in this transfer
   - **AB** are all changes between *effective fare legs* contained in this transfer
 
-Each change between consecutive effective fare legs has its own fare transfer rule (\`rules[i]\` for the change from \`effectiveFareLegIndices[i]\` to \`effectiveFareLegIndices[i + 1]\`).
-The rules are used to derive the final set of products of the itinerary legs contained in this transfer:
-  - The rule of the first change decides about the first effective fare leg: A_AB and A_AB_B need a product for it, AB doesn't.
-  - Each change needs its transfer products (AB, \`transferProducts[i]\`), which can be empty (= free).
-  - A_AB_B additionally needs a product for the effective fare leg after the change. With A_AB and AB, the effective fare leg after the change is covered by the transfer.
+The fare transfer rule is used to derive the final set of products of the itinerary legs contained in this transfer:
+  - A_AB means that any product from the first effective fare leg combined with the product attached to the transfer itself (AB) which can be empty (= free). Note that all subsequent effective fare leg products need to be ignored in this case.
+  - A_AB_B mean that a product for each effective fare leg needs to be purchased in a addition to the product attached to the transfer itself (AB) which can be empty (= free)
+  - AB only the transfer product itself has to be purchased. Note that all fare products attached to the contained effective fare legs need to be ignored in this case.
 
-An itinerary \`Leg\` references its feed fares and the position of its effective fare leg in it.
+An itinerary \`Leg\` references the index of the fare transfer and the index of the effective fare leg in this transfer it belongs to.
 `,
-    required: ['effectiveFareLegIndices'],
+    required: ['effectiveFareLegProducts'],
     properties: {
-        rules: {
-            description: `One fare transfer rule per change: \`rules[i]\` applies to the change from \`effectiveFareLegIndices[i]\` to \`effectiveFareLegIndices[i + 1]\`.
-Not set for a single effective fare leg without transfer.
+        rule: {
+            '$ref': '#/components/schemas/FareTransferRule'
+        },
+        transferProducts: {
+            type: 'array',
+            items: {
+                '$ref': '#/components/schemas/FareProduct'
+            }
+        },
+        effectiveFareLegProducts: {
+            description: `Lists all valid fare products for the effective fare legs.
+This is an \`array<array<FareProduct>>\` where the inner array
+lists all possible fare products that would cover this effective fare leg.
+Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
+You can see the outer array as AND (you need one ticket for each effective fare leg (\`A_AB_B\`), the first effective fare leg (\`A_AB\`) or no fare leg at all but only the transfer product (\`AB\`)
+and the inner array as OR (you can choose which ticket to buy)
 `,
             type: 'array',
             items: {
-                '$ref': '#/components/schemas/FareTransferRule'
+                type: 'array',
+                items: {
+                    type: 'array',
+                    items: {
+                        '$ref': '#/components/schemas/FareProduct'
+                    }
+                }
             }
-        },
+        }
+    }
+} as const;
+
+export const FeedFareTransferSchema = {
+    type: 'object',
+    description: `Experimental (format might change). A fare transfer of a \`FareOption\`: consecutive effective fare legs of one feed
+priced together according to the feed's fare transfer rules (https://gtfs.org/documentation/schedule/reference/#fare_transfer_rulestxt).
+A single effective fare leg without transfer is a fare transfer with one effective fare leg and no transfer products.
+The effective fare legs that need no product of their own are listed in \`FareOption.coveredFareLegs\`.
+`,
+    required: ['transferProducts', 'effectiveFareLegIndices'],
+    properties: {
         transferProducts: {
-            description: `Transfer products per change: \`transferProducts[i]\` lists the products of \`rules[i]\` (empty = free).
+            description: `Transfer products per change: \`transferProducts[i]\` lists the products for the change
+from \`effectiveFareLegIndices[i]\` to \`effectiveFareLegIndices[i + 1]\` (empty = free).
 `,
             type: 'array',
             items: {
@@ -2044,7 +2091,7 @@ Not set for a single effective fare leg without transfer.
             }
         },
         effectiveFareLegIndices: {
-            description: `The effective fare legs covered by this transfer, in order (see \`Leg.effectiveFareLegIndex\`).
+            description: `The effective fare legs covered by this transfer, in order (see \`Leg.feedFareLegIndex\`).
 `,
             type: 'array',
             items: {
@@ -2087,7 +2134,7 @@ Not set if no product has to be bought.
             }
         },
         unpricedFareLegs: {
-            description: `Effective fare legs (positions within the feed fares, see \`Leg.effectiveFareLegIndex\`)
+            description: `Effective fare legs (positions within the feed fares, see \`Leg.feedFareLegIndex\`)
 without a product for this profile. They are not included in \`totalAmount\`.
 `,
             type: 'array',
@@ -2104,7 +2151,7 @@ export const FareOptionSchema = {
 together with the combinations of rider category and fare media for which it is the cheapest.
 All options of the same feed cover the same effective fare legs in the same order.
 `,
-    required: ['profiles', 'fareTransfers', 'effectiveFareLegProducts'],
+    required: ['profiles', 'fareTransfers', 'effectiveFareLegProducts', 'coveredFareLegs'],
     properties: {
         profiles: {
             type: 'array',
@@ -2115,16 +2162,16 @@ All options of the same feed cover the same effective fare legs in the same orde
         fareTransfers: {
             type: 'array',
             items: {
-                '$ref': '#/components/schemas/FareTransfer'
+                '$ref': '#/components/schemas/FeedFareTransfer'
             }
         },
         effectiveFareLegProducts: {
             description: `Lists all valid fare products for the effective fare legs of the feed in this option
-(indexed by \`Leg.effectiveFareLegIndex\`).
+(indexed by \`Leg.feedFareLegIndex\`).
 This is an \`array<array<FareProduct>>\` where the inner array
 lists all possible fare products that would cover this effective fare leg.
 Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
-You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see \`FareTransfer.rules\`)
+You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see \`coveredFareLegs\`)
 and the inner array as OR (you can choose which ticket to buy)
 `,
             type: 'array',
@@ -2136,6 +2183,15 @@ and the inner array as OR (you can choose which ticket to buy)
                         '$ref': '#/components/schemas/FareProduct'
                     }
                 }
+            }
+        },
+        coveredFareLegs: {
+            description: `Effective fare legs (see \`Leg.feedFareLegIndex\`) that need no product of their own
+because their fare transfer covers them.
+`,
+            type: 'array',
+            items: {
+                type: 'integer'
             }
         }
     }
@@ -2375,6 +2431,15 @@ Pass it as \`itineraryId\` to \`refresh-itinerary\` endpoint for reconstruction 
             type: 'array',
             items: {
                 '$ref': '#/components/schemas/Leg'
+            }
+        },
+        fareTransfers: {
+            description: `Deprecated, use \`feedFares\`.
+Fare information for the default rider category and fare media (all feeds).
+`,
+            type: 'array',
+            items: {
+                '$ref': '#/components/schemas/FareTransfer'
             }
         },
         feedFares: {

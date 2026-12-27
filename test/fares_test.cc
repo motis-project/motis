@@ -81,7 +81,7 @@ leg_rapid_transit_card,leg_local_bus_card,,7200,1,0,prod_transfer
 )";
 
 std::vector<std::vector<std::string>> product_names(
-    api::FareOption const& o, api::FareTransfer const& t) {
+    api::FareOption const& o, api::FeedFareTransfer const& t) {
   auto names = std::vector<std::vector<std::string>>{};
   for (auto const i : t.effectiveFareLegIndices_) {
     auto& leg = names.emplace_back();
@@ -146,27 +146,44 @@ TEST(motis, routing_fares) {
   auto const& card = options[0];
   ASSERT_EQ(1U, card.fareTransfers_.size());
   auto const& t = card.fareTransfers_.front();
-  // One change (subway -> bus): one rule and one list of transfer products.
-  EXPECT_EQ(std::optional{std::vector{api::FareTransferRuleEnum::A_AB}},
-            t.rules_);
+  // One change (subway -> bus): one list of transfer products. A+AB: the
+  // subway needs its own product, the bus is covered by the transfer.
+  EXPECT_EQ(std::vector<std::int64_t>{1}, card.coveredFareLegs_);
   // The transfer covers effective fare legs 0 (subway) and 1 (bus).
   EXPECT_EQ((std::vector<std::int64_t>{0, 1}), t.effectiveFareLegIndices_);
   EXPECT_EQ(
       (std::vector<std::vector<std::string>>{{"Subway Card"}, {"Bus Card"}}),
       product_names(card, t));
-  ASSERT_TRUE(t.transferProducts_.has_value());
-  ASSERT_EQ(1U, t.transferProducts_->size());
-  ASSERT_EQ(1U, t.transferProducts_->front().size());
-  EXPECT_EQ("Transfer", t.transferProducts_->front().front().name_);
+  ASSERT_EQ(1U, t.transferProducts_.size());
+  ASSERT_EQ(1U, t.transferProducts_.front().size());
+  EXPECT_EQ("Transfer", t.transferProducts_.front().front().name_);
   EXPECT_DOUBLE_EQ(2.9, card.effectiveFareLegProducts_[0][0][0].amount_);
-  EXPECT_DOUBLE_EQ(0.5, t.transferProducts_->front().front().amount_);
+  EXPECT_DOUBLE_EQ(0.5, t.transferProducts_.front().front().amount_);
   EXPECT_EQ("USD", card.effectiveFareLegProducts_[0][0][0].currency_);
 
   // Both legs belong to feed fares 0: effective fare legs 0 (subway) and 1
   // (bus), the same positions in every option.
   EXPECT_EQ(std::optional<std::int64_t>{0}, subway.feedFaresIndex_);
-  EXPECT_EQ(std::optional<std::int64_t>{0}, subway.effectiveFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, subway.feedFareLegIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{0}, bus.feedFaresIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{1}, bus.feedFareLegIndex_);
+
+  // Deprecated fields (API v2.11.4): the default profile's fare transfers of
+  // all feeds, here the card transfer (A+AB with the transfer product). Legs
+  // reference their transfer and their position inside it.
+  ASSERT_TRUE(it.fareTransfers_.has_value());
+  ASSERT_EQ(1U, it.fareTransfers_->size());
+  auto const& legacy = it.fareTransfers_->front();
+  EXPECT_EQ(std::optional{api::FareTransferRuleEnum::A_AB}, legacy.rule_);
+  ASSERT_TRUE(legacy.transferProducts_.has_value());
+  ASSERT_EQ(1U, legacy.transferProducts_->size());
+  EXPECT_EQ("Transfer", legacy.transferProducts_->front().name_);
+  ASSERT_EQ(2U, legacy.effectiveFareLegProducts_.size());
+  EXPECT_EQ("Subway Card", legacy.effectiveFareLegProducts_[0][0][0].name_);
+  EXPECT_EQ("Bus Card", legacy.effectiveFareLegProducts_[1][0][0].name_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, subway.fareTransferIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, subway.effectiveFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, bus.fareTransferIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{1}, bus.effectiveFareLegIndex_);
 
   // Option 0 is the cheapest for the default traveler and CharlieCard holders.
@@ -191,8 +208,9 @@ TEST(motis, routing_fares) {
   EXPECT_EQ(std::optional<std::string>{"Cash"},
             cash.profiles_[0].media_->fareMediaName_);
   ASSERT_EQ(2U, cash.fareTransfers_.size());
-  EXPECT_FALSE(cash.fareTransfers_[0].rules_.has_value());
-  EXPECT_FALSE(cash.fareTransfers_[1].rules_.has_value());
+  EXPECT_TRUE(cash.fareTransfers_[0].transferProducts_.empty());
+  EXPECT_TRUE(cash.fareTransfers_[1].transferProducts_.empty());
+  EXPECT_TRUE(cash.coveredFareLegs_.empty());
   EXPECT_EQ(std::vector<std::int64_t>{0},
             cash.fareTransfers_[0].effectiveFareLegIndices_);
   EXPECT_EQ(std::vector<std::int64_t>{1},
@@ -229,6 +247,7 @@ TEST(motis, routing_fares) {
   query.withFares_ = true;
   auto const re = refresh(query.to_url("?"));
   EXPECT_EQ(it.feedFares_, re.feedFares_);
+  EXPECT_EQ(it.fareTransfers_, re.fareTransfers_);
   auto re_transit = std::vector<api::Leg const*>{};
   for (auto const& l : re.legs_) {
     if (l.tripId_.has_value()) {
@@ -237,14 +256,20 @@ TEST(motis, routing_fares) {
   }
   ASSERT_EQ(2U, re_transit.size());
   EXPECT_EQ(subway.feedFaresIndex_, re_transit[0]->feedFaresIndex_);
+  EXPECT_EQ(subway.feedFareLegIndex_, re_transit[0]->feedFareLegIndex_);
+  EXPECT_EQ(subway.fareTransferIndex_, re_transit[0]->fareTransferIndex_);
   EXPECT_EQ(subway.effectiveFareLegIndex_,
             re_transit[0]->effectiveFareLegIndex_);
   EXPECT_EQ(bus.feedFaresIndex_, re_transit[1]->feedFaresIndex_);
+  EXPECT_EQ(bus.feedFareLegIndex_, re_transit[1]->feedFareLegIndex_);
+  EXPECT_EQ(bus.fareTransferIndex_, re_transit[1]->fareTransferIndex_);
   EXPECT_EQ(bus.effectiveFareLegIndex_, re_transit[1]->effectiveFareLegIndex_);
 
   // Without withFares, the reconstructed itinerary has no fare information.
   query.withFares_ = false;
-  EXPECT_FALSE(refresh(query.to_url("?")).feedFares_.has_value());
+  auto const without_fares = refresh(query.to_url("?"));
+  EXPECT_FALSE(without_fares.feedFares_.has_value());
+  EXPECT_FALSE(without_fares.fareTransfers_.has_value());
 }
 
 namespace {
@@ -408,8 +433,17 @@ TEST(motis, routing_fares_two_feeds) {
   }
   ASSERT_EQ(2U, transit.size());
   EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->feedFaresIndex_);
-  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->effectiveFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->feedFareLegIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{1}, transit[1]->feedFaresIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[1]->feedFareLegIndex_);
+
+  // Deprecated fields: the fare transfers of both feeds in one list, the bus
+  // leg's transfer after the subway leg's.
+  ASSERT_TRUE(it.fareTransfers_.has_value());
+  EXPECT_EQ(2U, it.fareTransfers_->size());
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->fareTransferIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->effectiveFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{1}, transit[1]->fareTransferIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{0}, transit[1]->effectiveFareLegIndex_);
 }
 

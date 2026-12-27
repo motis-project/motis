@@ -1130,12 +1130,17 @@ api::Itinerary reconstruct_itinerary(
       auto const x = get_fare_indices(fares.feed_fares_, j.legs_[k]);
       for (auto o = 0U; o != legs[i].output_.size(); ++o) {
         auto& l = itinerary.legs_[first_output[i] + o];
-        l.feedFaresIndex_ =
-            x.transform([](auto&& y) { return y.feed_fares_idx_; });
+        l.fareTransferIndex_ =
+            x.transform([](auto&& y) { return y.fare_transfer_idx_; });
         l.effectiveFareLegIndex_ =
             x.transform([](auto&& y) { return y.effective_fare_leg_idx_; });
+        l.feedFaresIndex_ =
+            x.transform([](auto&& y) { return y.feed_fares_idx_; });
+        l.feedFareLegIndex_ =
+            x.transform([](auto&& y) { return y.feed_fare_leg_idx_; });
       }
     }
+    itinerary.fareTransfers_ = std::move(fares.api_fare_transfers_);
     itinerary.feedFares_ = std::move(fares.api_feed_fares_);
   }
 

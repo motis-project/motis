@@ -4,8 +4,8 @@ import type {
 	FareOption,
 	FareProduct,
 	FareProfile,
-	FareTransfer,
 	FeedFares,
+	FeedFareTransfer,
 	Itinerary
 } from '@motis-project/motis-client';
 import { language, t } from '$lib/i18n/translation';
@@ -91,7 +91,7 @@ export const shownProducts = (
 
 export type FareLeg = {
 	option: FareOption;
-	transfer: FareTransfer;
+	transfer: FeedFareTransfer;
 	index: number;
 	position: number;
 };
@@ -104,10 +104,6 @@ export const fareLegOf = (option: FareOption, index: number): FareLeg | undefine
 
 export const legProducts = (option: FareOption, index: number): FareProduct[] =>
 	option.effectiveFareLegProducts[index].flat();
-
-export const coveredByTransfer = ({ transfer, position }: FareLeg): boolean =>
-	transfer.rules !== undefined &&
-	(position === 0 ? transfer.rules[0] === 'AB' : transfer.rules[position - 1] !== 'A_AB_B');
 
 const usedMedia = (p: FareProfile): { media: FareMedia[]; extra: FareMedia[] } => {
 	if (!p.media) {
@@ -124,7 +120,7 @@ export const fareCategories = (s: FeedFares): { names: string[]; initial: string
 	const option = s.options[0];
 	const products = [
 		...(option?.effectiveFareLegProducts.flat(2) ?? []),
-		...(option?.fareTransfers ?? []).flatMap((t) => (t.transferProducts ?? []).flat())
+		...(option?.fareTransfers ?? []).flatMap((t) => t.transferProducts.flat())
 	];
 	const all = [...products, ...s.options.flatMap((o) => o.profiles)].flatMap(
 		(x) => x.riderCategory ?? []
@@ -137,8 +133,8 @@ export const fareCategories = (s: FeedFares): { names: string[]; initial: string
 export const fareLegAgencies = (it: Itinerary, feed: number): string[] => {
 	const out: string[] = [];
 	for (const l of it.legs) {
-		if (l.feedFaresIndex === feed && l.effectiveFareLegIndex !== undefined) {
-			out[l.effectiveFareLegIndex] ||= l.agencyName ?? l.routeShortName ?? '';
+		if (l.feedFaresIndex === feed && l.feedFareLegIndex !== undefined) {
+			out[l.feedFareLegIndex] ||= l.agencyName ?? l.routeShortName ?? '';
 		}
 	}
 	return out;

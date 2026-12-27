@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { FareProduct, Leg } from '@motis-project/motis-client';
 	import LegFares from '$lib/LegFares.svelte';
-	import { applies, coveredByTransfer, legProducts, shownProducts } from '$lib/fares';
+	import { applies, legProducts, shownProducts } from '$lib/fares';
 	import type { FareSelection } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
 
@@ -29,11 +29,10 @@
 			own.some((p) => p.amount === 0 && applies(p, category, undefined)) ||
 			!first.some((p) => p.amount > 0 && applies(p, category, undefined));
 		const same =
-			prev?.feedFaresIndex === l.feedFaresIndex &&
-			prev?.effectiveFareLegIndex === l.effectiveFareLegIndex;
-		const covered = coveredByTransfer(fareLeg) && !freeAnyway;
+			prev?.feedFaresIndex === l.feedFaresIndex && prev?.feedFareLegIndex === l.feedFareLegIndex;
+		const covered = option.coveredFareLegs.includes(index) && !freeAnyway;
 		const atChange = !same && position !== 0;
-		const transferProducts = atChange ? (transfer.transferProducts?.[position - 1] ?? []) : [];
+		const transferProducts = atChange ? (transfer.transferProducts[position - 1] ?? []) : [];
 		const freeTransfer = atChange && transferProducts.length === 0 && covered;
 		const included = same || (position === 0 && covered);
 		const products = same || covered ? [] : own;

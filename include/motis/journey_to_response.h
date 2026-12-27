@@ -41,8 +41,10 @@ std::optional<std::vector<api::Alert>> get_alerts(
     std::optional<std::vector<std::string>> const& language);
 
 struct fare_indices {
-  std::int64_t feed_fares_idx_;
+  std::int64_t fare_transfer_idx_;
   std::int64_t effective_fare_leg_idx_;
+  std::int64_t feed_fares_idx_;
+  std::int64_t feed_fare_leg_idx_;
 };
 
 std::optional<fare_indices> get_fare_indices(
@@ -52,6 +54,7 @@ std::optional<fare_indices> get_fare_indices(
 struct fares_response {
   std::vector<nigiri::feed_fares> feed_fares_;
   std::vector<api::FeedFares> api_feed_fares_;
+  std::vector<api::FareTransfer> api_fare_transfers_;
 };
 
 fares_response get_fares(nigiri::timetable const&,
