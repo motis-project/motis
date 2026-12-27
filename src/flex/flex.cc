@@ -173,20 +173,15 @@ n::interval<n::day_idx_t> get_relevant_days(
       std::chrono::duration_cast<date::days>(n::routing::kMaxLookAhead +
                                              n::routing::kMaxTravelTime) +
       date::days{1};
-  auto const iv = std::visit(
-      utl::overloaded{[&](n::unixtime_t const t) {
-                        return n::interval{to_sys_days(t) - margin,
-                                           to_sys_days(t) + margin};
-                      },
-                      [&](n::interval<n::unixtime_t> const x) {
-                        return n::interval{to_sys_days(x.from_) - margin,
-                                           to_sys_days(x.to_) + margin};
-                      }},
-      start_time);
+  auto const iv = utl::visit(
+      start_time, [](n::unixtime_t const t) { return n::interval{t, t}; },
+      [](n::interval<n::unixtime_t> const x) { return x; });
   auto const tt_days = tt.internal_interval_days();
-  auto const from = std::clamp(iv.from_, tt_days.from_, tt_days.to_);
-  return n::interval{tt.day_idx(from),
-                     tt.day_idx(std::clamp(iv.to_, from, tt_days.to_))};
+  auto const from =
+      std::clamp(to_sys_days(iv.from_) - margin, tt_days.from_, tt_days.to_);
+  return n::interval{
+      tt.day_idx(from),
+      tt.day_idx(std::clamp(to_sys_days(iv.to_) + margin, from, tt_days.to_))};
 }
 
 template <typename Fn>
@@ -306,6 +301,28 @@ flex_routings_t get_flex_routings(
   }
 
   return routings;
+}
+
+std::optional<std::pair<n::flex_transport_idx_t, n::unixtime_t>>
+get_flex_transport(n::timetable const& tt,
+                   std::vector<mode_payload> const& ids,
+                   n::stop_idx_t const stop,
+                   n::unixtime_t const t) {
+  auto ret = std::optional<std::pair<n::flex_transport_idx_t, n::unixtime_t>>{};
+  auto latest_start = n::unixtime_t::min();
+  for (auto const d : get_relevant_days(tt, t)) {
+    for (auto const id : ids) {
+      auto const x = id.get_flex_transport();
+      auto const w = tt.flex_transport_stop_time_windows_[x][stop];
+      auto const start = tt.to_unixtime(d, w.from_);
+      if (latest_start < start && start <= t && t < tt.to_unixtime(d, w.to_) &&
+          tt.bitfields_[tt.flex_transport_traffic_days_[x]].test(to_idx(d))) {
+        ret = std::pair{x, tt.to_unixtime(d)};
+        latest_start = start;
+      }
+    }
+  }
+  return ret;
 }
 
 bool is_in_flex_stop(n::timetable const& tt,

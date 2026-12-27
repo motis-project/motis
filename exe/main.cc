@@ -1,8 +1,6 @@
 #include <cctype>
-#include <cstdio>
 #include <filesystem>
 #include <iostream>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -13,6 +11,7 @@
 
 #include "utl/progress_tracker.h"
 #include "utl/to_vec.h"
+#include "utl/verify.h"
 
 #include "nigiri/rt/util.h"
 
@@ -24,12 +23,6 @@
 #include "motis/server.h"
 
 #include "./flags.h"
-
-#if defined(_WIN32)
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
 
 #if defined(MOTIS_USE_MIMALLOC) && defined(_WIN32)
 #include "mimalloc-new-delete.h"
@@ -49,16 +42,6 @@ int batch(int, char**);
 int compare(int, char**);
 int extract(int, char**);
 int params(int, char**);
-
-namespace {
-bool stdout_is_terminal() {
-#if defined(_WIN32)
-  return _isatty(_fileno(stdout)) != 0;
-#else
-  return isatty(fileno(stdout)) != 0;
-#endif
-}
-}  // namespace
 }  // namespace motis
 
 using namespace motis;
@@ -192,11 +175,11 @@ int main(int ac, char** av) {
             ("progress",
              boost::program_options::value(&progress)->default_value(progress),
              "How to display the import progress:\n"
-             "  - auto: progress bars if stdout is a terminal, plain text "
+             "  - auto: \tprogress bars if stdout is a terminal, plain text "
              "otherwise\n"
-             "  - bars: progress bars (also when redirected, e.g. for "
+             "  - bars: \tprogress bars (also when redirected, e.g. for "
              "`tail -f`)\n"
-             "  - plain: plain text lines, no control characters\n");
+             "  - plain: \tplain text lines, no control characters\n");
         auto vm = parse_opt(ac, av, desc);
         if (vm.count("help")) {
           std::cout << desc << "\n";
@@ -204,26 +187,26 @@ int main(int ac, char** av) {
           break;
         }
 
-        if (progress != "auto" && progress != "bars" && progress != "plain") {
-          throw std::runtime_error{
-              fmt::format("invalid value for --progress: {} (expected auto, "
-                          "bars or plain)",
-                          progress)};
-        }
-        auto const plain_progress =
-            progress == "plain" ||
-            (progress == "auto" && !stdout_is_terminal());
+        auto const mode = [&]() {
+          switch (cista::hash(progress)) {
+            case cista::hash("auto"): return utl::progress_mode::kAuto;
+            case cista::hash("bars"): return utl::progress_mode::kBars;
+            case cista::hash("plain"): return utl::progress_mode::kPlain;
+          }
+          throw utl::fail(
+              "invalid --progress value {} (expected auto, bars or plain)",
+              progress);
+        }();
 
         c = config::read(config_path);
         if ((return_value = set_log_level(c))) {
           break;
         }
         auto const bars =
-            utl::global_progress_bars{plain_progress, data_path / "timing.txt"};
+            utl::global_progress_bars{mode, data_path / "timing.txt"};
         import(
             c, std::move(data_path),
-            filter_tasks.empty() ? std::nullopt : std::optional{filter_tasks},
-            plain_progress);
+            filter_tasks.empty() ? std::nullopt : std::optional{filter_tasks});
         return_value = 0;
       } catch (std::exception const& e) {
         fmt::println("unable to import: {}", e.what());

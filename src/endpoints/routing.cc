@@ -670,7 +670,11 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
         arrive_by ? std::nullopt : std::optional{time},
         arrive_by ? std::optional{time} : std::nullopt, max_matching_distance,
         osr_params, cache, *blocked, api_version, detailed_legs, max);
-    if (itinerary.legs_.empty()) {
+    if (itinerary.legs_.empty() ||
+        (out.get_mode() == api::ModeEnum::FLEX &&
+         utl::none_of(itinerary.legs_, [](api::Leg const& l) {
+           return l.mode_ == api::ModeEnum::FLEX;
+         }))) {
       return false;
     }
     auto const duration = std::chrono::duration_cast<n::duration_t>(
@@ -708,7 +712,7 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
             flex::prepare_sharing_data(*tt_, *w_, *l_, pl_, *fa_, matches_,
                                        ids.front(), ids.front().get_dir(), frd);
         route_with_profile(flex::flex_output{
-            *w_, pl_, matches_, ae_, tz_, *tags_, *tt_, rtt, *fa_, ids.front(),
+            *w_, pl_, matches_, ae_, tz_, *tags_, *tt_, rtt, *fa_, ids,
             frd.additional_nodes_, std::move(sharing)});
       }
     } else if (m == api::ModeEnum::CAR || m == api::ModeEnum::HGV ||

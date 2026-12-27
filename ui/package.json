@@ -13,7 +13,7 @@
 		"check:watch": "svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint",
 		"lint:fix": "prettier --write . && eslint --fix",
-		"test:integration": "playwright test",
+		"test:integration": "pnpm -r build && playwright test",
 		"test:unit": "vitest run",
 		"update-sprite": "spreet sprite --sdf static/sprite_sdf && spreet --sdf --retina sprite static/sprite_sdf@2x",
 		"update-api": "pnpm --filter @motis-project/motis-client build"
