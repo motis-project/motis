@@ -2,8 +2,8 @@
 	import * as Select from '$lib/components/ui/select';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
 	import {
-		formatAmount,
 		formatList,
+		formatPrice,
 		mediaName,
 		type FareLine,
 		type FareOptionsBlock
@@ -28,11 +28,7 @@
 			: missing[0];
 
 	const price = (l: FareLine) =>
-		l.amount === undefined || !l.currency
-			? ''
-			: l.amount === 0
-				? t.free
-				: formatAmount(l.amount, l.currency);
+		l.amount === undefined || !l.currency ? '' : formatPrice(l.amount, l.currency);
 </script>
 
 {#snippet categorySelect(b: FareOptionsBlock, bi: number)}
@@ -58,41 +54,6 @@
 	{/if}
 {/snippet}
 
-{#snippet lineList(b: FareOptionsBlock, bi: number)}
-	<div class="flex flex-col gap-1 rounded-xl bg-muted p-2">
-		{#each b.lines as line, i (i)}
-			<button
-				type="button"
-				class="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-left text-sm"
-				class:ring-2={i === b.selected}
-				class:ring-blue-600={i === b.selected}
-				onclick={() => onSelect(bi, i)}
-			>
-				<span class="flex flex-wrap items-center gap-x-2">
-					<span class="flex flex-wrap gap-x-6">
-						{#each line.media as m (mediaName(m))}
-							<FareMediaLabel media={m} />
-						{:else}
-							{formatList(line.covered)}
-						{/each}
-					</span>
-					{#each line.extra as m (mediaName(m))}
-						<span class="inline-flex items-center gap-2">+ <FareMediaLabel media={m} /></span>
-					{/each}
-				</span>
-				<span class="shrink-0 tabular-nums">
-					{#if line.missing.length === 0}
-						<span class="font-bold">{price(line)}</span>
-					{:else}
-						{price(line)}
-						<span class="text-muted-foreground">+ {missingLabel(line.missing)}</span>
-					{/if}
-				</span>
-			</button>
-		{/each}
-	</div>
-{/snippet}
-
 {#if blocks.some((b) => b.lines.length > 0)}
 	<div class="mt-8 border-t pt-6">
 		<div class="mb-3 flex items-center justify-between gap-4">
@@ -101,28 +62,59 @@
 				{@render categorySelect(blocks[0], 0)}
 			{/if}
 		</div>
-		{#if blocks.length === 1}
-			{@render lineList(blocks[0], 0)}
-		{:else}
-			<div class="flex flex-col gap-4">
-				{#each blocks as b, bi (bi)}
-					{#if b.lines.length > 0}
-						<div class="flex flex-col gap-1">
+		<div class="flex flex-col gap-4">
+			{#each blocks as b, bi (bi)}
+				{#if b.lines.length > 0}
+					<div class="flex flex-col gap-1">
+						{#if blocks.length > 1}
 							<div class="flex items-center justify-between gap-4 px-1">
 								<span class="min-w-0 truncate text-sm font-medium">{b.title}</span>
 								{@render categorySelect(b, bi)}
 							</div>
-							{@render lineList(b, bi)}
+						{/if}
+						<div class="flex flex-col gap-1 rounded-xl bg-muted p-2">
+							{#each b.lines as line, i (i)}
+								<button
+									type="button"
+									class="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-left text-sm"
+									class:ring-2={i === b.selected}
+									class:ring-blue-600={i === b.selected}
+									onclick={() => onSelect(bi, i)}
+								>
+									<span class="flex flex-wrap items-center gap-x-2">
+										<span class="flex flex-wrap gap-x-6">
+											{#each line.media as m (mediaName(m))}
+												<FareMediaLabel media={m} />
+											{:else}
+												{formatList(line.covered)}
+											{/each}
+										</span>
+										{#each line.extra as m (mediaName(m))}
+											<span class="inline-flex items-center gap-2">
+												+ <FareMediaLabel media={m} />
+											</span>
+										{/each}
+									</span>
+									<span class="shrink-0 tabular-nums">
+										{#if line.missing.length === 0}
+											<span class="font-bold">{price(line)}</span>
+										{:else}
+											{price(line)}
+											<span class="text-muted-foreground">+ {missingLabel(line.missing)}</span>
+										{/if}
+									</span>
+								</button>
+							{/each}
 						</div>
-					{/if}
-				{/each}
-				{#if total}
-					<div class="flex items-center justify-between gap-4 px-3 text-sm">
-						<span class="font-bold">{t.fareTotal}</span>
-						<span class="font-bold tabular-nums">{total}</span>
 					</div>
 				{/if}
-			</div>
-		{/if}
+			{/each}
+			{#if total}
+				<div class="flex items-center justify-between gap-4 px-3 text-sm">
+					<span class="font-bold">{t.fareTotal}</span>
+					<span class="font-bold tabular-nums">{total}</span>
+				</div>
+			{/if}
+		</div>
 	</div>
 {/if}

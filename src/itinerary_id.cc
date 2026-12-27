@@ -1127,17 +1127,16 @@ api::Itinerary reconstruct_itinerary(
     }
     auto fares = get_fares(stop_times_ep.tt_, rt.rtt_.get(), j);
     for (auto const [k, i] : utl::enumerate(transit_legs)) {
-      auto const x = get_fare_indices(fares.transfers_, j.legs_[k]);
+      auto const x = get_fare_indices(fares.fare_systems_, j.legs_[k]);
       for (auto o = 0U; o != legs[i].output_.size(); ++o) {
         auto& l = itinerary.legs_[first_output[i] + o];
-        l.fareTransferIndex_ =
-            x.transform([](auto&& y) { return y.transfer_idx_; });
+        l.fareSystemIndex_ =
+            x.transform([](auto&& y) { return y.fare_system_idx_; });
         l.effectiveFareLegIndex_ =
             x.transform([](auto&& y) { return y.effective_fare_leg_idx_; });
       }
     }
-    itinerary.fareTransfers_ = std::move(fares.fare_transfers_);
-    itinerary.fareOptions_ = std::move(fares.fare_options_);
+    itinerary.fareSystems_ = std::move(fares.api_fare_systems_);
   }
 
   // === Propagate timezone from the nearest transit stop. ===

@@ -10,15 +10,7 @@
 		Accessibility,
 		ExternalLink
 	} from '@lucide/svelte';
-	import type {
-		FareProduct,
-		FareTransfer,
-		Itinerary,
-		Leg,
-		Mode,
-		Place,
-		StepInstruction
-	} from '@motis-project/motis-client';
+	import type { Itinerary, Leg, Mode, Place, StepInstruction } from '@motis-project/motis-client';
 	import Time from '$lib/Time.svelte';
 	import DaySeparator from '$lib/DaySeparator.svelte';
 	import ReservationRequired from '$lib/ReservationRequired.svelte';
@@ -28,21 +20,8 @@
 	import Route from '$lib/Route.svelte';
 	import Alerts from '$lib/Alerts.svelte';
 	import FareOptions from '$lib/FareOptions.svelte';
-	import LegFares from '$lib/LegFares.svelte';
-	import {
-		combinedTransfers,
-		fareBlocks,
-		fareCategories,
-		fareLegBlock,
-		fareLines,
-		formatList,
-		formatSums,
-		isPaidFareLeg,
-		matchesCategory,
-		mediaName,
-		shownProducts,
-		type FareOptionsBlock
-	} from '$lib/fares';
+	import LegTicketInfo from '$lib/LegTicketInfo.svelte';
+	import { FareSelection } from '$lib/fareSelection.svelte';
 	import { getModeName } from '$lib/getModeName';
 	import { language, t } from '$lib/i18n/translation';
 	import { isRealtime, onClickStop, onClickTrip } from '$lib/utils';
@@ -52,104 +31,12 @@
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	const {
-		itinerary: original
+		itinerary
 	}: {
 		itinerary: Itinerary;
 	} = $props();
 
-	const fareBlockList = $derived(fareBlocks(original));
-	let selectedFareLines = $state<number[]>([]);
-	let fareCategoryList = $state<(string | undefined)[]>([]);
-	$effect(() => {
-		const blocks = fareBlocks(original);
-		selectedFareLines = blocks.length === 0 ? [0] : blocks.map(() => 0);
-		fareCategoryList =
-			blocks.length === 0
-				? [fareCategories(original).initial]
-				: blocks.map((b) => b.initialCategory);
-	});
-	const fareOptionBlocks = $derived.by((): FareOptionsBlock[] => {
-		if (fareBlockList.length === 0) {
-			const { names, initial } = fareCategories(original);
-			return [
-				{
-					title: undefined,
-					lines: fareLines(original, fareCategoryList[0], initial),
-					selected: selectedFareLines[0] ?? 0,
-					category: fareCategoryList[0],
-					categories: names
-				}
-			];
-		}
-		return fareBlockList.map((b, i) => ({
-			title: formatList(b.agencies),
-			lines: fareLines(original, fareCategoryList[i], b.initialCategory, b.indices[0]),
-			selected: selectedFareLines[i] ?? 0,
-			category: fareCategoryList[i],
-			categories: b.categories
-		}));
-	});
-	const selectedLines = $derived(fareOptionBlocks.map((b) => b.lines[b.selected]));
-	const fareLegBlocks = $derived(fareLegBlock(original, fareBlockList));
-	const fareTotal = $derived.by(() => {
-		const picks = selectedLines.filter((_, i) => fareOptionBlocks[i].lines.length > 0);
-		if (fareBlockList.length === 0 || picks.length === 0) {
-			return undefined;
-		}
-		if (picks.some((l) => l?.amount === undefined)) {
-			return undefined;
-		}
-		return formatSums(picks.map((l) => ({ amount: l!.amount, currency: l!.currency })));
-	});
-
-	const fareLegPositions = (transfers: FareTransfer[]) =>
-		transfers.flatMap((t, i) => t.effectiveFareLegProducts.map((_, j) => [i, j]));
-
-	const selectedTransfers = $derived.by((): FareTransfer[] | undefined => {
-		if (fareBlockList.length !== 0) {
-			return combinedTransfers(original, fareBlockList, selectedLines);
-		}
-		const option = selectedLines[0]?.option ?? 0;
-		return option === 0 ? undefined : original.fareOptions?.[option]?.fareTransfers;
-	});
-
-	const itinerary = $derived.by((): Itinerary => {
-		const transfers = selectedTransfers;
-		if (!transfers || !original.fareTransfers) {
-			return original;
-		}
-		const from = fareLegPositions(original.fareTransfers);
-		const to = fareLegPositions(transfers);
-		return {
-			...original,
-			fareTransfers: transfers,
-			legs: original.legs.map((l) => {
-				const p = from.findIndex(
-					([i, j]) => i === l.fareTransferIndex && j === l.effectiveFareLegIndex
-				);
-				return p === -1
-					? l
-					: { ...l, fareTransferIndex: to[p][0], effectiveFareLegIndex: to[p][1] };
-			})
-		};
-	});
-
-	const legBlock = (l: Leg): number => {
-		if (fareBlockList.length === 0) {
-			return 0;
-		}
-		const transfers = itinerary.fareTransfers ?? [];
-		let pos = l.effectiveFareLegIndex ?? 0;
-		for (let i = 0; i < (l.fareTransferIndex ?? 0); ++i) {
-			pos += transfers[i].effectiveFareLegProducts.length;
-		}
-		return fareLegBlocks[pos] ?? -1;
-	};
-	const legCategory = (l: Leg) => fareCategoryList[legBlock(l)];
-	const legMedia = (l: Leg) => {
-		const names = (selectedLines[legBlock(l)]?.media ?? []).map(mediaName);
-		return names.length === 0 ? undefined : names;
-	};
+	const fares = new FareSelection(() => itinerary);
 
 	const isTransitLeg = (l: Leg) => !!l.displayName;
 	const isRelevantLeg = (l: Leg) => l.duration !== 0 || isTransitLeg(l);
@@ -218,11 +105,11 @@
 			alternatives: newAlternatives
 		};
 		const newLegs: Leg[] = [...altIngress, newTransit, ...altEgress];
-		const updated = [...original.legs];
+		const updated = [...legs];
 		updated.splice(ingressStart, egressEnd - ingressStart, ...newLegs);
 		pushState('', {
 			...page.state,
-			selectedItinerary: { ...original, legs: updated }
+			selectedItinerary: { ...itinerary, legs: updated }
 		});
 	};
 </script>
@@ -389,54 +276,6 @@
 			</div>
 		{/if}
 	</div>
-{/snippet}
-
-{#snippet ticketInfo(prevTransitLeg: Leg | undefined, l: Leg)}
-	{#if itinerary.fareTransfers != undefined && l.fareTransferIndex != undefined && l.effectiveFareLegIndex != undefined}
-		{@const fareTransfer = itinerary.fareTransfers[l.fareTransferIndex]}
-		{@const sameFareLeg =
-			prevTransitLeg !== undefined &&
-			prevTransitLeg.fareTransferIndex === l.fareTransferIndex &&
-			prevTransitLeg.effectiveFareLegIndex === l.effectiveFareLegIndex}
-		{@const first = l.effectiveFareLegIndex === 0}
-		{@const fareCategory = legCategory(l)}
-		{@const fareMedia = legMedia(l)}
-		{@const own = fareTransfer.effectiveFareLegProducts[l.effectiveFareLegIndex].flat()}
-		{@const freeAnyway =
-			own.some((p) => p.amount === 0 && matchesCategory(p, fareCategory)) ||
-			!fareTransfer.effectiveFareLegProducts[0]
-				.flat()
-				.some((p) => p.amount > 0 && matchesCategory(p, fareCategory))}
-		{@const atChange = !sameFareLeg && !first}
-		{@const transferProducts = atChange
-			? (fareTransfer.transferProducts?.[l.effectiveFareLegIndex - 1] ?? [])
-			: []}
-		{@const coveredByTransfer =
-			fareTransfer.rules !== undefined && !isPaidFareLeg(fareTransfer, l.effectiveFareLegIndex)}
-		{@const freeTransfer =
-			atChange && transferProducts.length === 0 && coveredByTransfer && !freeAnyway}
-		{@const included = sameFareLeg || (fareTransfer.rules?.[0] === 'AB' && first && !freeAnyway)}
-		{@const products = included || (coveredByTransfer && !freeAnyway) ? [] : own}
-		{@const visible = (list: FareProduct[]) =>
-			shownProducts(list, fareCategory, fareMedia).length > 0}
-		{#if included || visible(products) || visible(transferProducts) || freeTransfer}
-			<div class="pr-6 my-8 flex flex-col gap-2">
-				{#if included}
-					<span class="text-xs font-bold">{t.includedInTicket}</span>
-				{:else}
-					<LegFares
-						{products}
-						{transferProducts}
-						freeTransferProducts={freeTransfer
-							? fareTransfer.effectiveFareLegProducts[0].flat()
-							: undefined}
-						category={fareCategory}
-						allowedMedia={fareMedia}
-					/>
-				{/if}
-			</div>
-		{/if}
-	{/if}
 {/snippet}
 
 <div class="text-lg max-w-full">
@@ -616,7 +455,7 @@
 						<span class="ml-1">{t.unscheduledTrip}</span>
 					</div>
 				{/if}
-				{@render ticketInfo(prevTransitLeg, l)}
+				<LegTicketInfo {fares} {prevTransitLeg} leg={l} />
 				{#if l.intermediateStops?.length === 0}
 					<div class="py-10 pl-4 md:pl-4 flex items-center text-muted-foreground">
 						{t.tripIntermediateStops(0)} ({formatDurationSec(l.duration)})
@@ -729,15 +568,12 @@
 			)}
 		</div>
 	</div>
-	{#if itinerary.fareOptions}
+	{#if itinerary.fareSystems}
 		<FareOptions
-			blocks={fareOptionBlocks}
-			total={fareTotal}
-			onCategory={(b, c) => {
-				fareCategoryList[b] = c;
-				selectedFareLines[b] = 0;
-			}}
-			onSelect={(b, i) => (selectedFareLines[b] = i)}
+			blocks={fares.blocks}
+			total={fares.total}
+			onCategory={fares.setCategory}
+			onSelect={fares.select}
 		/>
 	{/if}
 </div>

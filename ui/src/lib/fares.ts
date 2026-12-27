@@ -4,19 +4,17 @@ import type {
 	FareOption,
 	FareProduct,
 	FareProfile,
+	FareSystem,
 	FareTransfer,
-	Itinerary,
-	RiderCategory
+	Itinerary
 } from '@motis-project/motis-client';
-import { language } from '$lib/i18n/translation';
+import { language, t } from '$lib/i18n/translation';
 
 export const formatAmount = (amount: number, currency: string): string =>
-	new Intl.NumberFormat(language, { style: 'currency', currency })
-		.format(amount)
-		.replace('-', '\u2212');
+	new Intl.NumberFormat(language, { style: 'currency', currency }).format(amount).replace('-', '−');
 
-export const formatTotal = (p: FareProfile): string | undefined =>
-	p.totalAmount !== undefined && p.currency ? formatAmount(p.totalAmount, p.currency) : undefined;
+export const formatPrice = (amount: number, currency: string): string =>
+	amount === 0 ? t.free : formatAmount(amount, currency);
 
 export const formatSums = (
 	parts: { amount: number | undefined; currency: string | undefined }[]
@@ -32,19 +30,14 @@ export const formatSums = (
 		: [...sums].map(([currency, amount]) => formatAmount(amount, currency)).join(' + ');
 };
 
+export const formatList = (items: string[]): string =>
+	new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(items);
+
 export const defaultFare = (it: Itinerary): string | undefined => {
-	const first = it.fareOptions?.[0];
-	const p = first?.profiles[0];
-	if (!p) {
-		return undefined;
-	}
-	if (p.totalAmount !== undefined) {
-		return formatTotal(p);
-	}
-	const parts = first.profiles.filter((x) => x.fareTransferIndices && !x.riderCategory && !x.media);
-	return parts.length === 0 || parts.some((x) => x.totalAmount === undefined)
+	const defaults = (it.fareSystems ?? []).map((s) => s.options[0]?.profiles[0]);
+	return defaults.length === 0 || defaults.some((p) => p?.totalAmount === undefined)
 		? undefined
-		: formatSums(parts.map((x) => ({ amount: x.totalAmount, currency: x.currency })));
+		: formatSums(defaults.map((p) => ({ amount: p!.totalAmount, currency: p!.currency })));
 };
 
 export const mediaIcon = (m: FareMedia) => {
@@ -64,157 +57,92 @@ export const mediaIcon = (m: FareMedia) => {
 
 export const mediaName = (m: FareMedia): string => m.fareMediaName ?? m.fareMediaType;
 
-export const matchesCategory = (
-	x: { riderCategory?: RiderCategory },
-	category: string | undefined
+export const unique = <T>(xs: T[], key: (x: T) => unknown = (x) => x): T[] =>
+	xs.filter((x, i) => xs.findIndex((y) => key(y) === key(x)) === i);
+
+export const applies = (
+	q: FareProduct,
+	category: string | undefined,
+	media: string[] | undefined
 ): boolean =>
-	category === undefined ||
-	x.riderCategory === undefined ||
-	x.riderCategory.riderCategoryName === category;
+	(category === undefined || !q.riderCategory || q.riderCategory.riderCategoryName === category) &&
+	(media === undefined ||
+		!q.media ||
+		q.media.fareMediaType === 'NONE' ||
+		media.includes(mediaName(q.media)));
 
 export const shownProducts = (
 	products: FareProduct[],
 	category: string | undefined,
-	allowedMedia: string[] | undefined
+	media: string[] | undefined
 ): FareProduct[] => {
-	const ofCategory = products.filter((p) => matchesCategory(p, category));
-	const allowed = ofCategory.filter(
-		(p) => !p.media || allowedMedia === undefined || allowedMedia.includes(mediaName(p.media))
+	const ok = products.filter((q) => applies(q, category, media));
+	const allowed = ok.filter(
+		(q) =>
+			!q.media ||
+			q.media.fareMediaType !== 'NONE' ||
+			media === undefined ||
+			media.includes(mediaName(q.media))
 	);
-	return ofCategory.filter(
-		(p) =>
-			allowed.includes(p) ||
-			(p.media?.fareMediaType === 'NONE' &&
-				!allowed.some((q) => q.name === p.name && q.amount <= p.amount))
+	return ok.filter(
+		(q) => allowed.includes(q) || !allowed.some((a) => a.name === q.name && a.amount <= q.amount)
 	);
 };
 
-const categoriesOf = (
-	transfers: FareTransfer[],
-	profiles: FareProfile[]
-): { names: string[]; initial: string | undefined } => {
-	const all: RiderCategory[] = [];
-	const add = (x: { riderCategory?: RiderCategory }) => {
-		if (x.riderCategory) {
-			all.push(x.riderCategory);
-		}
-	};
-	const addProducts = (products: FareProduct[]) => products.forEach(add);
-	for (const t of transfers) {
-		t.effectiveFareLegProducts.forEach((rules) => rules.forEach(addProducts));
-		(t.transferProducts ?? []).forEach(addProducts);
+export type FareLeg = {
+	option: FareOption;
+	transfer: FareTransfer;
+	index: number;
+	position: number;
+};
+
+export const fareLegOf = (option: FareOption, index: number): FareLeg | undefined => {
+	const transfer = option.fareTransfers.find((t) => t.effectiveFareLegIndices.includes(index));
+	const position = transfer?.effectiveFareLegIndices.indexOf(index) ?? -1;
+	return transfer && { option, transfer, index, position };
+};
+
+export const legProducts = (option: FareOption, index: number): FareProduct[] =>
+	option.effectiveFareLegProducts[index].flat();
+
+export const coveredByTransfer = ({ transfer, position }: FareLeg): boolean =>
+	transfer.rules !== undefined &&
+	(position === 0 ? transfer.rules[0] === 'AB' : transfer.rules[position - 1] !== 'A_AB_B');
+
+const usedMedia = (p: FareProfile): { media: FareMedia[]; extra: FareMedia[] } => {
+	if (!p.media) {
+		return { media: [], extra: [] };
 	}
-	profiles.forEach(add);
-	const names = [...new Set(all.map((c) => c.riderCategoryName))];
+	const used = p.usedMedia ?? [];
+	const extra = used.filter((m) => mediaName(m) !== mediaName(p.media!));
+	return extra.length < used.length || extra.length === 0
+		? { media: [p.media], extra }
+		: { media: extra, extra: [] };
+};
+
+export const fareCategories = (s: FareSystem): { names: string[]; initial: string | undefined } => {
+	const option = s.options[0];
+	const products = [
+		...(option?.effectiveFareLegProducts.flat(2) ?? []),
+		...(option?.fareTransfers ?? []).flatMap((t) => (t.transferProducts ?? []).flat())
+	];
+	const all = [...products, ...s.options.flatMap((o) => o.profiles)].flatMap(
+		(x) => x.riderCategory ?? []
+	);
+	const names = unique(all.map((c) => c.riderCategoryName));
 	const initial = all.find((c) => c.isDefaultFareCategory)?.riderCategoryName ?? names[0];
 	return { names, initial };
 };
 
-export const fareCategories = (it: Itinerary): { names: string[]; initial: string | undefined } =>
-	categoriesOf(
-		it.fareTransfers ?? [],
-		(it.fareOptions ?? []).flatMap((o) => o.profiles)
-	);
-
-export const isApplicable = (q: FareProduct, p: FareProfile): boolean => {
-	const rider =
-		!q.riderCategory ||
-		(p.riderCategory
-			? q.riderCategory.riderCategoryName === p.riderCategory.riderCategoryName
-			: q.riderCategory.isDefaultFareCategory);
-	const media =
-		!q.media ||
-		q.media.fareMediaType === 'NONE' ||
-		!p.media ||
-		mediaName(q.media) === mediaName(p.media);
-	return rider && media;
-};
-
-const covers = (p: FareProfile, i: number): boolean =>
-	p.fareTransferIndices === undefined || p.fareTransferIndices.includes(i);
-
-export const missingFareLegs = (o: FareOption, p: FareProfile): number[] => {
-	const out: number[] = [];
-	let pos = 0;
-	o.fareTransfers.forEach((t, i) => {
-		const products = t.effectiveFareLegProducts[0].flat();
-		if (
-			covers(p, i) &&
-			t.rules === undefined &&
-			products.length > 0 &&
-			!products.some((q) => isApplicable(q, p))
-		) {
-			out.push(pos);
-		}
-		pos += t.effectiveFareLegProducts.length;
-	});
-	return out;
-};
-
-const fareLegPositions = (o: FareOption, p: FareProfile): number[] => {
-	const out: number[] = [];
-	let pos = 0;
-	o.fareTransfers.forEach((t, i) => {
-		for (let j = 0; j !== t.effectiveFareLegProducts.length; ++j, ++pos) {
-			if (covers(p, i)) {
-				out.push(pos);
-			}
-		}
-	});
-	return out;
-};
-
-export const isPaidFareLeg = (t: FareTransfer, j: number): boolean =>
-	t.rules === undefined || (j === 0 ? t.rules[0] !== 'AB' : t.rules[j - 1] === 'A_AB_B');
-
-const paidProducts = (t: FareTransfer): FareProduct[][] => [
-	...t.effectiveFareLegProducts.filter((_, j) => isPaidFareLeg(t, j)).map((rules) => rules.flat()),
-	...(t.transferProducts ?? []).filter((products) => products.length > 0)
-];
-
-const paidMedia = (o: FareOption, p: FareProfile): { media: FareMedia[]; extra: FareMedia[] } => {
-	if (!p.media) {
-		return { media: [], extra: [] };
-	}
-	const own = (q: FareProduct) =>
-		q.media !== undefined && mediaName(q.media) === mediaName(p.media!);
-	let ownUsed = false;
-	const extra: FareMedia[] = [];
-	for (const products of o.fareTransfers.filter((_, i) => covers(p, i)).flatMap(paidProducts)) {
-		const applicable = products.filter((q) => isApplicable(q, p));
-		const min = Math.min(...applicable.map((q) => q.amount));
-		const cheapest = applicable.filter((q) => q.amount === min);
-		if (cheapest.some(own)) {
-			ownUsed = true;
-		} else if (cheapest.length > 0 && cheapest.every((q) => q.media)) {
-			const m = cheapest[0].media!;
-			if (!extra.some((x) => mediaName(x) === mediaName(m))) {
-				extra.push(m);
-			}
-		}
-	}
-	return ownUsed || extra.length === 0 ? { media: [p.media], extra } : { media: extra, extra: [] };
-};
-
-export const fareLegAgencies = (it: Itinerary): string[] => {
-	const offsets: number[] = [];
-	let n = 0;
-	for (const t of it.fareTransfers ?? []) {
-		offsets.push(n);
-		n += t.effectiveFareLegProducts.length;
-	}
-	const out: string[] = new Array(n).fill('');
+export const fareLegAgencies = (it: Itinerary, system: number): string[] => {
+	const out: string[] = [];
 	for (const l of it.legs) {
-		if (l.fareTransferIndex !== undefined && l.effectiveFareLegIndex !== undefined) {
-			const p = offsets[l.fareTransferIndex] + l.effectiveFareLegIndex;
-			out[p] ||= l.agencyName ?? l.routeShortName ?? '';
+		if (l.fareSystemIndex === system && l.effectiveFareLegIndex !== undefined) {
+			out[l.effectiveFareLegIndex] ||= l.agencyName ?? l.routeShortName ?? '';
 		}
 	}
 	return out;
 };
-
-export const formatList = (items: string[]): string =>
-	new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(items);
 
 export type FareLine = {
 	option: number;
@@ -224,36 +152,28 @@ export type FareLine = {
 	currency: string | undefined;
 	missing: string[];
 	covered: string[];
-	indices: number[] | undefined;
 };
 
 export const fareLines = (
 	it: Itinerary,
+	system: number,
 	category: string | undefined,
-	defaultCategory: string | undefined,
-	start?: number
+	defaultCategory: string | undefined
 ): FareLine[] => {
-	const agencies = fareLegAgencies(it);
+	const agencies = fareLegAgencies(it, system);
 	const lines: FareLine[] = [];
-	(it.fareOptions ?? []).forEach((o, i) => {
+	(it.fareSystems?.[system]?.options ?? []).forEach((o, i) => {
 		const profiles = o.profiles.filter(
-			(p) =>
-				p.fareTransferIndices?.[0] === start &&
-				(p.riderCategory?.riderCategoryName ?? defaultCategory) === category
+			(p) => (p.riderCategory?.riderCategoryName ?? defaultCategory) === category
 		);
 		for (const p of profiles.filter((p) => p.media || p.riderCategory || profiles.length === 1)) {
-			const missingLegs = missingFareLegs(o, p);
-			const missing = [...new Set(missingLegs.map((x) => agencies[x]).filter((x) => x))];
-			const positions = fareLegPositions(o, p);
-			const covered = [
-				...new Set(
-					agencies.filter((x, j) => x && positions.includes(j) && !missingLegs.includes(j))
-				)
-			];
+			const missingLegs = p.unpricedFareLegs ?? [];
+			const missing = unique(missingLegs.map((x) => agencies[x]).filter((x) => x));
+			const covered = unique(agencies.filter((x, j) => x && !missingLegs.includes(j)));
 			if (p.currency === undefined) {
 				continue;
 			}
-			const { media, extra } = paidMedia(o, p);
+			const { media, extra } = usedMedia(p);
 			const key = (media: FareMedia[]) => media.map(mediaName).join();
 			let line = lines.find(
 				(l) =>
@@ -271,99 +191,17 @@ export const fareLines = (
 					amount: p.totalAmount,
 					currency: p.currency,
 					missing,
-					covered,
-					indices: p.fareTransferIndices
+					covered
 				};
 				lines.push(line);
 			}
-			for (const m of media.filter((m) => !line.media.some((x) => mediaName(x) === mediaName(m)))) {
-				line.media.push(m);
-			}
+			line.media = unique([...line.media, ...media], mediaName);
 		}
 	});
 	const incomplete = (l: FareLine) => (l.missing.length > 0 ? 1 : 0);
 	return lines.sort(
 		(a, b) => incomplete(a) - incomplete(b) || (a.amount ?? Infinity) - (b.amount ?? Infinity)
 	);
-};
-
-export type FareBlock = {
-	indices: number[];
-	agencies: string[];
-	categories: string[];
-	initialCategory: string | undefined;
-};
-
-export const fareBlocks = (it: Itinerary): FareBlock[] => {
-	const first = it.fareOptions?.[0];
-	if (!first || !it.fareTransfers) {
-		return [];
-	}
-	const agencies = fareLegAgencies(it);
-	const byStart = new Map<number, number[]>();
-	for (const p of first.profiles) {
-		const x = p.fareTransferIndices;
-		if (x?.length && !byStart.has(x[0])) {
-			byStart.set(x[0], x);
-		}
-	}
-	return [...byStart.values()]
-		.sort((a, b) => a[0] - b[0])
-		.map((indices) => {
-			const profile = { fareTransferIndices: indices };
-			const positions = fareLegPositions(first, profile);
-			const { names, initial } = categoriesOf(
-				indices.map((i) => it.fareTransfers![i]),
-				(it.fareOptions ?? [])
-					.flatMap((o) => o.profiles)
-					.filter((p) => p.fareTransferIndices?.[0] === indices[0])
-			);
-			return {
-				indices,
-				agencies: [...new Set(positions.map((j) => agencies[j]).filter((x) => x))],
-				categories: names,
-				initialCategory: initial
-			};
-		});
-};
-
-export const combinedTransfers = (
-	it: Itinerary,
-	blocks: FareBlock[],
-	picks: (FareLine | undefined)[]
-): FareTransfer[] | undefined => {
-	const first = it.fareOptions?.[0];
-	if (!first) {
-		return undefined;
-	}
-	const out: FareTransfer[] = [];
-	for (let i = 0; i < first.fareTransfers.length;) {
-		const b = blocks.findIndex((x) => x.indices[0] === i);
-		const pick = b === -1 ? undefined : picks[b];
-		if (b !== -1 && pick?.indices && pick.option !== 0) {
-			const o = it.fareOptions![pick.option];
-			out.push(...pick.indices.map((j) => o.fareTransfers[j]));
-			i += blocks[b].indices.length;
-		} else {
-			out.push(first.fareTransfers[i]);
-			++i;
-		}
-	}
-	return out;
-};
-
-export const fareLegBlock = (it: Itinerary, blocks: FareBlock[]): number[] => {
-	const first = it.fareOptions?.[0];
-	if (!first) {
-		return [];
-	}
-	const out: number[] = [];
-	blocks.forEach((b, k) => {
-		for (const j of fareLegPositions(first, { fareTransferIndices: b.indices })) {
-			out[j] = k;
-		}
-	});
-	return out;
 };
 
 export type FareOptionsBlock = {

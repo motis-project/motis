@@ -2,7 +2,7 @@
 	import { ArrowLeftRight, ChevronDown, ChevronUp } from '@lucide/svelte';
 	import type { FareMedia, FareProduct } from '@motis-project/motis-client';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
-	import { formatAmount, mediaName, shownProducts } from '$lib/fares';
+	import { formatAmount, formatPrice, mediaName, shownProducts, unique } from '$lib/fares';
 	import { t } from '$lib/i18n/translation';
 
 	const {
@@ -35,14 +35,14 @@
 				out.push(g);
 			}
 			g.min = Math.min(g.min, p.amount);
-			const price = p.amount === 0 ? t.free : formatAmount(p.amount, p.currency);
+			const price = formatPrice(p.amount, p.currency);
 			let l = g.lines.find((x) => x.price === price);
 			if (!l) {
 				l = { media: [], price, amount: p.amount };
 				g.lines.push(l);
 			}
-			if (p.media && !l.media.some((m) => mediaName(m) === mediaName(p.media!))) {
-				l.media.push(p.media);
+			if (p.media) {
+				l.media = unique([...l.media, p.media], mediaName);
 			}
 		}
 		for (const g of out) {
@@ -58,15 +58,12 @@
 
 	const groups = $derived(group(products));
 	const transfers = $derived(group(transferProducts));
-	const freeTransferMedia = $derived.by(() => {
-		const media: FareMedia[] = [];
-		for (const p of shown(freeTransferProducts ?? [])) {
-			if (p.media && !media.some((m) => mediaName(m) === mediaName(p.media!))) {
-				media.push(p.media);
-			}
-		}
-		return media;
-	});
+	const freeTransferMedia = $derived(
+		unique(
+			shown(freeTransferProducts ?? []).flatMap((p) => (p.media ? [p.media] : [])),
+			mediaName
+		)
+	);
 	const hidden = $derived(groups.slice(1));
 	const currency = $derived(products[0]?.currency ?? 'USD');
 	const moreLabel = $derived.by(() => {

@@ -81,11 +81,12 @@ leg_rapid_transit_card,leg_local_bus_card,,7200,1,0,prod_transfer
 )";
 
 std::vector<std::vector<std::string>> product_names(
-    api::FareTransfer const& t) {
+    api::FareOption const& o, api::FareTransfer const& t) {
   auto names = std::vector<std::vector<std::string>>{};
-  for (auto const& rules : t.effectiveFareLegProducts_) {
+  for (auto const i : t.effectiveFareLegIndices_) {
     auto& leg = names.emplace_back();
-    for (auto const& products : rules) {
+    for (auto const& products :
+         o.effectiveFareLegProducts_.at(static_cast<std::size_t>(i))) {
       for (auto const& p : products) {
         leg.push_back(p.name_);
       }
@@ -131,41 +132,47 @@ TEST(motis, routing_fares) {
   auto const& subway = it.legs_[static_cast<std::size_t>(transit[0])];
   auto const& bus = it.legs_[static_cast<std::size_t>(transit[1])];
 
-  // fareTransfers lists the fare transfers of the default traveler, who takes
-  // the card transfer (2.90 + 0.50 = 3.40 < 2.40 + 1.70). Only the card
-  // products take part in the transfer, so the cash products are not listed
-  // as alternatives. Amounts are in currency units (not thousandths).
-  ASSERT_TRUE(it.fareTransfers_.has_value());
-  ASSERT_EQ(1U, it.fareTransfers_->size());
-  auto const& t = it.fareTransfers_->front();
+  // One fare system (one feed). Its options: one per grouping into fare
+  // transfers, with the combinations of rider category and fare media it is the
+  // cheapest for. Amounts are in currency units (not thousandths).
+  ASSERT_TRUE(it.fareSystems_.has_value());
+  ASSERT_EQ(1U, it.fareSystems_->size());
+  auto const& options = it.fareSystems_->front().options_;
+  ASSERT_EQ(2U, options.size());
+
+  // Option 0 is the default traveler's: the card transfer (2.90 + 0.50 = 3.40 <
+  // 2.40 + 1.70). Only the card products take part in the transfer, so the cash
+  // products are not listed as alternatives.
+  auto const& card = options[0];
+  ASSERT_EQ(1U, card.fareTransfers_.size());
+  auto const& t = card.fareTransfers_.front();
   // One change (subway -> bus): one rule and one list of transfer products.
   EXPECT_EQ(std::optional{std::vector{api::FareTransferRuleEnum::A_AB}},
             t.rules_);
+  // The transfer covers effective fare legs 0 (subway) and 1 (bus).
+  EXPECT_EQ((std::vector<std::int64_t>{0, 1}), t.effectiveFareLegIndices_);
   EXPECT_EQ(
       (std::vector<std::vector<std::string>>{{"Subway Card"}, {"Bus Card"}}),
-      product_names(t));
+      product_names(card, t));
   ASSERT_TRUE(t.transferProducts_.has_value());
   ASSERT_EQ(1U, t.transferProducts_->size());
   ASSERT_EQ(1U, t.transferProducts_->front().size());
   EXPECT_EQ("Transfer", t.transferProducts_->front().front().name_);
-  EXPECT_DOUBLE_EQ(2.9, t.effectiveFareLegProducts_[0][0][0].amount_);
+  EXPECT_DOUBLE_EQ(2.9, card.effectiveFareLegProducts_[0][0][0].amount_);
   EXPECT_DOUBLE_EQ(0.5, t.transferProducts_->front().front().amount_);
-  EXPECT_EQ("USD", t.effectiveFareLegProducts_[0][0][0].currency_);
-  EXPECT_EQ(std::optional<std::int64_t>{0}, subway.fareTransferIndex_);
+  EXPECT_EQ("USD", card.effectiveFareLegProducts_[0][0][0].currency_);
+
+  // Both legs belong to fare system 0: effective fare legs 0 (subway) and 1
+  // (bus), the same positions in every option.
+  EXPECT_EQ(std::optional<std::int64_t>{0}, subway.fareSystemIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{0}, subway.effectiveFareLegIndex_);
-  EXPECT_EQ(std::optional<std::int64_t>{0}, bus.fareTransferIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, bus.fareSystemIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{1}, bus.effectiveFareLegIndex_);
 
-  // fareOptions: one per grouping, with the combinations of rider category and
-  // fare media it is the cheapest for. Option 0 has the grouping of
-  // fareTransfers: cheapest for the default traveler and CharlieCard holders.
-  ASSERT_TRUE(it.fareOptions_.has_value());
-  ASSERT_EQ(2U, it.fareOptions_->size());
-  auto const& card = (*it.fareOptions_)[0];
-  EXPECT_EQ(*it.fareTransfers_, card.fareTransfers_);
-  ASSERT_EQ(2U, card.profiles_.size());
+  // Option 0 is the cheapest for the default traveler and CharlieCard holders.
   // Totals per profile: subway card product + transfer product (the bus is
   // included in the transfer) = 2.90 + 0.50.
+  ASSERT_EQ(2U, card.profiles_.size());
   EXPECT_FALSE(card.profiles_[0].riderCategory_.has_value());
   EXPECT_FALSE(card.profiles_[0].media_.has_value());
   EXPECT_EQ(std::optional{3.4}, card.profiles_[0].totalAmount_);
@@ -178,7 +185,7 @@ TEST(motis, routing_fares) {
 
   // Option 1: cash travelers pay both legs separately (2.40 + 1.70 = 4.10).
   // Separate legs keep all their rules: the cash and the card products.
-  auto const& cash = (*it.fareOptions_)[1];
+  auto const& cash = options[1];
   ASSERT_EQ(1U, cash.profiles_.size());
   ASSERT_TRUE(cash.profiles_[0].media_.has_value());
   EXPECT_EQ(std::optional<std::string>{"Cash"},
@@ -186,13 +193,33 @@ TEST(motis, routing_fares) {
   ASSERT_EQ(2U, cash.fareTransfers_.size());
   EXPECT_FALSE(cash.fareTransfers_[0].rules_.has_value());
   EXPECT_FALSE(cash.fareTransfers_[1].rules_.has_value());
+  EXPECT_EQ(std::vector<std::int64_t>{0},
+            cash.fareTransfers_[0].effectiveFareLegIndices_);
+  EXPECT_EQ(std::vector<std::int64_t>{1},
+            cash.fareTransfers_[1].effectiveFareLegIndices_);
   EXPECT_EQ(
       (std::vector<std::vector<std::string>>{{"Subway Cash", "Subway Card"}}),
-      product_names(cash.fareTransfers_[0]));
+      product_names(cash, cash.fareTransfers_[0]));
   EXPECT_EQ((std::vector<std::vector<std::string>>{{"Bus Cash", "Bus Card"}}),
-            product_names(cash.fareTransfers_[1]));
+            product_names(cash, cash.fareTransfers_[1]));
   EXPECT_EQ(std::optional{4.1}, cash.profiles_[0].totalAmount_);
   EXPECT_EQ(std::optional<std::string>{"USD"}, cash.profiles_[0].currency_);
+
+  // Fare media of the products in the totals: CharlieCard for the card
+  // transfer (subway card product + transfer product), Cash for the separate
+  // cash legs. Every leg has a product, so no unpriced fare legs.
+  auto const used_media = [](api::FareProfile const& p) {
+    auto names = std::vector<std::string>{};
+    for (auto const& m : p.usedMedia_.value_or(std::vector<api::FareMedia>{})) {
+      names.push_back(m.fareMediaName_.value_or(""));
+    }
+    return names;
+  };
+  EXPECT_EQ(std::vector<std::string>{"CharlieCard"},
+            used_media(card.profiles_[0]));
+  EXPECT_EQ(std::vector<std::string>{"Cash"}, used_media(cash.profiles_[0]));
+  EXPECT_EQ(std::optional{std::vector<std::int64_t>{}},
+            card.profiles_[0].unpricedFareLegs_);
 
   // Reconstructing the itinerary from its id (refresh endpoint, e.g. on a page
   // reload in the UI) computes the same fares over all its transit legs.
@@ -201,8 +228,7 @@ TEST(motis, routing_fares) {
   query.itineraryId_ = it.id_;
   query.withFares_ = true;
   auto const re = refresh(query.to_url("?"));
-  EXPECT_EQ(it.fareTransfers_, re.fareTransfers_);
-  EXPECT_EQ(it.fareOptions_, re.fareOptions_);
+  EXPECT_EQ(it.fareSystems_, re.fareSystems_);
   auto re_transit = std::vector<api::Leg const*>{};
   for (auto const& l : re.legs_) {
     if (l.tripId_.has_value()) {
@@ -210,15 +236,15 @@ TEST(motis, routing_fares) {
     }
   }
   ASSERT_EQ(2U, re_transit.size());
-  EXPECT_EQ(subway.fareTransferIndex_, re_transit[0]->fareTransferIndex_);
+  EXPECT_EQ(subway.fareSystemIndex_, re_transit[0]->fareSystemIndex_);
   EXPECT_EQ(subway.effectiveFareLegIndex_,
             re_transit[0]->effectiveFareLegIndex_);
-  EXPECT_EQ(bus.fareTransferIndex_, re_transit[1]->fareTransferIndex_);
+  EXPECT_EQ(bus.fareSystemIndex_, re_transit[1]->fareSystemIndex_);
   EXPECT_EQ(bus.effectiveFareLegIndex_, re_transit[1]->effectiveFareLegIndex_);
 
   // Without withFares, the reconstructed itinerary has no fare information.
   query.withFares_ = false;
-  EXPECT_FALSE(refresh(query.to_url("?")).fareTransfers_.has_value());
+  EXPECT_FALSE(refresh(query.to_url("?")).fareSystems_.has_value());
 }
 
 namespace {
@@ -226,8 +252,8 @@ namespace {
 // Two fare sources: feed "a" runs subway Red A -> B 10:00-10:30 (Cash 2.40 or
 // CharlieCard 2.90), feed "b" runs bus 7 from B2 (13 m from B, linked by a
 // footpath) to C2 10:40-11:00 with its own media (B-Card 1.55, Cash 2.00).
-// Both feeds call their media "Cash", but a feed's profiles only price its own
-// legs, so each must say which fare transfers its total covers.
+// Both feeds call their media "Cash", but rider categories and fare media
+// belong to one feed: each feed gets its own fare system.
 constexpr auto const kFeedA = R"(
 # agency.txt
 agency_id,agency_name,agency_url,agency_timezone
@@ -341,47 +367,50 @@ TEST(motis, routing_fares_two_feeds) {
   ASSERT_FALSE(res.itineraries_.empty());
   auto const& it = res.itineraries_.front();
 
-  // One standalone fare transfer per feed: [0] = subway (a), [1] = bus (b).
-  ASSERT_TRUE(it.fareTransfers_.has_value());
-  ASSERT_EQ(2U, it.fareTransfers_->size());
-
-  // A single option (each feed has one grouping). Its profiles: the default
-  // traveler, summed over both feeds (cheapest per feed: 2.40 + 1.55) and
-  // without indices, then per feed its default traveler and media profiles,
-  // which only price that feed's legs: indices {0} for feed a, {1} for feed b.
-  // The two "Cash" profiles are told apart by their indices. Cash (fare media
-  // type 0 = none) is usable by every traveler, so the CharlieCard profile
-  // also pays the 2.40 cash fare.
-  ASSERT_TRUE(it.fareOptions_.has_value());
-  ASSERT_EQ(1U, it.fareOptions_->size());
-  auto const& o = (*it.fareOptions_)[0];
-  EXPECT_EQ(*it.fareTransfers_, o.fareTransfers_);
-
+  // One fare system per feed, each with a single option (one grouping) whose
+  // profiles only price that feed's legs: [0] = feed a (subway), [1] = feed b
+  // (bus). Cash (fare media type 0 = none) is usable by every traveler, so the
+  // CharlieCard profile also pays the 2.40 cash fare.
+  ASSERT_TRUE(it.fareSystems_.has_value());
+  ASSERT_EQ(2U, it.fareSystems_->size());
   using profile_t =
-      std::tuple<std::optional<std::string>, std::optional<double>,
-                 std::optional<std::vector<std::int64_t>>>;
-  auto profiles = std::vector<profile_t>{};
-  for (auto const& p : o.profiles_) {
-    profiles.emplace_back(p.media_.transform([](api::FareMedia const& m) {
-      return m.fareMediaName_.value_or("");
-    }),
-                          p.totalAmount_, p.fareTransferIndices_);
-  }
-  using indices_t = std::vector<std::int64_t>;
+      std::tuple<std::optional<std::string>, std::optional<double>>;
+  auto const profiles = [](api::FareSystem const& s) {
+    EXPECT_EQ(1U, s.options_.size());
+    auto out = std::vector<profile_t>{};
+    for (auto const& p : s.options_.front().profiles_) {
+      out.emplace_back(p.media_.transform([](api::FareMedia const& m) {
+        return m.fareMediaName_.value_or("");
+      }),
+                       p.totalAmount_);
+    }
+    return out;
+  };
   EXPECT_EQ(
       (std::vector<profile_t>{
-          {std::nullopt, std::optional{3.95}, std::nullopt},
-          {std::nullopt, std::optional{2.4}, std::optional{indices_t{0}}},
-          {std::optional<std::string>{"Cash"}, std::optional{2.4},
-           std::optional{indices_t{0}}},
-          {std::optional<std::string>{"CharlieCard"}, std::optional{2.4},
-           std::optional{indices_t{0}}},
-          {std::nullopt, std::optional{1.55}, std::optional{indices_t{1}}},
-          {std::optional<std::string>{"B-Card"}, std::optional{1.55},
-           std::optional{indices_t{1}}},
-          {std::optional<std::string>{"Cash"}, std::optional{2.0},
-           std::optional{indices_t{1}}}}),
-      profiles);
+          {std::nullopt, std::optional{2.4}},
+          {std::optional<std::string>{"Cash"}, std::optional{2.4}},
+          {std::optional<std::string>{"CharlieCard"}, std::optional{2.4}}}),
+      profiles((*it.fareSystems_)[0]));
+  EXPECT_EQ((std::vector<profile_t>{
+                {std::nullopt, std::optional{1.55}},
+                {std::optional<std::string>{"B-Card"}, std::optional{1.55}},
+                {std::optional<std::string>{"Cash"}, std::optional{2.0}}}),
+            profiles((*it.fareSystems_)[1]));
+
+  // The subway leg is effective fare leg 0 of fare system 0, the bus leg
+  // effective fare leg 0 of fare system 1.
+  auto transit = std::vector<api::Leg const*>{};
+  for (auto const& l : it.legs_) {
+    if (l.tripId_.has_value()) {
+      transit.push_back(&l);
+    }
+  }
+  ASSERT_EQ(2U, transit.size());
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->fareSystemIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->effectiveFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{1}, transit[1]->fareSystemIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[1]->effectiveFareLegIndex_);
 }
 
 TEST(motis, routing_fares_two_currencies) {
@@ -413,38 +442,37 @@ TEST(motis, routing_fares_two_currencies) {
       "&withFares=true");
   ASSERT_FALSE(res.itineraries_.empty());
   auto const& it = res.itineraries_.front();
-  ASSERT_TRUE(it.fareOptions_.has_value());
-  ASSERT_EQ(1U, it.fareOptions_->size());
+  ASSERT_TRUE(it.fareSystems_.has_value());
+  ASSERT_EQ(2U, it.fareSystems_->size());
 
-  // 2.40 USD + 1.55 CAD cannot be summed: the default traveler over both feeds
-  // has neither total nor currency. Each feed's own profiles keep their total
-  // in their own currency.
+  // 2.40 USD + 1.55 CAD: each fare system keeps the totals of its profiles in
+  // its own currency (a sum over both would need two currencies).
   using profile_t =
       std::tuple<std::optional<std::string>, std::optional<double>,
-                 std::optional<std::string>,
-                 std::optional<std::vector<std::int64_t>>>;
-  auto profiles = std::vector<profile_t>{};
-  for (auto const& p : (*it.fareOptions_)[0].profiles_) {
-    profiles.emplace_back(p.media_.transform([](api::FareMedia const& m) {
-      return m.fareMediaName_.value_or("");
-    }),
-                          p.totalAmount_, p.currency_, p.fareTransferIndices_);
-  }
-  using indices_t = std::vector<std::int64_t>;
+                 std::optional<std::string>>;
+  auto const profiles = [](api::FareSystem const& s) {
+    EXPECT_EQ(1U, s.options_.size());
+    auto out = std::vector<profile_t>{};
+    for (auto const& p : s.options_.front().profiles_) {
+      out.emplace_back(p.media_.transform([](api::FareMedia const& m) {
+        return m.fareMediaName_.value_or("");
+      }),
+                       p.totalAmount_, p.currency_);
+    }
+    return out;
+  };
   auto const usd = std::optional<std::string>{"USD"};
   auto const cad = std::optional<std::string>{"CAD"};
+  EXPECT_EQ((std::vector<profile_t>{
+                {std::nullopt, std::optional{2.4}, usd},
+                {std::optional<std::string>{"Cash"}, std::optional{2.4}, usd},
+                {std::optional<std::string>{"CharlieCard"}, std::optional{2.4},
+                 usd}}),
+            profiles((*it.fareSystems_)[0]));
   EXPECT_EQ(
       (std::vector<profile_t>{
-          {std::nullopt, std::nullopt, std::nullopt, std::nullopt},
-          {std::nullopt, std::optional{2.4}, usd, std::optional{indices_t{0}}},
-          {std::optional<std::string>{"Cash"}, std::optional{2.4}, usd,
-           std::optional{indices_t{0}}},
-          {std::optional<std::string>{"CharlieCard"}, std::optional{2.4}, usd,
-           std::optional{indices_t{0}}},
-          {std::nullopt, std::optional{1.55}, cad, std::optional{indices_t{1}}},
-          {std::optional<std::string>{"B-Card"}, std::optional{1.55}, cad,
-           std::optional{indices_t{1}}},
-          {std::optional<std::string>{"Cash"}, std::optional{2.0}, cad,
-           std::optional{indices_t{1}}}}),
-      profiles);
+          {std::nullopt, std::optional{1.55}, cad},
+          {std::optional<std::string>{"B-Card"}, std::optional{1.55}, cad},
+          {std::optional<std::string>{"Cash"}, std::optional{2.0}, cad}}),
+      profiles((*it.fareSystems_)[1]));
 }
