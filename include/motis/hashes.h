@@ -20,7 +20,7 @@ constexpr auto const osr_version = []() {
   return meta_entry_t{"osr_bin_ver", 43U};
 };
 constexpr auto const adr_version = []() {
-  return meta_entry_t{"adr_bin_ver", 16U};
+  return meta_entry_t{"adr_bin_ver", 17U};
 };
 constexpr auto const adr_ext_version = []() {
   return meta_entry_t{"adr_ext_bin_ver", 7U};
