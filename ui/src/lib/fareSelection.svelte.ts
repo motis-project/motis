@@ -68,14 +68,13 @@ type FareLine = {
 };
 
 const fareLines = (
-	it: Itinerary,
-	feed: number,
+	s: FeedFares,
+	agencies: string[],
 	riderCategoryName: string | undefined,
 	defaultRiderCategoryName: string | undefined
 ): FareLine[] => {
-	const agencies = fareLegAgencies(it, feed);
 	const lines: FareLine[] = [];
-	(it.feedFares?.[feed]?.options ?? []).forEach((o, i) => {
+	s.options.forEach((o, i) => {
 		const profiles = o.profiles.filter(
 			(p) => (p.riderCategory?.riderCategoryName ?? defaultRiderCategoryName) === riderCategoryName
 		);
@@ -125,45 +124,48 @@ export type FareOptionsBlock = {
 
 export class FareSelection {
 	private readonly itinerary: Itinerary;
+	private readonly feeds: FeedFares[];
+	private readonly agencies: string[][];
+	private readonly riderCategories: { names: string[]; initial: string | undefined }[];
 	private selection: number[];
 	private selectedRiderCategoryNames: (string | undefined)[];
 
 	constructor(itinerary: Itinerary) {
 		this.itinerary = itinerary;
-		const feeds = itinerary.feedFares ?? [];
-		this.selection = $state(feeds.map(() => 0));
-		this.selectedRiderCategoryNames = $state(feeds.map((s) => riderCategoryNamesOf(s).initial));
+		this.feeds = itinerary.feedFares ?? [];
+		this.agencies = this.feeds.map((_, i) => fareLegAgencies(itinerary, i));
+		this.riderCategories = this.feeds.map(riderCategoryNamesOf);
+		this.selection = $state(this.feeds.map(() => 0));
+		this.selectedRiderCategoryNames = $state(this.riderCategories.map((c) => c.initial));
 	}
 
-	blocks = $derived.by((): FareOptionsBlock[] => {
-		const it = this.itinerary;
-		const feeds = it.feedFares ?? [];
-		return feeds.map((s, i) => {
-			const { names, initial } = riderCategoryNamesOf(s);
-			const agencies = unique(fareLegAgencies(it, i).filter((x) => x));
-			return {
-				title: feeds.length > 1 ? formatList(agencies) : undefined,
-				lines: fareLines(it, i, this.selectedRiderCategoryNames[i], initial),
-				selected: this.selection[i],
-				riderCategoryName: this.selectedRiderCategoryNames[i],
-				riderCategoryNames: names
-			};
-		});
-	});
+	blocks = $derived.by((): FareOptionsBlock[] =>
+		this.feeds.map((s, i) => ({
+			title:
+				this.feeds.length > 1 ? formatList(unique(this.agencies[i].filter((x) => x))) : undefined,
+			lines: fareLines(
+				s,
+				this.agencies[i],
+				this.selectedRiderCategoryNames[i],
+				this.riderCategories[i].initial
+			),
+			selected: this.selection[i],
+			riderCategoryName: this.selectedRiderCategoryNames[i],
+			riderCategoryNames: this.riderCategories[i].names
+		}))
+	);
 
-	private selectedLines = $derived(this.blocks.map((b) => b.lines[b.selected]));
+	private selectedLines = $derived(
+		this.blocks.map((b): FareLine | undefined => b.lines[b.selected])
+	);
 
 	total = $derived.by((): { sum: string; missing: string[] } | undefined => {
-		const it = this.itinerary;
-		const picks = this.selectedLines.filter((_, i) => this.blocks[i].lines.length > 0);
-		const withoutFares = agenciesWithoutFares(it);
-		const sum = formatSums(picks);
+		const withoutFares = agenciesWithoutFares(this.itinerary);
+		const sum = formatSums(this.selectedLines.filter((l) => l !== undefined));
 		if (sum === undefined || (this.blocks.length < 2 && withoutFares.length === 0)) {
 			return undefined;
 		}
-		const missing = this.blocks.flatMap((b, i) =>
-			b.lines.length === 0 ? fareLegAgencies(it, i) : b.lines[b.selected].missing
-		);
+		const missing = this.selectedLines.flatMap((l, i) => l?.missing ?? this.agencies[i]);
 		return { sum, missing: unique([...missing, ...withoutFares].filter((x) => x)) };
 	});
 
@@ -189,8 +191,7 @@ export class FareSelection {
 		if (feed === undefined || l.feedFareLegIndex === undefined) {
 			return undefined;
 		}
-		const options = this.itinerary.feedFares?.[feed]?.options ?? [];
-		const option = options[this.selectedLines[feed]?.option ?? 0];
+		const option = this.feeds[feed]?.options[this.selectedLines[feed]?.option ?? 0];
 		return option && fareLegOf(option, feed, l.feedFareLegIndex);
 	};
 }

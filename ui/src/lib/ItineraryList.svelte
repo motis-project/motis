@@ -63,7 +63,10 @@
 		}
 		const missing = unique(
 			[
-				...defaults.flatMap((p, i) => p.unpricedFareLegs.map((x) => fareLegAgencies(it, i)[x])),
+				...defaults.flatMap((p, i) => {
+					const agencies = fareLegAgencies(it, i);
+					return p.unpricedFareLegs.map((x) => agencies[x]);
+				}),
 				...agenciesWithoutFares(it)
 			].filter((x) => x)
 		);
@@ -136,6 +139,7 @@
 								<div class="border-t w-full h-0"></div>
 							</div>
 						{/if}
+						{@const fares = r.itineraries.map(defaultFare)}
 						{#each r.itineraries as it, i (i)}
 							<DaySeparator
 								previous={pages.previous(r, rI, i)?.startTime ??
@@ -202,9 +206,9 @@
 										{#each it.legs.filter((l, i) => (i == 0 && l.duration > 1) || (i == it.legs.length - 1 && l.duration > 1) || l.displayName || l.mode != 'WALK') as l, i (i)}
 											{@render legSummary(l)}
 										{/each}
-										{#if defaultFare(it)}
+										{#if fares[i]}
 											<div class="ml-auto self-center text-sm font-semibold tabular-nums">
-												{defaultFare(it)}
+												{fares[i]}
 											</div>
 										{/if}
 									</div>
