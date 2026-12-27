@@ -36,7 +36,7 @@
 		itinerary: Itinerary;
 	} = $props();
 
-	const fares = new FareSelection(() => itinerary);
+	const fares = $derived(new FareSelection(itinerary));
 
 	const isTransitLeg = (l: Leg) => !!l.displayName;
 	const isRelevantLeg = (l: Leg) => l.duration !== 0 || isTransitLeg(l);

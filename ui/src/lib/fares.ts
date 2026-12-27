@@ -60,7 +60,10 @@ export const mediaName = (m: FareMedia): string => m.fareMediaName ?? m.fareMedi
 export const unique = <T>(xs: T[], key: (x: T) => unknown = (x) => x): T[] =>
 	xs.filter((x, i) => xs.findIndex((y) => key(y) === key(x)) === i);
 
-export type Profile = { riderCategoryName: string | undefined; mediaNames: string[] | undefined };
+export type Profile = {
+	riderCategoryName: string | undefined;
+	mediaNames: string[] | undefined;
+};
 
 export const applies = (q: FareProduct, { riderCategoryName, mediaNames }: Profile): boolean =>
 	(riderCategoryName === undefined ||

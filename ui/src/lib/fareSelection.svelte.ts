@@ -14,21 +14,19 @@ import {
 } from '$lib/fares';
 
 export class FareSelection {
-	private itinerary: () => Itinerary;
-	private selection = $state<number[]>([]);
-	private selectedRiderCategoryNames = $state<(string | undefined)[]>([]);
+	private readonly itinerary: Itinerary;
+	private selection: number[];
+	private selectedRiderCategoryNames: (string | undefined)[];
 
-	constructor(itinerary: () => Itinerary) {
+	constructor(itinerary: Itinerary) {
 		this.itinerary = itinerary;
-		$effect(() => {
-			const feeds = this.itinerary().feedFares ?? [];
-			this.selection = feeds.map(() => 0);
-			this.selectedRiderCategoryNames = feeds.map((s) => riderCategoryNamesOf(s).initial);
-		});
+		const feeds = itinerary.feedFares ?? [];
+		this.selection = $state(feeds.map(() => 0));
+		this.selectedRiderCategoryNames = $state(feeds.map((s) => riderCategoryNamesOf(s).initial));
 	}
 
 	blocks = $derived.by((): FareOptionsBlock[] => {
-		const it = this.itinerary();
+		const it = this.itinerary;
 		const feeds = it.feedFares ?? [];
 		return feeds.map((s, i) => {
 			const { names, initial } = riderCategoryNamesOf(s);
@@ -78,7 +76,7 @@ export class FareSelection {
 		if (l.feedFaresIndex === undefined || l.feedFareLegIndex === undefined) {
 			return undefined;
 		}
-		const options = this.itinerary().feedFares?.[l.feedFaresIndex]?.options ?? [];
+		const options = this.itinerary.feedFares?.[l.feedFaresIndex]?.options ?? [];
 		const option = options[this.selectedLines[l.feedFaresIndex]?.option ?? 0];
 		return option && fareLegOf(option, l.feedFareLegIndex);
 	};
