@@ -1864,7 +1864,8 @@ to identify which effective fare leg this itinerary leg belongs to
         feedFaresIndex: {
             type: 'integer',
             description: `Index into the \`Itinerary.feedFares\` array
-to identify the feed fares this leg belongs to
+to identify the feed fares this leg belongs to.
+Not set if no fares are available for the leg's feed; such legs are unpriced.
 `
         },
         feedFareLegIndex: {
@@ -2110,6 +2111,7 @@ from \`effectiveFareLegIndices[i]\` to \`effectiveFareLegIndices[i + 1]\` (empty
 export const FareProfileSchema = {
     type: 'object',
     description: 'A combination of rider category and fare media.',
+    required: ['usedMedia', 'unpricedFareLegs'],
     properties: {
         riderCategory: {
             description: 'Not set for the default rider category.',
@@ -2449,7 +2451,7 @@ Fare information for the default rider category and fare media (all feeds).
             }
         },
         feedFares: {
-            description: `Experimental (format might change). Fare information, one entry per GTFS feed
+            description: `Experimental (format might change). Fare information, one entry per GTFS feed with fare data
 in the order of the legs.
 `,
             type: 'array',

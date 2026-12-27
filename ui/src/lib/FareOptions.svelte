@@ -5,7 +5,7 @@
 		formatList,
 		formatPrice,
 		mediaName,
-		type FareLine,
+		missingLabel,
 		type FareOptionsBlock
 	} from '$lib/fares';
 	import { t } from '$lib/i18n/translation';
@@ -17,18 +17,10 @@
 		onRiderCategoryName
 	}: {
 		blocks: FareOptionsBlock[];
-		total: string | undefined;
+		total: { sum: string; missing: string[] } | undefined;
 		onSelect: (block: number, i: number) => void;
 		onRiderCategoryName: (block: number, name: string) => void;
 	} = $props();
-
-	const missingLabel = (missing: string[]) =>
-		missing.length > 1
-			? `${missing[0]} ${t.andMore.replace('{n}', String(missing.length - 1))}`
-			: missing[0];
-
-	const price = (l: FareLine) =>
-		l.amount === undefined || !l.currency ? '' : formatPrice(l.amount, l.currency);
 </script>
 
 {#snippet riderCategorySelect(b: FareOptionsBlock, bi: number)}
@@ -97,9 +89,9 @@
 									</span>
 									<span class="shrink-0 tabular-nums">
 										{#if line.missing.length === 0}
-											<span class="font-bold">{price(line)}</span>
+											<span class="font-bold">{formatPrice(line.amount, line.currency)}</span>
 										{:else}
-											{price(line)}
+											{formatPrice(line.amount, line.currency)}
 											<span class="text-muted-foreground">+ {missingLabel(line.missing)}</span>
 										{/if}
 									</span>
@@ -112,7 +104,12 @@
 			{#if total}
 				<div class="flex items-center justify-between gap-4 px-3 text-sm">
 					<span class="font-bold">{t.fareTotal}</span>
-					<span class="font-bold tabular-nums">{total}</span>
+					<span class="tabular-nums">
+						<span class="font-bold">{total.sum}</span>
+						{#if total.missing.length > 0}
+							<span class="text-muted-foreground">+ {missingLabel(total.missing)}</span>
+						{/if}
+					</span>
 				</div>
 			{/if}
 		</div>

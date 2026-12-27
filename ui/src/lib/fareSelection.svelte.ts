@@ -1,5 +1,6 @@
 import type { Itinerary, Leg } from '@motis-project/motis-client';
 import {
+	agenciesWithoutFares,
 	fareLegAgencies,
 	fareLegOf,
 	fareLines,
@@ -34,7 +35,7 @@ export class FareSelection {
 			return {
 				title: feeds.length > 1 ? formatList(agencies) : undefined,
 				lines: fareLines(it, i, this.selectedRiderCategoryNames[i], initial),
-				selected: this.selection[i] ?? 0,
+				selected: this.selection[i],
 				riderCategoryName: this.selectedRiderCategoryNames[i],
 				riderCategoryNames: names
 			};
@@ -43,15 +44,18 @@ export class FareSelection {
 
 	private selectedLines = $derived(this.blocks.map((b) => b.lines[b.selected]));
 
-	total = $derived.by(() => {
+	total = $derived.by((): { sum: string; missing: string[] } | undefined => {
+		const it = this.itinerary;
 		const picks = this.selectedLines.filter((_, i) => this.blocks[i].lines.length > 0);
-		if (this.blocks.length < 2 || picks.length === 0) {
+		const withoutFares = agenciesWithoutFares(it);
+		const sum = formatSums(picks);
+		if (sum === undefined || (this.blocks.length < 2 && withoutFares.length === 0)) {
 			return undefined;
 		}
-		if (picks.some((l) => l?.amount === undefined)) {
-			return undefined;
-		}
-		return formatSums(picks.map((l) => ({ amount: l!.amount, currency: l!.currency })));
+		const missing = this.blocks.flatMap((b, i) =>
+			b.lines.length === 0 ? fareLegAgencies(it, i) : b.lines[b.selected].missing
+		);
+		return { sum, missing: unique([...missing, ...withoutFares].filter((x) => x)) };
 	});
 
 	select = (block: number, i: number) => {
@@ -63,8 +67,7 @@ export class FareSelection {
 		this.selection[block] = 0;
 	};
 
-	legProfile = (l: Leg): Profile => {
-		const feed = l.feedFaresIndex ?? -1;
+	profileOf = (feed: number): Profile => {
 		const mediaNames = (this.selectedLines[feed]?.media ?? []).map(mediaName);
 		return {
 			riderCategoryName: this.selectedRiderCategoryNames[feed],
@@ -73,11 +76,12 @@ export class FareSelection {
 	};
 
 	fareLeg = (l: Leg): FareLeg | undefined => {
-		if (l.feedFaresIndex === undefined || l.feedFareLegIndex === undefined) {
+		const feed = l.feedFaresIndex;
+		if (feed === undefined || l.feedFareLegIndex === undefined) {
 			return undefined;
 		}
-		const options = this.itinerary.feedFares?.[l.feedFaresIndex]?.options ?? [];
-		const option = options[this.selectedLines[l.feedFaresIndex]?.option ?? 0];
-		return option && fareLegOf(option, l.feedFareLegIndex);
+		const options = this.itinerary.feedFares?.[feed]?.options ?? [];
+		const option = options[this.selectedLines[feed]?.option ?? 0];
+		return option && fareLegOf(option, feed, l.feedFareLegIndex);
 	};
 }

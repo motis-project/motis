@@ -229,7 +229,7 @@ TEST(motis, routing_fares) {
   // cash legs. Every leg has a product, so no unpriced fare legs.
   auto const used_media = [](api::FareProfile const& p) {
     auto names = std::vector<std::string>{};
-    for (auto const& m : p.usedMedia_.value_or(std::vector<api::FareMedia>{})) {
+    for (auto const& m : p.usedMedia_) {
       names.push_back(m.fareMediaName_.value_or(""));
     }
     return names;
@@ -237,8 +237,7 @@ TEST(motis, routing_fares) {
   EXPECT_EQ(std::vector<std::string>{"CharlieCard"},
             used_media(card.profiles_[0]));
   EXPECT_EQ(std::vector<std::string>{"Cash"}, used_media(cash.profiles_[0]));
-  EXPECT_EQ(std::optional{std::vector<std::int64_t>{}},
-            card.profiles_[0].unpricedFareLegs_);
+  EXPECT_TRUE(card.profiles_[0].unpricedFareLegs_.empty());
 }
 
 namespace {
@@ -414,6 +413,54 @@ TEST(motis, routing_fares_two_feeds) {
   EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->effectiveFareLegIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{1}, transit[1]->fareTransferIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{0}, transit[1]->effectiveFareLegIndex_);
+}
+
+TEST(motis, routing_fares_feed_without_fares) {
+  // Same journey as routing_fares_two_feeds, but feed b has no fare files: the
+  // subway leg (feed a) has fares, the bus leg (feed b) has no fare data at
+  // all. Only feed a gets feed fares and a (deprecated) fare transfer. The bus
+  // leg carries no fare indices, which marks it as unpriced.
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data_fares_feed_without_fares", ec);
+
+  auto const feed_b = std::string{kFeedB}.substr(
+      0, std::string_view{kFeedB}.find("# fare_media.txt"));
+  auto const c =
+      config{.server_ = {{.web_folder_ = "ui/build", .n_threads_ = 1U}},
+             .timetable_ = config::timetable{
+                 .first_day_ = "2019-05-01",
+                 .num_days_ = 2,
+                 .extend_missing_footpaths_ = false,
+                 .datasets_ = {{"a", {.path_ = std::string{kFeedA}}},
+                               {"b", {.path_ = feed_b}}}}};
+  import(c, "test/data_fares_feed_without_fares");
+  auto d = data{"test/data_fares_feed_without_fares", c};
+  auto const routing = utl::init_from<ep::routing>(d).value();
+
+  auto const res = routing(
+      "?fromPlace=a_A&toPlace=b_C2"
+      "&time=2019-05-01T14:00Z"
+      "&timetableView=false"
+      "&withFares=true");
+  ASSERT_FALSE(res.itineraries_.empty());
+  auto const& it = res.itineraries_.front();
+
+  ASSERT_TRUE(it.feedFares_.has_value());
+  EXPECT_EQ(1U, it.feedFares_->size());
+  ASSERT_TRUE(it.fareTransfers_.has_value());
+  EXPECT_EQ(1U, it.fareTransfers_->size());
+
+  auto transit = std::vector<api::Leg const*>{};
+  for (auto const& l : it.legs_) {
+    if (l.tripId_.has_value()) {
+      transit.push_back(&l);
+    }
+  }
+  ASSERT_EQ(2U, transit.size());
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->feedFaresIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->fareTransferIndex_);
+  EXPECT_FALSE(transit[1]->feedFaresIndex_.has_value());
+  EXPECT_FALSE(transit[1]->fareTransferIndex_.has_value());
 }
 
 TEST(motis, routing_fares_two_currencies) {

@@ -20,8 +20,8 @@
 		if (!fareLeg) {
 			return undefined;
 		}
-		const { option, transfer, index, position } = fareLeg;
-		const profile = fares.legProfile(l);
+		const { option, transfer, feed, index, position } = fareLeg;
+		const profile = fares.profileOf(feed);
 		const anyMedia = { ...profile, mediaNames: undefined };
 		const own = legProducts(option, index);
 		const first = legProducts(option, transfer.effectiveFareLegIndices[0]);
@@ -32,7 +32,7 @@
 			prev?.feedFaresIndex === l.feedFaresIndex && prev?.feedFareLegIndex === l.feedFareLegIndex;
 		const covered = option.coveredFareLegs.includes(index) && !freeAnyway;
 		const atChange = !same && position !== 0;
-		const transferProducts = atChange ? (transfer.transferProducts[position - 1] ?? []) : [];
+		const transferProducts = atChange ? transfer.transferProducts[position - 1] : [];
 		const freeTransfer = atChange && transferProducts.length === 0 && covered;
 		const included = same || (position === 0 && covered);
 		const products = same || covered ? [] : own;

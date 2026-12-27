@@ -6,7 +6,8 @@ import type {
 	FareProfile,
 	FeedFares,
 	FeedFareTransfer,
-	Itinerary
+	Itinerary,
+	Leg
 } from '@motis-project/motis-client';
 import { language, t } from '$lib/i18n/translation';
 
@@ -33,11 +34,36 @@ export const formatSums = (
 export const formatList = (items: string[]): string =>
 	new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(items);
 
+export const missingLabel = (missing: string[]): string =>
+	missing.length > 1
+		? `${missing[0]} ${t.andMore.replace('{n}', String(missing.length - 1))}`
+		: missing[0];
+
+const legAgency = (l: Leg): string => l.agencyName ?? l.routeShortName ?? '';
+
+export const agenciesWithoutFares = (it: Itinerary): string[] =>
+	unique(
+		it.legs
+			.filter((l) => l.tripId !== undefined && l.feedFaresIndex === undefined)
+			.map(legAgency)
+			.filter((x) => x)
+	);
+
 export const defaultFare = (it: Itinerary): string | undefined => {
-	const defaults = (it.feedFares ?? []).map((s) => s.options[0]?.profiles[0]);
-	return defaults.length === 0 || defaults.some((p) => p?.totalAmount === undefined)
+	const defaults = (it.feedFares ?? []).map((s) => s.options[0].profiles[0]);
+	const sum = defaults.some((p) => p.totalAmount === undefined)
 		? undefined
-		: formatSums(defaults.map((p) => ({ amount: p!.totalAmount, currency: p!.currency })));
+		: formatSums(defaults.map((p) => ({ amount: p.totalAmount, currency: p.currency })));
+	if (sum === undefined) {
+		return undefined;
+	}
+	const missing = unique(
+		[
+			...defaults.flatMap((p, i) => p.unpricedFareLegs.map((x) => fareLegAgencies(it, i)[x])),
+			...agenciesWithoutFares(it)
+		].filter((x) => x)
+	);
+	return missing.length === 0 ? sum : `${sum} + ${missingLabel(missing)}`;
 };
 
 export const mediaIcon = (m: FareMedia) => {
@@ -92,27 +118,29 @@ export const filterProducts = (products: FareProduct[], profile: Profile): FareP
 export type FareLeg = {
 	option: FareOption;
 	transfer: FeedFareTransfer;
+	feed: number;
 	index: number;
 	position: number;
 };
 
-export const fareLegOf = (option: FareOption, index: number): FareLeg | undefined => {
+export const fareLegOf = (option: FareOption, feed: number, index: number): FareLeg | undefined => {
 	const transfer = option.fareTransfers.find((t) => t.effectiveFareLegIndices.includes(index));
 	const position = transfer?.effectiveFareLegIndices.indexOf(index) ?? -1;
-	return transfer && { option, transfer, index, position };
+	return transfer && { option, transfer, feed, index, position };
 };
 
 export const legProducts = (option: FareOption, index: number): FareProduct[] =>
 	option.effectiveFareLegProducts[index].flat();
 
 const usedMedia = (p: FareProfile): { media: FareMedia[]; extra: FareMedia[] } => {
-	if (!p.media) {
+	const own = p.media;
+	if (!own) {
 		return { media: [], extra: [] };
 	}
-	const used = p.usedMedia ?? [];
-	const extra = used.filter((m) => mediaName(m) !== mediaName(p.media!));
+	const used = p.usedMedia;
+	const extra = used.filter((m) => mediaName(m) !== mediaName(own));
 	return extra.length < used.length || extra.length === 0
-		? { media: [p.media], extra }
+		? { media: [own], extra }
 		: { media: extra, extra: [] };
 };
 
@@ -121,8 +149,8 @@ export const riderCategoryNamesOf = (
 ): { names: string[]; initial: string | undefined } => {
 	const option = s.options[0];
 	const products = [
-		...(option?.effectiveFareLegProducts.flat(2) ?? []),
-		...(option?.fareTransfers ?? []).flatMap((t) => t.transferProducts.flat())
+		...option.effectiveFareLegProducts.flat(2),
+		...option.fareTransfers.flatMap((t) => t.transferProducts.flat())
 	];
 	const all = [...products, ...s.options.flatMap((o) => o.profiles)].flatMap(
 		(x) => x.riderCategory ?? []
@@ -136,7 +164,7 @@ export const fareLegAgencies = (it: Itinerary, feed: number): string[] => {
 	const out: string[] = [];
 	for (const l of it.legs) {
 		if (l.feedFaresIndex === feed && l.feedFareLegIndex !== undefined) {
-			out[l.feedFareLegIndex] ||= l.agencyName ?? l.routeShortName ?? '';
+			out[l.feedFareLegIndex] ||= legAgency(l);
 		}
 	}
 	return out;
@@ -146,8 +174,8 @@ export type FareLine = {
 	option: number;
 	media: FareMedia[];
 	extra: FareMedia[];
-	amount: number | undefined;
-	currency: string | undefined;
+	amount: number;
+	currency: string;
 	missing: string[];
 	covered: string[];
 };
@@ -165,12 +193,12 @@ export const fareLines = (
 			(p) => (p.riderCategory?.riderCategoryName ?? defaultRiderCategoryName) === riderCategoryName
 		);
 		for (const p of profiles.filter((p) => p.media || p.riderCategory || profiles.length === 1)) {
-			const missingLegs = p.unpricedFareLegs ?? [];
-			const missing = unique(missingLegs.map((x) => agencies[x]).filter((x) => x));
-			const covered = unique(agencies.filter((x, j) => x && !missingLegs.includes(j)));
-			if (p.currency === undefined) {
+			if (p.currency === undefined || p.totalAmount === undefined) {
 				continue;
 			}
+			const missingLegs = p.unpricedFareLegs;
+			const missing = unique(missingLegs.map((x) => agencies[x]).filter((x) => x));
+			const covered = unique(agencies.filter((x, j) => x && !missingLegs.includes(j)));
 			const { media, extra } = usedMedia(p);
 			const key = (media: FareMedia[]) => media.map(mediaName).join();
 			let line = lines.find(
@@ -197,9 +225,7 @@ export const fareLines = (
 		}
 	});
 	const incomplete = (l: FareLine) => (l.missing.length > 0 ? 1 : 0);
-	return lines.sort(
-		(a, b) => incomplete(a) - incomplete(b) || (a.amount ?? Infinity) - (b.amount ?? Infinity)
-	);
+	return lines.sort((a, b) => incomplete(a) - incomplete(b) || a.amount - b.amount);
 };
 
 export type FareOptionsBlock = {

@@ -27,7 +27,7 @@
 	const shown = (list: FareProduct[]) => filterProducts(list, profile);
 
 	type Line = { media: FareMedia[]; price: string; amount: number };
-	type Group = { id: string; name: string; lines: Line[]; min: number };
+	type Group = { id: string; name: string; currency: string; lines: Line[]; min: number };
 
 	let expanded = $state(false);
 
@@ -36,7 +36,7 @@
 		for (const p of shown(list)) {
 			let g = out.find((x) => x.id === p.id);
 			if (!g) {
-				g = { id: p.id, name: p.name, lines: [], min: p.amount };
+				g = { id: p.id, name: p.name, currency: p.currency, lines: [], min: p.amount };
 				out.push(g);
 			}
 			g.min = Math.min(g.min, p.amount);
@@ -70,14 +70,14 @@
 		)
 	);
 	const hidden = $derived(groups.slice(1));
-	const currency = $derived(products[0]?.currency ?? 'USD');
 	const moreLabel = $derived.by(() => {
 		if (hidden.length === 0) {
 			return '';
 		}
-		const prices = hidden.map((g) => g.min);
-		const min = formatAmount(Math.min(...prices), currency);
-		const max = formatAmount(Math.max(...prices), currency);
+		const cheapest = hidden.reduce((a, b) => (b.min < a.min ? b : a));
+		const priciest = hidden.reduce((a, b) => (b.min > a.min ? b : a));
+		const min = formatAmount(cheapest.min, cheapest.currency);
+		const max = formatAmount(priciest.min, priciest.currency);
 		return hidden.length === 1
 			? t.oneMoreTicket.replace('{min}', min)
 			: t.moreTickets
@@ -95,7 +95,7 @@
 	</span>
 {/snippet}
 
-{#snippet card(g: Omit<Group, 'id'>, transfer: boolean)}
+{#snippet card(g: Pick<Group, 'name' | 'lines'>, transfer: boolean)}
 	<div class="flex items-center gap-4 rounded-xl bg-muted px-4 py-3 text-sm">
 		{#if transfer}
 			<ArrowLeftRight class="size-4 shrink-0" />
@@ -127,8 +127,7 @@
 		{@render card(
 			{
 				name: t.freeTransfer,
-				lines: [{ media: freeTransferMedia, price: t.free, amount: 0 }],
-				min: 0
+				lines: [{ media: freeTransferMedia, price: t.free, amount: 0 }]
 			},
 			true
 		)}

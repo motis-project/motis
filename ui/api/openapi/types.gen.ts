@@ -1501,7 +1501,8 @@ export type Leg = {
     effectiveFareLegIndex?: number;
     /**
      * Index into the `Itinerary.feedFares` array
-     * to identify the feed fares this leg belongs to
+     * to identify the feed fares this leg belongs to.
+     * Not set if no fares are available for the leg's feed; such legs are unpriced.
      *
      */
     feedFaresIndex?: number;
@@ -1713,13 +1714,13 @@ export type FareProfile = {
     /**
      * The fare media of the products included in `totalAmount`.
      */
-    usedMedia?: Array<FareMedia>;
+    usedMedia: Array<FareMedia>;
     /**
      * Effective fare legs (positions within the feed fares, see `Leg.feedFareLegIndex`)
      * without a product for this profile. They are not included in `totalAmount`.
      *
      */
-    unpricedFareLegs?: Array<(number)>;
+    unpricedFareLegs: Array<(number)>;
 };
 
 /**
@@ -1935,7 +1936,7 @@ export type Itinerary = {
      */
     fareTransfers?: Array<FareTransfer>;
     /**
-     * Experimental (format might change). Fare information, one entry per GTFS feed
+     * Experimental (format might change). Fare information, one entry per GTFS feed with fare data
      * in the order of the legs.
      *
      */
