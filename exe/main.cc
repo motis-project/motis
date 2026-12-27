@@ -11,6 +11,7 @@
 
 #include "utl/progress_tracker.h"
 #include "utl/to_vec.h"
+#include "utl/verify.h"
 
 #include "nigiri/rt/util.h"
 
@@ -150,6 +151,7 @@ int main(int ac, char** av) {
         auto data_path = fs::path{"data"};
         auto config_path = fs::path{"config.yml"};
         auto filter_tasks = std::vector<std::string>{};
+        auto progress = std::string{"auto"};
 
         auto desc = po::options_description{"Import Options"};
         add_data_path_opt(desc, data_path);
@@ -169,7 +171,15 @@ int main(int ac, char** av) {
              "  - osr_footpath\n"
              "  - matches (timetable+street_routing)\n"
              "  - route_shapes (timetable.route_shapes)\n"
-             "  - tiles\n");
+             "  - tiles\n")  //
+            ("progress",
+             boost::program_options::value(&progress)->default_value(progress),
+             "How to display the import progress:\n"
+             "  - auto: \tprogress bars if stdout is a terminal, plain text "
+             "otherwise\n"
+             "  - bars: \tprogress bars (also when redirected, e.g. for "
+             "`tail -f`)\n"
+             "  - plain: \tplain text lines, no control characters\n");
         auto vm = parse_opt(ac, av, desc);
         if (vm.count("help")) {
           std::cout << desc << "\n";
@@ -177,12 +187,23 @@ int main(int ac, char** av) {
           break;
         }
 
+        auto const mode = [&]() {
+          switch (cista::hash(progress)) {
+            case cista::hash("auto"): return utl::progress_mode::kAuto;
+            case cista::hash("bars"): return utl::progress_mode::kBars;
+            case cista::hash("plain"): return utl::progress_mode::kPlain;
+          }
+          throw utl::fail(
+              "invalid --progress value {} (expected auto, bars or plain)",
+              progress);
+        }();
+
         c = config::read(config_path);
         if ((return_value = set_log_level(c))) {
           break;
         }
         auto const bars =
-            utl::global_progress_bars{false, data_path / "timing.txt"};
+            utl::global_progress_bars{mode, data_path / "timing.txt"};
         import(
             c, std::move(data_path),
             filter_tasks.empty() ? std::nullopt : std::optional{filter_tasks});
