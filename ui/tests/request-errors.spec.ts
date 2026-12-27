@@ -16,7 +16,7 @@ test('initial request can be retried', async ({ page }) => {
 	let attempts = 0;
 	await page.route('**/api/v1/map/initial', (route) => {
 		attempts += 1;
-		if (attempts < 2) return route.abort('failed');
+		if (attempts < 3) return route.abort('failed');
 		return route.fulfill({
 			json: {
 				lat: 48.137154,
@@ -58,6 +58,10 @@ test('initial request can be retried', async ({ page }) => {
 
 	await page.getByRole('button', { name: 'Retry' }).click();
 	await expect.poll(() => attempts).toBe(2);
+	await expect(page.getByRole('alert')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled();
+	await page.getByRole('button', { name: 'Retry' }).click();
+	await expect.poll(() => attempts).toBe(3);
 	await expect(page.getByRole('alert')).not.toBeVisible();
 	await expect(scale).toHaveText(movedScale);
 	await page.getByRole('button', { name: 'Options', exact: true }).first().click();

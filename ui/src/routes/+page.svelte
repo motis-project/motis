@@ -116,8 +116,7 @@
 	let lastPlanQuery: PlanData | undefined = undefined;
 	let serverConfig: ServerConfig | undefined = $state();
 	let dataLoaded: boolean = $state(false);
-	let initialError = $state<{ message: string; status: number | undefined }>();
-	let initialLoading = $state(false);
+	let initialRequest = $state<Promise<void>>();
 	$effect(() => {
 		if (!isSmallScreen.current) {
 			showMap = true;
@@ -176,40 +175,29 @@
 	};
 
 	const loadInitialData = async () => {
-		if (initialLoading) return;
-		initialLoading = true;
-		try {
-			const { data, error, response } = await initial();
-			if (error || !data) {
-				initialError = {
-					message:
-						(typeof error === 'string' ? error : error?.error) || initialRequestError.requestFailed,
-					status: response?.status
-				};
-				return;
-			}
-			if (response?.headers.has('Link')) {
-				dataAttributionLink = response.headers
-					.get('Link')!
-					.replace(/^<(.*)>; rel="license"$/, '$1');
-			}
-			if (!dataLoaded) {
-				center = [data.lon, data.lat];
-				zoom = data.zoom;
-			}
-			serverConfig = data.serverConfig;
-			initialError = undefined;
-		} catch (error) {
+		const { data, error, response } = await initial().catch((error) => {
 			console.error('Failed to load initial map data (/api/v1/map/initial):', error);
-			initialError = { message: initialRequestError.requestFailed, status: undefined };
-		} finally {
-			dataLoaded = true;
-			initialLoading = false;
+			throw { message: initialRequestError.requestFailed, status: undefined };
+		});
+		if (error || !data) {
+			throw {
+				message:
+					(typeof error === 'string' ? error : error?.error) || initialRequestError.requestFailed,
+				status: response?.status
+			};
 		}
+		if (response?.headers.has('Link')) {
+			dataAttributionLink = response.headers.get('Link')!.replace(/^<(.*)>; rel="license"$/, '$1');
+		}
+		if (!dataLoaded) {
+			center = [data.lon, data.lat];
+			zoom = data.zoom;
+		}
+		serverConfig = data.serverConfig;
 	};
 
 	onMount(async () => {
-		loadInitialData();
+		initialRequest = loadInitialData().finally(() => (dataLoaded = true));
 		await tick();
 		applyPageStateFromURL();
 	});
@@ -1373,7 +1361,7 @@
 		</Control>
 	{/if}
 {/snippet}
-{#if initialError}
+{#await initialRequest catch initialError}
 	<div
 		role="alert"
 		class="fixed bottom-8 right-2 z-50 w-[min(24rem,calc(100%-1rem))] rounded-md border border-destructive/20 bg-background p-4 shadow-lg"
@@ -1382,12 +1370,12 @@
 			{initialRequestError.title}{initialError.status ? ` (${initialError.status})` : ''}
 		</p>
 		<p class="my-2 break-words text-sm text-muted-foreground">{initialError.message}</p>
-		<Button variant="outline" onclick={loadInitialData} disabled={initialLoading}>
+		<Button variant="outline" onclick={() => (initialRequest = loadInitialData())}>
 			<RefreshCw />
 			{initialRequestError.retry}
 		</Button>
 	</div>
-{/if}
+{/await}
 {#if dataLoaded}
 	<Map
 		bind:map
