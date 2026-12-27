@@ -3975,7 +3975,6 @@ export type RefreshItineraryData = {
         requireDisplayNameMatch?: boolean;
         transitModes?: Array<Mode>;
         useRoutedTransfers?: boolean;
-        withFares?: boolean;
         withScheduledSkippedStops?: boolean;
     };
 };

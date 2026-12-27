@@ -1,28 +1,29 @@
 import type { Itinerary, Leg } from '@motis-project/motis-client';
 import {
-	fareCategories,
 	fareLegAgencies,
 	fareLegOf,
 	fareLines,
 	formatList,
 	formatSums,
 	mediaName,
+	riderCategoryNamesOf,
 	unique,
 	type FareLeg,
-	type FareOptionsBlock
+	type FareOptionsBlock,
+	type Profile
 } from '$lib/fares';
 
 export class FareSelection {
 	private itinerary: () => Itinerary;
 	private selection = $state<number[]>([]);
-	private categories = $state<(string | undefined)[]>([]);
+	private selectedRiderCategoryNames = $state<(string | undefined)[]>([]);
 
 	constructor(itinerary: () => Itinerary) {
 		this.itinerary = itinerary;
 		$effect(() => {
 			const feeds = this.itinerary().feedFares ?? [];
 			this.selection = feeds.map(() => 0);
-			this.categories = feeds.map((s) => fareCategories(s).initial);
+			this.selectedRiderCategoryNames = feeds.map((s) => riderCategoryNamesOf(s).initial);
 		});
 	}
 
@@ -30,14 +31,14 @@ export class FareSelection {
 		const it = this.itinerary();
 		const feeds = it.feedFares ?? [];
 		return feeds.map((s, i) => {
-			const { names, initial } = fareCategories(s);
+			const { names, initial } = riderCategoryNamesOf(s);
 			const agencies = unique(fareLegAgencies(it, i).filter((x) => x));
 			return {
 				title: feeds.length > 1 ? formatList(agencies) : undefined,
-				lines: fareLines(it, i, this.categories[i], initial),
+				lines: fareLines(it, i, this.selectedRiderCategoryNames[i], initial),
 				selected: this.selection[i] ?? 0,
-				category: this.categories[i],
-				categories: names
+				riderCategoryName: this.selectedRiderCategoryNames[i],
+				riderCategoryNames: names
 			};
 		});
 	});
@@ -59,16 +60,18 @@ export class FareSelection {
 		this.selection[block] = i;
 	};
 
-	setCategory = (block: number, c: string) => {
-		this.categories[block] = c;
+	setRiderCategoryName = (block: number, name: string) => {
+		this.selectedRiderCategoryNames[block] = name;
 		this.selection[block] = 0;
 	};
 
-	legCategory = (l: Leg) => this.categories[l.feedFaresIndex ?? -1];
-
-	legMedia = (l: Leg) => {
-		const names = (this.selectedLines[l.feedFaresIndex ?? -1]?.media ?? []).map(mediaName);
-		return names.length === 0 ? undefined : names;
+	legProfile = (l: Leg): Profile => {
+		const feed = l.feedFaresIndex ?? -1;
+		const mediaNames = (this.selectedLines[feed]?.media ?? []).map(mediaName);
+		return {
+			riderCategoryName: this.selectedRiderCategoryNames[feed],
+			mediaNames: mediaNames.length === 0 ? undefined : mediaNames
+		};
 	};
 
 	fareLeg = (l: Leg): FareLeg | undefined => {

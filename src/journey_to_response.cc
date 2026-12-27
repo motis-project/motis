@@ -23,6 +23,7 @@
 
 #include "nigiri/loader/gtfs/stop_seq_number_encoding.h"
 #include "nigiri/common/split_duration.h"
+#include "nigiri/fares.h"
 #include "nigiri/routing/journey.h"
 #include "nigiri/routing/leg_alternatives.h"
 #include "nigiri/rt/frun.h"
@@ -63,6 +64,13 @@ void cleanup_intermodal(api::Itinerary& i) {
   }
 }
 
+struct fare_indices {
+  std::int64_t fare_transfer_idx_;
+  std::int64_t effective_fare_leg_idx_;
+  std::int64_t feed_fares_idx_;
+  std::int64_t feed_fare_leg_idx_;
+};
+
 std::optional<fare_indices> get_fare_indices(
     std::vector<n::feed_fares> const& feed_fares,
     n::routing::journey::leg const& l) {
@@ -88,6 +96,12 @@ std::optional<fare_indices> get_fare_indices(
 
   return std::nullopt;
 }
+
+struct fares_response {
+  std::vector<n::feed_fares> feed_fares_;
+  std::vector<api::FeedFares> api_feed_fares_;
+  std::vector<api::FareTransfer> api_fare_transfers_;
+};
 
 fares_response get_fares(n::timetable const& tt,
                          n::rt_timetable const* rtt,

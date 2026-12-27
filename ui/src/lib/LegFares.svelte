@@ -2,24 +2,29 @@
 	import { ArrowLeftRight, ChevronDown, ChevronUp } from '@lucide/svelte';
 	import type { FareMedia, FareProduct } from '@motis-project/motis-client';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
-	import { formatAmount, formatPrice, mediaName, shownProducts, unique } from '$lib/fares';
+	import {
+		filterProducts,
+		formatAmount,
+		formatPrice,
+		mediaName,
+		unique,
+		type Profile
+	} from '$lib/fares';
 	import { t } from '$lib/i18n/translation';
 
 	const {
 		products,
 		transferProducts,
 		freeTransferProducts,
-		category,
-		allowedMedia
+		profile
 	}: {
 		products: FareProduct[];
 		transferProducts: FareProduct[];
 		freeTransferProducts: FareProduct[] | undefined;
-		category: string | undefined;
-		allowedMedia: string[] | undefined;
+		profile: Profile;
 	} = $props();
 
-	const shown = (list: FareProduct[]) => shownProducts(list, category, allowedMedia);
+	const shown = (list: FareProduct[]) => filterProducts(list, profile);
 
 	type Line = { media: FareMedia[]; price: string; amount: number };
 	type Group = { name: string; lines: Line[]; min: number };

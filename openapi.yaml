@@ -2684,12 +2684,6 @@ paths:
           schema:
             type: boolean
             default: true
-        - name: withFares
-          in: query
-          required: false
-          schema:
-            type: boolean
-            default: false
         - name: withScheduledSkippedStops
           in: query
           required: false

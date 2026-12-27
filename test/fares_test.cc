@@ -10,7 +10,6 @@
 #include "motis-api/motis-api.h"
 #include "motis/config.h"
 #include "motis/data.h"
-#include "motis/endpoints/refresh_itinerary.h"
 #include "motis/endpoints/routing.h"
 #include "motis/import.h"
 
@@ -238,38 +237,6 @@ TEST(motis, routing_fares) {
   EXPECT_EQ(std::vector<std::string>{"Cash"}, used_media(cash.profiles_[0]));
   EXPECT_EQ(std::optional{std::vector<std::int64_t>{}},
             card.profiles_[0].unpricedFareLegs_);
-
-  // Reconstructing the itinerary from its id (refresh endpoint, e.g. on a page
-  // reload in the UI) computes the same fares over all its transit legs.
-  auto const refresh = utl::init_from<ep::refresh_itinerary>(d).value();
-  auto query = api::refreshItinerary_params{};
-  query.itineraryId_ = it.id_;
-  query.withFares_ = true;
-  auto const re = refresh(query.to_url("?"));
-  EXPECT_EQ(it.feedFares_, re.feedFares_);
-  EXPECT_EQ(it.fareTransfers_, re.fareTransfers_);
-  auto re_transit = std::vector<api::Leg const*>{};
-  for (auto const& l : re.legs_) {
-    if (l.tripId_.has_value()) {
-      re_transit.push_back(&l);
-    }
-  }
-  ASSERT_EQ(2U, re_transit.size());
-  EXPECT_EQ(subway.feedFaresIndex_, re_transit[0]->feedFaresIndex_);
-  EXPECT_EQ(subway.feedFareLegIndex_, re_transit[0]->feedFareLegIndex_);
-  EXPECT_EQ(subway.fareTransferIndex_, re_transit[0]->fareTransferIndex_);
-  EXPECT_EQ(subway.effectiveFareLegIndex_,
-            re_transit[0]->effectiveFareLegIndex_);
-  EXPECT_EQ(bus.feedFaresIndex_, re_transit[1]->feedFaresIndex_);
-  EXPECT_EQ(bus.feedFareLegIndex_, re_transit[1]->feedFareLegIndex_);
-  EXPECT_EQ(bus.fareTransferIndex_, re_transit[1]->fareTransferIndex_);
-  EXPECT_EQ(bus.effectiveFareLegIndex_, re_transit[1]->effectiveFareLegIndex_);
-
-  // Without withFares, the reconstructed itinerary has no fare information.
-  query.withFares_ = false;
-  auto const without_fares = refresh(query.to_url("?"));
-  EXPECT_FALSE(without_fares.feedFares_.has_value());
-  EXPECT_FALSE(without_fares.fareTransfers_.has_value());
 }
 
 namespace {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { FareProduct, Leg } from '@motis-project/motis-client';
 	import LegFares from '$lib/LegFares.svelte';
-	import { applies, legProducts, shownProducts } from '$lib/fares';
+	import { applies, filterProducts, legProducts } from '$lib/fares';
 	import type { FareSelection } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
 
@@ -21,13 +21,13 @@
 			return undefined;
 		}
 		const { option, transfer, index, position } = fareLeg;
-		const category = fares.legCategory(l);
-		const media = fares.legMedia(l);
+		const profile = fares.legProfile(l);
+		const anyMedia = { ...profile, mediaNames: undefined };
 		const own = legProducts(option, index);
 		const first = legProducts(option, transfer.effectiveFareLegIndices[0]);
 		const freeAnyway =
-			own.some((p) => p.amount === 0 && applies(p, category, undefined)) ||
-			!first.some((p) => p.amount > 0 && applies(p, category, undefined));
+			own.some((p) => p.amount === 0 && applies(p, anyMedia)) ||
+			!first.some((p) => p.amount > 0 && applies(p, anyMedia));
 		const same =
 			prev?.feedFaresIndex === l.feedFaresIndex && prev?.feedFareLegIndex === l.feedFareLegIndex;
 		const covered = option.coveredFareLegs.includes(index) && !freeAnyway;
@@ -36,15 +36,14 @@
 		const freeTransfer = atChange && transferProducts.length === 0 && covered;
 		const included = same || (position === 0 && covered);
 		const products = same || covered ? [] : own;
-		const visible = (list: FareProduct[]) => shownProducts(list, category, media).length > 0;
+		const visible = (list: FareProduct[]) => filterProducts(list, profile).length > 0;
 		return included || visible(products) || visible(transferProducts) || freeTransfer
 			? {
 					included,
 					products,
 					transferProducts,
 					freeTransfer: freeTransfer ? first : undefined,
-					category,
-					media
+					profile
 				}
 			: undefined;
 	});
@@ -59,8 +58,7 @@
 				products={info.products}
 				transferProducts={info.transferProducts}
 				freeTransferProducts={info.freeTransfer}
-				category={info.category}
-				allowedMedia={info.media}
+				profile={info.profile}
 			/>
 		{/if}
 	</div>

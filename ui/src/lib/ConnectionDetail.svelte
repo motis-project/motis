@@ -572,7 +572,7 @@
 		<FareOptions
 			blocks={fares.blocks}
 			total={fares.total}
-			onCategory={fares.setCategory}
+			onRiderCategoryName={fares.setRiderCategoryName}
 			onSelect={fares.select}
 		/>
 	{/if}

@@ -14,12 +14,12 @@
 		blocks,
 		total,
 		onSelect,
-		onCategory
+		onRiderCategoryName
 	}: {
 		blocks: FareOptionsBlock[];
 		total: string | undefined;
 		onSelect: (block: number, i: number) => void;
-		onCategory: (block: number, c: string) => void;
+		onRiderCategoryName: (block: number, name: string) => void;
 	} = $props();
 
 	const missingLabel = (missing: string[]) =>
@@ -31,21 +31,21 @@
 		l.amount === undefined || !l.currency ? '' : formatPrice(l.amount, l.currency);
 </script>
 
-{#snippet categorySelect(b: FareOptionsBlock, bi: number)}
-	{#if b.categories.length > 1}
+{#snippet riderCategorySelect(b: FareOptionsBlock, bi: number)}
+	{#if b.riderCategoryNames.length > 1}
 		<span class="flex min-w-0 items-center gap-1 text-sm">
 			<span class="text-muted-foreground">{t.faresFor}</span>
 			<Select.Root
 				type="single"
-				value={b.category}
-				onValueChange={(v) => onCategory(bi, v)}
-				items={b.categories.map((c) => ({ value: c, label: c }))}
+				value={b.riderCategoryName}
+				onValueChange={(v) => onRiderCategoryName(bi, v)}
+				items={b.riderCategoryNames.map((c) => ({ value: c, label: c }))}
 			>
 				<Select.Trigger class="h-auto w-auto min-w-0 gap-1 border-0 px-1 py-0 shadow-none">
-					<span class="truncate">{b.category}</span>
+					<span class="truncate">{b.riderCategoryName}</span>
 				</Select.Trigger>
 				<Select.Content align="end">
-					{#each b.categories as c (c)}
+					{#each b.riderCategoryNames as c (c)}
 						<Select.Item value={c} label={c}>{c}</Select.Item>
 					{/each}
 				</Select.Content>
@@ -59,7 +59,7 @@
 		<div class="mb-3 flex items-center justify-between gap-4">
 			<span class="shrink-0 whitespace-nowrap font-bold">{t.fareOptions}</span>
 			{#if blocks.length === 1}
-				{@render categorySelect(blocks[0], 0)}
+				{@render riderCategorySelect(blocks[0], 0)}
 			{/if}
 		</div>
 		<div class="flex flex-col gap-4">
@@ -69,7 +69,7 @@
 						{#if blocks.length > 1}
 							<div class="flex items-center justify-between gap-4 px-1">
 								<span class="min-w-0 truncate text-sm font-medium">{b.title}</span>
-								{@render categorySelect(b, bi)}
+								{@render riderCategorySelect(b, bi)}
 							</div>
 						{/if}
 						<div class="flex flex-col gap-1 rounded-xl bg-muted p-2">

@@ -217,7 +217,6 @@
 						joinInterlinedLegs: false,
 						detailedLegs: true,
 						detailedTransfers: true,
-						withFares: true,
 						numLegAlternatives: 3,
 						language: [language],
 						...refreshLegAlternativeParams
@@ -252,7 +251,6 @@
 			joinInterlinedLegs: boolParam('joinInterlinedLegs'),
 			detailedTransfers: boolParam('detailedTransfers'),
 			detailedLegs: boolParam('detailedLegs'),
-			withFares: boolParam('withFares'),
 			withScheduledSkippedStops: boolParam('withScheduledSkippedStops'),
 			numLegAlternatives: parseIntOr(urlParams?.get('numLegAlternatives'), undefined),
 			language: getUrlArray('language', [language]),
@@ -803,7 +801,6 @@
 					joinInterlinedLegs: false,
 					detailedLegs: true,
 					detailedTransfers: true,
-					withFares: true,
 					numLegAlternatives: 3,
 					language: [language],
 					...refreshLegAlternativeParams

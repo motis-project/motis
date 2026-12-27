@@ -60,29 +60,26 @@ export const mediaName = (m: FareMedia): string => m.fareMediaName ?? m.fareMedi
 export const unique = <T>(xs: T[], key: (x: T) => unknown = (x) => x): T[] =>
 	xs.filter((x, i) => xs.findIndex((y) => key(y) === key(x)) === i);
 
-export const applies = (
-	q: FareProduct,
-	category: string | undefined,
-	media: string[] | undefined
-): boolean =>
-	(category === undefined || !q.riderCategory || q.riderCategory.riderCategoryName === category) &&
-	(media === undefined ||
+export type Profile = { riderCategoryName: string | undefined; mediaNames: string[] | undefined };
+
+export const applies = (q: FareProduct, { riderCategoryName, mediaNames }: Profile): boolean =>
+	(riderCategoryName === undefined ||
+		!q.riderCategory ||
+		q.riderCategory.riderCategoryName === riderCategoryName) &&
+	(mediaNames === undefined ||
 		!q.media ||
 		q.media.fareMediaType === 'NONE' ||
-		media.includes(mediaName(q.media)));
+		mediaNames.includes(mediaName(q.media)));
 
-export const shownProducts = (
-	products: FareProduct[],
-	category: string | undefined,
-	media: string[] | undefined
-): FareProduct[] => {
-	const ok = products.filter((q) => applies(q, category, media));
+export const filterProducts = (products: FareProduct[], profile: Profile): FareProduct[] => {
+	const { mediaNames } = profile;
+	const ok = products.filter((q) => applies(q, profile));
 	const allowed = ok.filter(
 		(q) =>
 			!q.media ||
 			q.media.fareMediaType !== 'NONE' ||
-			media === undefined ||
-			media.includes(mediaName(q.media))
+			mediaNames === undefined ||
+			mediaNames.includes(mediaName(q.media))
 	);
 	return ok.filter(
 		(q) => allowed.includes(q) || !allowed.some((a) => a.name === q.name && a.amount <= q.amount)
@@ -116,7 +113,9 @@ const usedMedia = (p: FareProfile): { media: FareMedia[]; extra: FareMedia[] } =
 		: { media: extra, extra: [] };
 };
 
-export const fareCategories = (s: FeedFares): { names: string[]; initial: string | undefined } => {
+export const riderCategoryNamesOf = (
+	s: FeedFares
+): { names: string[]; initial: string | undefined } => {
 	const option = s.options[0];
 	const products = [
 		...(option?.effectiveFareLegProducts.flat(2) ?? []),
@@ -153,14 +152,14 @@ export type FareLine = {
 export const fareLines = (
 	it: Itinerary,
 	feed: number,
-	category: string | undefined,
-	defaultCategory: string | undefined
+	riderCategoryName: string | undefined,
+	defaultRiderCategoryName: string | undefined
 ): FareLine[] => {
 	const agencies = fareLegAgencies(it, feed);
 	const lines: FareLine[] = [];
 	(it.feedFares?.[feed]?.options ?? []).forEach((o, i) => {
 		const profiles = o.profiles.filter(
-			(p) => (p.riderCategory?.riderCategoryName ?? defaultCategory) === category
+			(p) => (p.riderCategory?.riderCategoryName ?? defaultRiderCategoryName) === riderCategoryName
 		);
 		for (const p of profiles.filter((p) => p.media || p.riderCategory || profiles.length === 1)) {
 			const missingLegs = p.unpricedFareLegs ?? [];
@@ -204,6 +203,6 @@ export type FareOptionsBlock = {
 	title: string | undefined;
 	lines: FareLine[];
 	selected: number;
-	category: string | undefined;
-	categories: string[];
+	riderCategoryName: string | undefined;
+	riderCategoryNames: string[];
 };
