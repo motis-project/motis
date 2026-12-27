@@ -17,7 +17,7 @@
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
-  commit=bd4ef9f711b146852e30e2fa68f5dbf9546d32bc
+  commit=c8f445ae5ef43bf638d419c6a96c76320a596226
 [googletest]
   url=git@github.com:motis-project/googletest.git
   branch=master
@@ -65,7 +65,7 @@
 [tiles]
   url=git@github.com:motis-project/tiles.git
   branch=master
-  commit=ec334309b3f1b933802b1d68d677e709e4ad494e
+  commit=4559d0247334d44b48e0d615202e7c1a4e91107a
 [unordered_dense]
   url=git@github.com:motis-project/unordered_dense.git
   branch=main
@@ -73,7 +73,7 @@
 [utl]
   url=git@github.com:motis-project/utl.git
   branch=master
-  commit=d61ed1258dd43f4b81bf8608ef267b626a405f55
+  commit=5a4b48a2ebc07088cd7874cc574648a034945ed3
 [glaze]
   url=git@github.com:motis-project/glaze.git
   branch=main

@@ -213,9 +213,6 @@ target_link_libraries(motis-test
 target_compile_options(motis-test PRIVATE ${motis-compile-options})
 
 # --- TILES ---
-set_property(
-    TARGET motis tiles tiles-import-library
-    APPEND PROPERTY COMPILE_DEFINITIONS TILES_GLOBAL_PROGRESS_TRACKER=1)
 file (CREATE_LINK ${CMAKE_SOURCE_DIR}/deps/tiles/profile ${CMAKE_BINARY_DIR}/tiles-profiles SYMBOLIC)
 
 # --- MIMALLOC ---
