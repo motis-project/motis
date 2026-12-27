@@ -162,6 +162,7 @@ export type Translations = {
 		styling: string;
 		noData: string;
 		requestFailed: string;
+		networkError: string;
 	};
 	alerts: {
 		validFrom: string;

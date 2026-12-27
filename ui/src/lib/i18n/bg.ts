@@ -164,7 +164,8 @@ const translations: Translations = {
 		title: 'Достъпен периметър',
 		styling: 'Стил',
 		noData: 'Няма данни',
-		requestFailed: 'Заявката е неуспешна'
+		requestFailed: 'Заявката е неуспешна',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Валидно от',

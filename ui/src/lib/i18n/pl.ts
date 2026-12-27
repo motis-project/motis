@@ -166,7 +166,8 @@ const translations: Translations = {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
 		noData: 'Brak danych',
-		requestFailed: 'Błąd zapytania'
+		requestFailed: 'Błąd zapytania',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Ważne od',

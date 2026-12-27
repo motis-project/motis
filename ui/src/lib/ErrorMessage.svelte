@@ -3,10 +3,12 @@
 
 	let {
 		message,
-		status
+		status,
+		title
 	}: {
 		message: string;
 		status: number | undefined;
+		title?: string;
 	} = $props();
 
 	const getErrorType = (status: number) => {
@@ -56,7 +58,7 @@
 		<Icon class="h-7 w-7 text-destructive" />
 		<h2 class="text-xl font-semibold text-destructive">
 			{#if errorStatus > 0}{errorStatus}{/if}
-			{getErrorType(errorStatus)}
+			{title ?? getErrorType(errorStatus)}
 		</h2>
 	</div>
 	<p class="text-lg text-muted-foreground max-w-[40ch] break-words">
