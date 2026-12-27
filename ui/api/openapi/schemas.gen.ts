@@ -1987,8 +1987,14 @@ export const FareMediaSchema = {
 
 export const FareProductSchema = {
     type: 'object',
-    required: ['name', 'amount', 'currency'],
+    required: ['id', 'name', 'amount', 'currency'],
     properties: {
+        id: {
+            description: `The GTFS \`fare_product_id\`. Rows with the same id belong to the same fare product
+(one row per rider category and fare media).
+`,
+            type: 'string'
+        },
         name: {
             description: 'The name of the fare product as displayed to riders.',
             type: 'string'

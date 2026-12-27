@@ -157,6 +157,8 @@ TEST(motis, routing_fares) {
   ASSERT_EQ(1U, t.transferProducts_.front().size());
   EXPECT_EQ("Transfer", t.transferProducts_.front().front().name_);
   EXPECT_DOUBLE_EQ(2.9, card.effectiveFareLegProducts_[0][0][0].amount_);
+  EXPECT_EQ("prod_rapid_transit_card",
+            card.effectiveFareLegProducts_[0][0][0].id_);
   EXPECT_DOUBLE_EQ(0.5, t.transferProducts_.front().front().amount_);
   EXPECT_EQ("USD", card.effectiveFareLegProducts_[0][0][0].currency_);
 

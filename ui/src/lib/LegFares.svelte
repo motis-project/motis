@@ -27,16 +27,16 @@
 	const shown = (list: FareProduct[]) => filterProducts(list, profile);
 
 	type Line = { media: FareMedia[]; price: string; amount: number };
-	type Group = { name: string; lines: Line[]; min: number };
+	type Group = { id: string; name: string; lines: Line[]; min: number };
 
 	let expanded = $state(false);
 
 	const group = (list: FareProduct[]): Group[] => {
 		const out: Group[] = [];
 		for (const p of shown(list)) {
-			let g = out.find((x) => x.name === p.name);
+			let g = out.find((x) => x.id === p.id);
 			if (!g) {
-				g = { name: p.name, lines: [], min: p.amount };
+				g = { id: p.id, name: p.name, lines: [], min: p.amount };
 				out.push(g);
 			}
 			g.min = Math.min(g.min, p.amount);
@@ -95,7 +95,7 @@
 	</span>
 {/snippet}
 
-{#snippet card(g: Group, transfer: boolean)}
+{#snippet card(g: Omit<Group, 'id'>, transfer: boolean)}
 	<div class="flex items-center gap-4 rounded-xl bg-muted px-4 py-3 text-sm">
 		{#if transfer}
 			<ArrowLeftRight class="size-4 shrink-0" />
@@ -133,10 +133,10 @@
 			true
 		)}
 	{/if}
-	{#each transfers as g (g.name)}
+	{#each transfers as g (g.id)}
 		{@render card(g, true)}
 	{/each}
-	{#each groups.slice(0, 1) as g (g.name)}
+	{#each groups.slice(0, 1) as g (g.id)}
 		{@render card(g, false)}
 	{/each}
 	{#if hidden.length > 0}
@@ -154,7 +154,7 @@
 			{/if}
 		</button>
 		{#if expanded}
-			{#each hidden as g (g.name)}
+			{#each hidden as g (g.id)}
 				{@render card(g, false)}
 			{/each}
 		{/if}

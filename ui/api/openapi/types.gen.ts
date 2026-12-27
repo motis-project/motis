@@ -1605,6 +1605,12 @@ export type FareMedia = {
 
 export type FareProduct = {
     /**
+     * The GTFS `fare_product_id`. Rows with the same id belong to the same fare product
+     * (one row per rider category and fare media).
+     *
+     */
+    id: string;
+    /**
      * The name of the fare product as displayed to riders.
      */
     name: string;

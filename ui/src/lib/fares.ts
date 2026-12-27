@@ -82,7 +82,7 @@ export const filterProducts = (products: FareProduct[], profile: Profile): FareP
 			mediaNames.includes(mediaName(q.media))
 	);
 	return ok.filter(
-		(q) => allowed.includes(q) || !allowed.some((a) => a.name === q.name && a.amount <= q.amount)
+		(q) => allowed.includes(q) || !allowed.some((a) => a.id === q.id && a.amount <= q.amount)
 	);
 };
 

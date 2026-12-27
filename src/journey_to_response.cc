@@ -150,6 +150,7 @@ fares_response get_fares(n::timetable const& tt,
         f.fare_products_[x],
         [&](n::fares::fare_product const& p) -> api::FareProduct {
           return {
+              .id_ = std::string{tt.strings_.get(f.fare_product_id_[x])},
               .name_ = std::string{tt.strings_.get(p.name_)},
               .amount_ = to_amount(p.price_.amount_),
               .currency_ = std::string{tt.strings_.get(p.price_.currency_)},
