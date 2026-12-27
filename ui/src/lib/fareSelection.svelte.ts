@@ -20,20 +20,20 @@ export class FareSelection {
 	constructor(itinerary: () => Itinerary) {
 		this.#itinerary = itinerary;
 		$effect(() => {
-			const systems = this.#itinerary().fareSystems ?? [];
-			this.#selection = systems.map(() => 0);
-			this.#categories = systems.map((s) => fareCategories(s).initial);
+			const feeds = this.#itinerary().feedFares ?? [];
+			this.#selection = feeds.map(() => 0);
+			this.#categories = feeds.map((s) => fareCategories(s).initial);
 		});
 	}
 
 	blocks = $derived.by((): FareOptionsBlock[] => {
 		const it = this.#itinerary();
-		const systems = it.fareSystems ?? [];
-		return systems.map((s, i) => {
+		const feeds = it.feedFares ?? [];
+		return feeds.map((s, i) => {
 			const { names, initial } = fareCategories(s);
 			const agencies = unique(fareLegAgencies(it, i).filter((x) => x));
 			return {
-				title: systems.length > 1 ? formatList(agencies) : undefined,
+				title: feeds.length > 1 ? formatList(agencies) : undefined,
 				lines: fareLines(it, i, this.#categories[i], initial),
 				selected: this.#selection[i] ?? 0,
 				category: this.#categories[i],
@@ -64,19 +64,19 @@ export class FareSelection {
 		this.#selection[block] = 0;
 	};
 
-	legCategory = (l: Leg) => this.#categories[l.fareSystemIndex ?? -1];
+	legCategory = (l: Leg) => this.#categories[l.feedFaresIndex ?? -1];
 
 	legMedia = (l: Leg) => {
-		const names = (this.#selectedLines[l.fareSystemIndex ?? -1]?.media ?? []).map(mediaName);
+		const names = (this.#selectedLines[l.feedFaresIndex ?? -1]?.media ?? []).map(mediaName);
 		return names.length === 0 ? undefined : names;
 	};
 
 	fareLeg = (l: Leg): FareLeg | undefined => {
-		if (l.fareSystemIndex === undefined || l.effectiveFareLegIndex === undefined) {
+		if (l.feedFaresIndex === undefined || l.effectiveFareLegIndex === undefined) {
 			return undefined;
 		}
-		const options = this.#itinerary().fareSystems?.[l.fareSystemIndex]?.options ?? [];
-		const option = options[this.#selectedLines[l.fareSystemIndex]?.option ?? 0];
+		const options = this.#itinerary().feedFares?.[l.feedFaresIndex]?.options ?? [];
+		const option = options[this.#selectedLines[l.feedFaresIndex]?.option ?? 0];
 		return option && fareLegOf(option, l.effectiveFareLegIndex);
 	};
 }

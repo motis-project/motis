@@ -29,7 +29,7 @@
 			own.some((p) => p.amount === 0 && applies(p, category, undefined)) ||
 			!first.some((p) => p.amount > 0 && applies(p, category, undefined));
 		const same =
-			prev?.fareSystemIndex === l.fareSystemIndex &&
+			prev?.feedFaresIndex === l.feedFaresIndex &&
 			prev?.effectiveFareLegIndex === l.effectiveFareLegIndex;
 		const covered = coveredByTransfer(fareLeg) && !freeAnyway;
 		const atChange = !same && position !== 0;

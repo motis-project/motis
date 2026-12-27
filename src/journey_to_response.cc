@@ -64,12 +64,12 @@ void cleanup_intermodal(api::Itinerary& i) {
 }
 
 std::optional<fare_indices> get_fare_indices(
-    std::vector<n::fare_system> const& fare_systems,
+    std::vector<n::feed_fares> const& feed_fares,
     n::routing::journey::leg const& l) {
-  for (auto const [fare_system_idx, s] : utl::enumerate(fare_systems)) {
+  for (auto const [feed_fares_idx, s] : utl::enumerate(feed_fares)) {
     for (auto i = n::effective_fare_leg_idx_t{0U}; i != s.legs_.size(); ++i) {
       if (utl::any_of(s.legs_[i], [&](auto const& x) { return &x == &l; })) {
-        return fare_indices{static_cast<std::int64_t>(fare_system_idx),
+        return fare_indices{static_cast<std::int64_t>(feed_fares_idx),
                             static_cast<std::int64_t>(to_idx(i))};
       }
     }
@@ -211,15 +211,14 @@ fares_response get_fares(n::timetable const& tt,
             })};
   };
 
-  auto fare_systems = n::get_fare_systems(tt, rtt, j);
-  auto api_fare_systems =
-      utl::to_vec(fare_systems, [&](n::fare_system const& s) {
-        return api::FareSystem{
-            .options_ = utl::to_vec(s.options_, [&](n::fare_option const& o) {
-              return to_fare_option(tt.fares_[s.src_], o);
-            })};
-      });
-  return {std::move(fare_systems), std::move(api_fare_systems)};
+  auto feed_fares = n::get_feed_fares(tt, rtt, j);
+  auto api_feed_fares = utl::to_vec(feed_fares, [&](n::feed_fares const& s) {
+    return api::FeedFares{
+        .options_ = utl::to_vec(s.options_, [&](n::fare_option const& o) {
+          return to_fare_option(tt.fares_[s.src_], o);
+        })};
+  });
+  return {std::move(feed_fares), std::move(api_feed_fares)};
 }
 
 std::optional<std::vector<api::Alert>> get_alerts(
@@ -491,9 +490,9 @@ api::Itinerary journey_to_response(
                        odm::is_odm_leg(leg, kRideSharingTransportMode);
               }) -
               1),
-      .fareSystems_ = fares.has_value()
-                          ? std::optional{std::move(fares->api_fare_systems_)}
-                          : std::nullopt};
+      .feedFares_ = fares.has_value()
+                        ? std::optional{std::move(fares->api_feed_fares_)}
+                        : std::nullopt};
 
   auto const append = [&](api::Itinerary&& x) {
     itinerary.legs_.insert(end(itinerary.legs_),
@@ -613,7 +612,7 @@ api::Itinerary journey_to_response(
             auto const& agency = enter_stop.get_provider(n::event_type::kDep);
             auto const fare_indices =
                 fares.and_then([&](fares_response const& f) {
-                  return get_fare_indices(f.fare_systems_, j_leg);
+                  return get_fare_indices(f.feed_fares_, j_leg);
                 });
 
             auto const check_flag_enter_exit = [&](n::route_flag const f) {
@@ -708,8 +707,8 @@ api::Itinerary journey_to_response(
                     enter_stop.display_name(n::event_type::kDep, lang)}},
                 .cancelled_ = fr.is_cancelled(),
                 .source_ = fmt::to_string(fr.dbg()),
-                .fareSystemIndex_ = fare_indices.transform(
-                    [](auto&& x) { return x.fare_system_idx_; }),
+                .feedFaresIndex_ = fare_indices.transform(
+                    [](auto&& x) { return x.feed_fares_idx_; }),
                 .effectiveFareLegIndex_ = fare_indices.transform(
                     [](auto&& x) { return x.effective_fare_leg_idx_; }),
                 .alerts_ = get_alerts(n::rt::frun{tt,

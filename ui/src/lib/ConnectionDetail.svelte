@@ -568,7 +568,7 @@
 			)}
 		</div>
 	</div>
-	{#if itinerary.fareSystems}
+	{#if itinerary.feedFares}
 		<FareOptions
 			blocks={fares.blocks}
 			total={fares.total}

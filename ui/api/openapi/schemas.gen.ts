@@ -1847,16 +1847,16 @@ This field is omitted if the request disables detailed leg output.
         rental: {
             '$ref': '#/components/schemas/Rental'
         },
-        fareSystemIndex: {
+        feedFaresIndex: {
             type: 'integer',
-            description: `Index into the \`Itinerary.fareSystems\` array
-to identify which fare system this leg belongs to
+            description: `Index into the \`Itinerary.feedFares\` array
+to identify the feed fares this leg belongs to
 `
         },
         effectiveFareLegIndex: {
             type: 'integer',
-            description: `Position of the effective fare leg this itinerary leg belongs to within its fare system:
-index into \`effectiveFareLegProducts\` of each \`FareOption\` of the fare system
+            description: `Position of the effective fare leg this itinerary leg belongs to within its feed fares:
+index into \`effectiveFareLegProducts\` of each \`FareOption\` of the feed fares
 `
         },
         alerts: {
@@ -2019,7 +2019,7 @@ The rules are used to derive the final set of products of the itinerary legs con
   - Each change needs its transfer products (AB, \`transferProducts[i]\`), which can be empty (= free).
   - A_AB_B additionally needs a product for the effective fare leg after the change. With A_AB and AB, the effective fare leg after the change is covered by the transfer.
 
-An itinerary \`Leg\` references its fare system and the position of its effective fare leg in it.
+An itinerary \`Leg\` references its feed fares and the position of its effective fare leg in it.
 `,
     required: ['effectiveFareLegIndices'],
     properties: {
@@ -2068,7 +2068,7 @@ export const FareProfileSchema = {
         },
         totalAmount: {
             description: `Price of the cheapest products for this profile with the grouping of the \`FareOption\`
-(legs of the option's fare system only).
+(legs of the option's feed only).
 Not set if the products use different currencies.
 `,
             type: 'number'
@@ -2087,7 +2087,7 @@ Not set if no product has to be bought.
             }
         },
         unpricedFareLegs: {
-            description: `Effective fare legs (positions within the fare system, see \`Leg.effectiveFareLegIndex\`)
+            description: `Effective fare legs (positions within the feed fares, see \`Leg.effectiveFareLegIndex\`)
 without a product for this profile. They are not included in \`totalAmount\`.
 `,
             type: 'array',
@@ -2100,9 +2100,9 @@ without a product for this profile. They are not included in \`totalAmount\`.
 
 export const FareOptionSchema = {
     type: 'object',
-    description: `One way to group the effective fare legs of a fare system into fare transfers,
+    description: `One way to group the effective fare legs of a feed into fare transfers,
 together with the combinations of rider category and fare media for which it is the cheapest.
-All options of a fare system cover the same effective fare legs in the same order.
+All options of the same feed cover the same effective fare legs in the same order.
 `,
     required: ['profiles', 'fareTransfers', 'effectiveFareLegProducts'],
     properties: {
@@ -2119,7 +2119,7 @@ All options of a fare system cover the same effective fare legs in the same orde
             }
         },
         effectiveFareLegProducts: {
-            description: `Lists all valid fare products for the effective fare legs of the fare system in this option
+            description: `Lists all valid fare products for the effective fare legs of the feed in this option
 (indexed by \`Leg.effectiveFareLegIndex\`).
 This is an \`array<array<FareProduct>>\` where the inner array
 lists all possible fare products that would cover this effective fare leg.
@@ -2141,10 +2141,10 @@ and the inner array as OR (you can choose which ticket to buy)
     }
 } as const;
 
-export const FareSystemSchema = {
+export const FeedFaresSchema = {
     type: 'object',
-    description: `Experimental (format might change). Fares of the legs that belong to one fare system (GTFS feed).
-Rider categories and fare media are specific to a fare system.
+    description: `Experimental (format might change). Fares of the legs that belong to one GTFS feed.
+Rider categories and fare media are specific to a feed.
 `,
     required: ['options'],
     properties: {
@@ -2377,13 +2377,13 @@ Pass it as \`itineraryId\` to \`refresh-itinerary\` endpoint for reconstruction 
                 '$ref': '#/components/schemas/Leg'
             }
         },
-        fareSystems: {
-            description: `Experimental (format might change). Fare information, one entry per fare system (GTFS feed)
+        feedFares: {
+            description: `Experimental (format might change). Fare information, one entry per GTFS feed
 in the order of the legs.
 `,
             type: 'array',
             items: {
-                '$ref': '#/components/schemas/FareSystem'
+                '$ref': '#/components/schemas/FeedFares'
             }
         },
         criteria: {

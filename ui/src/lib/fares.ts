@@ -4,8 +4,8 @@ import type {
 	FareOption,
 	FareProduct,
 	FareProfile,
-	FareSystem,
 	FareTransfer,
+	FeedFares,
 	Itinerary
 } from '@motis-project/motis-client';
 import { language, t } from '$lib/i18n/translation';
@@ -34,7 +34,7 @@ export const formatList = (items: string[]): string =>
 	new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(items);
 
 export const defaultFare = (it: Itinerary): string | undefined => {
-	const defaults = (it.fareSystems ?? []).map((s) => s.options[0]?.profiles[0]);
+	const defaults = (it.feedFares ?? []).map((s) => s.options[0]?.profiles[0]);
 	return defaults.length === 0 || defaults.some((p) => p?.totalAmount === undefined)
 		? undefined
 		: formatSums(defaults.map((p) => ({ amount: p!.totalAmount, currency: p!.currency })));
@@ -120,7 +120,7 @@ const usedMedia = (p: FareProfile): { media: FareMedia[]; extra: FareMedia[] } =
 		: { media: extra, extra: [] };
 };
 
-export const fareCategories = (s: FareSystem): { names: string[]; initial: string | undefined } => {
+export const fareCategories = (s: FeedFares): { names: string[]; initial: string | undefined } => {
 	const option = s.options[0];
 	const products = [
 		...(option?.effectiveFareLegProducts.flat(2) ?? []),
@@ -134,10 +134,10 @@ export const fareCategories = (s: FareSystem): { names: string[]; initial: strin
 	return { names, initial };
 };
 
-export const fareLegAgencies = (it: Itinerary, system: number): string[] => {
+export const fareLegAgencies = (it: Itinerary, feed: number): string[] => {
 	const out: string[] = [];
 	for (const l of it.legs) {
-		if (l.fareSystemIndex === system && l.effectiveFareLegIndex !== undefined) {
+		if (l.feedFaresIndex === feed && l.effectiveFareLegIndex !== undefined) {
 			out[l.effectiveFareLegIndex] ||= l.agencyName ?? l.routeShortName ?? '';
 		}
 	}
@@ -156,13 +156,13 @@ export type FareLine = {
 
 export const fareLines = (
 	it: Itinerary,
-	system: number,
+	feed: number,
 	category: string | undefined,
 	defaultCategory: string | undefined
 ): FareLine[] => {
-	const agencies = fareLegAgencies(it, system);
+	const agencies = fareLegAgencies(it, feed);
 	const lines: FareLine[] = [];
-	(it.fareSystems?.[system]?.options ?? []).forEach((o, i) => {
+	(it.feedFares?.[feed]?.options ?? []).forEach((o, i) => {
 		const profiles = o.profiles.filter(
 			(p) => (p.riderCategory?.riderCategoryName ?? defaultCategory) === category
 		);

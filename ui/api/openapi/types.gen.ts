@@ -1486,14 +1486,14 @@ export type Leg = {
     steps?: Array<StepInstruction>;
     rental?: Rental;
     /**
-     * Index into the `Itinerary.fareSystems` array
-     * to identify which fare system this leg belongs to
+     * Index into the `Itinerary.feedFares` array
+     * to identify the feed fares this leg belongs to
      *
      */
-    fareSystemIndex?: number;
+    feedFaresIndex?: number;
     /**
-     * Position of the effective fare leg this itinerary leg belongs to within its fare system:
-     * index into `effectiveFareLegProducts` of each `FareOption` of the fare system
+     * Position of the effective fare leg this itinerary leg belongs to within its feed fares:
+     * index into `effectiveFareLegProducts` of each `FareOption` of the feed fares
      *
      */
     effectiveFareLegIndex?: number;
@@ -1625,7 +1625,7 @@ export type FareTransferRule = 'A_AB' | 'A_AB_B' | 'AB';
  * - Each change needs its transfer products (AB, `transferProducts[i]`), which can be empty (= free).
  * - A_AB_B additionally needs a product for the effective fare leg after the change. With A_AB and AB, the effective fare leg after the change is covered by the transfer.
  *
- * An itinerary `Leg` references its fare system and the position of its effective fare leg in it.
+ * An itinerary `Leg` references its feed fares and the position of its effective fare leg in it.
  *
  */
 export type FareTransfer = {
@@ -1661,7 +1661,7 @@ export type FareProfile = {
     media?: FareMedia;
     /**
      * Price of the cheapest products for this profile with the grouping of the `FareOption`
-     * (legs of the option's fare system only).
+     * (legs of the option's feed only).
      * Not set if the products use different currencies.
      *
      */
@@ -1677,7 +1677,7 @@ export type FareProfile = {
      */
     usedMedia?: Array<FareMedia>;
     /**
-     * Effective fare legs (positions within the fare system, see `Leg.effectiveFareLegIndex`)
+     * Effective fare legs (positions within the feed fares, see `Leg.effectiveFareLegIndex`)
      * without a product for this profile. They are not included in `totalAmount`.
      *
      */
@@ -1685,16 +1685,16 @@ export type FareProfile = {
 };
 
 /**
- * One way to group the effective fare legs of a fare system into fare transfers,
+ * One way to group the effective fare legs of a feed into fare transfers,
  * together with the combinations of rider category and fare media for which it is the cheapest.
- * All options of a fare system cover the same effective fare legs in the same order.
+ * All options of the same feed cover the same effective fare legs in the same order.
  *
  */
 export type FareOption = {
     profiles: Array<FareProfile>;
     fareTransfers: Array<FareTransfer>;
     /**
-     * Lists all valid fare products for the effective fare legs of the fare system in this option
+     * Lists all valid fare products for the effective fare legs of the feed in this option
      * (indexed by `Leg.effectiveFareLegIndex`).
      * This is an `array<array<FareProduct>>` where the inner array
      * lists all possible fare products that would cover this effective fare leg.
@@ -1707,11 +1707,11 @@ export type FareOption = {
 };
 
 /**
- * Experimental (format might change). Fares of the legs that belong to one fare system (GTFS feed).
- * Rider categories and fare media are specific to a fare system.
+ * Experimental (format might change). Fares of the legs that belong to one GTFS feed.
+ * Rider categories and fare media are specific to a feed.
  *
  */
-export type FareSystem = {
+export type FeedFares = {
     /**
      * The cheapest grouping into fare transfers per combination of rider category and fare media.
      * The first option is the cheapest for the default profile
@@ -1885,11 +1885,11 @@ export type Itinerary = {
      */
     legs: Array<Leg>;
     /**
-     * Experimental (format might change). Fare information, one entry per fare system (GTFS feed)
+     * Experimental (format might change). Fare information, one entry per GTFS feed
      * in the order of the legs.
      *
      */
-    fareSystems?: Array<FareSystem>;
+    feedFares?: Array<FeedFares>;
     criteria?: ItineraryCriteria;
 };
 
