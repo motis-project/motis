@@ -1,4 +1,10 @@
-import type { FareMedia, FareProduct, Itinerary, Leg } from '@motis-project/motis-client';
+import type {
+	FareMedia,
+	FareProduct,
+	FeedFares,
+	Itinerary,
+	Leg
+} from '@motis-project/motis-client';
 import { language, t } from '$lib/i18n/translation';
 
 export const formatAmount = (amount: number, currency: string): string =>
@@ -24,34 +30,37 @@ export const formatSums = (
 export const formatList = (items: string[]): string =>
 	new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(items);
 
-export const unpricedAgenciesLabel = (unpricedAgencies: string[]): string =>
+export const formatUnpricedAgencies = (unpricedAgencies: string[]): string =>
 	unpricedAgencies.length > 1
 		? `${unpricedAgencies[0]} ${t.andMore.replace('{n}', String(unpricedAgencies.length - 1))}`
 		: unpricedAgencies[0];
 
-const legAgency = (l: Leg): string => l.agencyName ?? l.routeShortName ?? '';
+const getLegAgency = (l: Leg): string => l.agencyName ?? l.routeShortName ?? '';
 
-export const agenciesWithoutFares = (it: Itinerary): string[] =>
-	unique(
+export const getAgenciesWithoutFares = (it: Itinerary): string[] =>
+	deduplicate(
 		it.legs
 			.filter((l) => l.tripId !== undefined && l.feedFaresIndex === undefined)
-			.map(legAgency)
+			.map(getLegAgency)
 			.filter((x) => x)
 	);
 
-export const mediaName = (m: FareMedia): string => m.fareMediaName ?? m.fareMediaType;
+export const getProducts = (feedFares: FeedFares, productIndices: number[]): FareProduct[] =>
+	productIndices.map((productIdx) => feedFares.products[productIdx]);
 
-export const unique = <T>(xs: T[], key: (x: T) => unknown = (x) => x): T[] =>
+export const getMediaName = (m: FareMedia): string => m.fareMediaName ?? m.fareMediaType;
+
+export const deduplicate = <T>(xs: T[], key: (x: T) => unknown = (x) => x): T[] =>
 	xs.filter((x, i) => xs.findIndex((y) => key(y) === key(x)) === i);
 
-export type Profile = {
+export type ProductFilter = {
 	riderCategoryName: string | undefined;
 	mediaNames: string[] | undefined;
 };
 
-export const applies = (
+export const isApplicable = (
 	product: FareProduct,
-	{ riderCategoryName, mediaNames }: Profile
+	{ riderCategoryName, mediaNames }: ProductFilter
 ): boolean =>
 	(riderCategoryName === undefined ||
 		!product.riderCategory ||
@@ -59,30 +68,31 @@ export const applies = (
 	(mediaNames === undefined ||
 		!product.media ||
 		product.media.fareMediaType === 'NONE' ||
-		mediaNames.includes(mediaName(product.media)));
+		mediaNames.includes(getMediaName(product.media)));
 
-export const filterProducts = (products: FareProduct[], profile: Profile): FareProduct[] => {
-	const { mediaNames } = profile;
-	const applicable = products.filter((product) => applies(product, profile));
-	const onSelectedMedia = applicable.filter(
-		(product) =>
-			!product.media ||
-			product.media.fareMediaType !== 'NONE' ||
-			mediaNames === undefined ||
-			mediaNames.includes(mediaName(product.media))
-	);
+export const filterProducts = (
+	products: FareProduct[],
+	productFilter: ProductFilter
+): FareProduct[] => {
+	const { mediaNames } = productFilter;
+	const isOnSelectedMedia = (product: FareProduct) =>
+		mediaNames === undefined || !product.media || mediaNames.includes(getMediaName(product.media));
+	const applicable = products.filter((product) => isApplicable(product, productFilter));
 	return applicable.filter(
 		(product) =>
-			onSelectedMedia.includes(product) ||
-			!onSelectedMedia.some((other) => other.id === product.id && other.amount <= product.amount)
+			isOnSelectedMedia(product) ||
+			!applicable.some(
+				(other) =>
+					other.id === product.id && isOnSelectedMedia(other) && other.amount <= product.amount
+			)
 	);
 };
 
-export const fareLegAgencies = (it: Itinerary, feedFaresIndex: number): string[] => {
+export const getFareLegAgencies = (it: Itinerary, feedFaresIndex: number): string[] => {
 	const agencies: string[] = [];
 	for (const leg of it.legs) {
 		if (leg.feedFaresIndex === feedFaresIndex && leg.feedFareLegIndex !== undefined) {
-			agencies[leg.feedFareLegIndex] ||= legAgency(leg);
+			agencies[leg.feedFareLegIndex] ||= getLegAgency(leg);
 		}
 	}
 	return agencies;

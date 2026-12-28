@@ -284,7 +284,7 @@
 		{@const isLastPred = i == legs.length - 2}
 		{@const pred = i == 0 ? undefined : legs[i - 1]}
 		{@const next = isLast ? undefined : legs[i + 1]}
-		{@const prevTransitLeg = legs.slice(0, i).find((l) => l.tripId)}
+		{@const prevTransitLeg = legs.slice(0, i).findLast((l) => l.tripId)}
 		{#if isTransitLeg(l)}
 			<div class="w-full flex justify-between items-center space-x-1">
 				<Route {onClickTrip} {l} />

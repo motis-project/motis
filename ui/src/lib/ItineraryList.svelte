@@ -18,11 +18,11 @@
 	import { LoaderCircle } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
 	import {
-		agenciesWithoutFares,
-		fareLegAgencies,
+		deduplicate,
 		formatSums,
-		unique,
-		unpricedAgenciesLabel
+		formatUnpricedAgencies,
+		getAgenciesWithoutFares,
+		getFareLegAgencies
 	} from '$lib/fares';
 	import DirectConnection from '$lib/DirectConnection.svelte';
 
@@ -53,7 +53,7 @@
 		(r: PlanResponse) => r.itineraries
 	);
 
-	const defaultFare = (it: Itinerary): string | undefined => {
+	const formatDefaultFare = (it: Itinerary): string | undefined => {
 		const defaultProfiles = (it.feedFares ?? []).map((s) => s.options[0].profiles[0]);
 		const sum = defaultProfiles.some((p) => p.totalAmount === undefined)
 			? undefined
@@ -61,18 +61,18 @@
 		if (sum === undefined) {
 			return undefined;
 		}
-		const unpricedAgencies = unique(
+		const unpricedAgencies = deduplicate(
 			[
 				...defaultProfiles.flatMap((profile, feedFaresIndex) => {
-					const agencies = fareLegAgencies(it, feedFaresIndex);
+					const agencies = getFareLegAgencies(it, feedFaresIndex);
 					return profile.unpricedFareLegs.map((feedFareLegIndex) => agencies[feedFareLegIndex]);
 				}),
-				...agenciesWithoutFares(it)
+				...getAgenciesWithoutFares(it)
 			].filter((x) => x)
 		);
 		return unpricedAgencies.length === 0
 			? sum
-			: `${sum} + ${unpricedAgenciesLabel(unpricedAgencies)}`;
+			: `${sum} + ${formatUnpricedAgencies(unpricedAgencies)}`;
 	};
 </script>
 
@@ -141,7 +141,7 @@
 								<div class="border-t w-full h-0"></div>
 							</div>
 						{/if}
-						{@const defaultFares = r.itineraries.map(defaultFare)}
+						{@const defaultFares = r.itineraries.map(formatDefaultFare)}
 						{#each r.itineraries as it, i (i)}
 							<DaySeparator
 								previous={pages.previous(r, rI, i)?.startTime ??

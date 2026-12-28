@@ -5856,6 +5856,9 @@ components:
 
     FareProduct:
       type: object
+      description: |
+        One record of GTFS `fare_products.txt`: the fare product `id` for one rider category
+        and fare media, with its price.
       required:
         - id
         - name
@@ -5864,8 +5867,8 @@ components:
       properties:
         id:
           description: |
-            The GTFS `fare_product_id`. Rows with the same id belong to the same fare product
-            (one row per rider category and fare media).
+            The GTFS `fare_product_id`. Products with the same id are records of the same
+            GTFS fare product for different rider categories or fare media.
           type: string
         name:
           description: The name of the fare product as displayed to riders.
@@ -5949,12 +5952,14 @@ components:
         transferProducts:
           description: |
             Transfer products per change: `transferProducts[i]` lists the products for the change
-            from `effectiveFareLegIndices[i]` to `effectiveFareLegIndices[i + 1]` (empty = free).
+            from `effectiveFareLegIndices[i]` to `effectiveFareLegIndices[i + 1]` (empty = free),
+            as indices into `FeedFares.products`. The product of a fare transfer rule that applies to
+            consecutive changes is listed for each of them but paid only once.
           type: array
           items:
             type: array
             items:
-              $ref: '#/components/schemas/FareProduct'
+              type: integer
         effectiveFareLegIndices:
           description: |
             The effective fare legs covered by this transfer, in order (see `Leg.feedFareLegIndex`).
@@ -5966,8 +5971,9 @@ components:
       type: object
       description: A combination of rider category and fare media.
       required:
-        - usedMedia
         - unpricedFareLegs
+        - pickedLegProducts
+        - pickedTransferProducts
       properties:
         riderCategory:
           description: Not set for the default rider category.
@@ -5984,13 +5990,9 @@ components:
         currency:
           description: |
             ISO 4217 currency code of `totalAmount`.
-            Not set if no product has to be bought.
+            Not set if no product has to be bought (`totalAmount` is 0)
+            or if the products use different currencies (`totalAmount` is not set either).
           type: string
-        usedMedia:
-          description: The fare media of the products included in `totalAmount`.
-          type: array
-          items:
-            $ref: '#/components/schemas/FareMedia'
         unpricedFareLegs:
           description: |
             Effective fare legs (positions within the feed fares, see `Leg.feedFareLegIndex`)
@@ -5998,6 +6000,30 @@ components:
           type: array
           items:
             type: integer
+        pickedLegProducts:
+          description: |
+            The leg products included in `totalAmount`, per effective fare leg of the feed fares
+            (index: `Leg.feedFareLegIndex`), as indices into `FeedFares.products`.
+            Contains the product picked for the leg, or nothing if the leg is covered
+            by its fare transfer (see `FareOption.coveredFareLegs`)
+            or has no product for this profile (see `unpricedFareLegs`).
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
+        pickedTransferProducts:
+          description: |
+            The transfer products included in `totalAmount`, per effective fare leg of the feed fares
+            (index: `Leg.feedFareLegIndex`), as indices into `FeedFares.products`.
+            Contains the product picked for the change into this leg within its fare transfer,
+            or nothing for the first leg of a fare transfer, for changes without transfer product
+            and for changes that continue the fare transfer rule of the previous change.
+          type: array
+          items:
+            type: array
+            items:
+              type: integer
 
     FareOption:
       type: object
@@ -6021,9 +6047,8 @@ components:
         effectiveFareLegProducts:
           description: |
             Lists all valid fare products for the effective fare legs of the feed in this option
-            (indexed by `Leg.feedFareLegIndex`).
-            This is an `array<array<FareProduct>>` where the inner array
-            lists all possible fare products that would cover this effective fare leg.
+            (indexed by `Leg.feedFareLegIndex`), as indices into `FeedFares.products`.
+            The inner array lists all possible fare products that would cover this effective fare leg.
             Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
             You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see `coveredFareLegs`)
             and the inner array as OR (you can choose which ticket to buy)
@@ -6032,9 +6057,7 @@ components:
           items:
             type: array
             items:
-              type: array
-              items:
-                $ref: '#/components/schemas/FareProduct'
+              type: integer
         coveredFareLegs:
           description: |
             Effective fare legs (see `Leg.feedFareLegIndex`) that need no product of their own
@@ -6051,6 +6074,7 @@ components:
         `FeedFares` contains all `FareOptions` of a run of consecutive transit legs from one feed.
       required:
         - options
+        - products
       properties:
         options:
           description: |
@@ -6060,6 +6084,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FareOption'
+        products:
+          description: |
+            The fare products referenced by `options`, each product (one row of `fare_products.txt`:
+            fare product, rider category and fare media) once.
+            `FareOption.effectiveFareLegProducts`, `FeedFareTransfer.transferProducts`, `FareProfile.pickedLegProducts`
+            and `FareProfile.pickedTransferProducts` contain indices into this array.
+          type: array
+          items:
+            $ref: '#/components/schemas/FareProduct'
 
     LegId:
       type: object

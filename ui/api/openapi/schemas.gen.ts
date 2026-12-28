@@ -1988,11 +1988,14 @@ export const FareMediaSchema = {
 
 export const FareProductSchema = {
     type: 'object',
+    description: `One record of GTFS \`fare_products.txt\`: the fare product \`id\` for one rider category
+and fare media, with its price.
+`,
     required: ['id', 'name', 'amount', 'currency'],
     properties: {
         id: {
-            description: `The GTFS \`fare_product_id\`. Rows with the same id belong to the same fare product
-(one row per rider category and fare media).
+            description: `The GTFS \`fare_product_id\`. Products with the same id are records of the same
+GTFS fare product for different rider categories or fare media.
 `,
             type: 'string'
         },
@@ -2087,13 +2090,15 @@ The effective fare legs that need no product of their own are listed in \`FareOp
     properties: {
         transferProducts: {
             description: `Transfer products per change: \`transferProducts[i]\` lists the products for the change
-from \`effectiveFareLegIndices[i]\` to \`effectiveFareLegIndices[i + 1]\` (empty = free).
+from \`effectiveFareLegIndices[i]\` to \`effectiveFareLegIndices[i + 1]\` (empty = free),
+as indices into \`FeedFares.products\`. The product of a fare transfer rule that applies to
+consecutive changes is listed for each of them but paid only once.
 `,
             type: 'array',
             items: {
                 type: 'array',
                 items: {
-                    '$ref': '#/components/schemas/FareProduct'
+                    type: 'integer'
                 }
             }
         },
@@ -2111,7 +2116,7 @@ from \`effectiveFareLegIndices[i]\` to \`effectiveFareLegIndices[i + 1]\` (empty
 export const FareProfileSchema = {
     type: 'object',
     description: 'A combination of rider category and fare media.',
-    required: ['usedMedia', 'unpricedFareLegs'],
+    required: ['unpricedFareLegs', 'pickedLegProducts', 'pickedTransferProducts'],
     properties: {
         riderCategory: {
             description: 'Not set for the default rider category.',
@@ -2130,16 +2135,10 @@ Not set if the products use different currencies.
         },
         currency: {
             description: `ISO 4217 currency code of \`totalAmount\`.
-Not set if no product has to be bought.
+Not set if no product has to be bought (\`totalAmount\` is 0)
+or if the products use different currencies (\`totalAmount\` is not set either).
 `,
             type: 'string'
-        },
-        usedMedia: {
-            description: 'The fare media of the products included in `totalAmount`.',
-            type: 'array',
-            items: {
-                '$ref': '#/components/schemas/FareMedia'
-            }
         },
         unpricedFareLegs: {
             description: `Effective fare legs (positions within the feed fares, see \`Leg.feedFareLegIndex\`)
@@ -2149,15 +2148,44 @@ without a product for this profile. They are not included in \`totalAmount\`.
             items: {
                 type: 'integer'
             }
+        },
+        pickedLegProducts: {
+            description: `The leg products included in \`totalAmount\`, per effective fare leg of the feed fares
+(index: \`Leg.feedFareLegIndex\`), as indices into \`FeedFares.products\`.
+Contains the product picked for the leg, or nothing if the leg is covered
+by its fare transfer (see \`FareOption.coveredFareLegs\`)
+or has no product for this profile (see \`unpricedFareLegs\`).
+`,
+            type: 'array',
+            items: {
+                type: 'array',
+                items: {
+                    type: 'integer'
+                }
+            }
+        },
+        pickedTransferProducts: {
+            description: `The transfer products included in \`totalAmount\`, per effective fare leg of the feed fares
+(index: \`Leg.feedFareLegIndex\`), as indices into \`FeedFares.products\`.
+Contains the product picked for the change into this leg within its fare transfer,
+or nothing for the first leg of a fare transfer, for changes without transfer product
+and for changes that continue the fare transfer rule of the previous change.
+`,
+            type: 'array',
+            items: {
+                type: 'array',
+                items: {
+                    type: 'integer'
+                }
+            }
         }
     }
 } as const;
 
 export const FareOptionSchema = {
     type: 'object',
-    description: `One way to group the effective fare legs of a feed into fare transfers,
-together with the combinations of rider category and fare media for which it is the cheapest.
-All options of the same feed cover the same effective fare legs in the same order.
+    description: `A \`FareOption\` is an optimal way to split the journey into fare transfers and single legs.
+A \`FareOption\` is only returned if it's optimal for at least (ridership category, fare media type) profile.
 `,
     required: ['profiles', 'fareTransfers', 'effectiveFareLegProducts', 'coveredFareLegs'],
     properties: {
@@ -2175,9 +2203,8 @@ All options of the same feed cover the same effective fare legs in the same orde
         },
         effectiveFareLegProducts: {
             description: `Lists all valid fare products for the effective fare legs of the feed in this option
-(indexed by \`Leg.feedFareLegIndex\`).
-This is an \`array<array<FareProduct>>\` where the inner array
-lists all possible fare products that would cover this effective fare leg.
+(indexed by \`Leg.feedFareLegIndex\`), as indices into \`FeedFares.products\`.
+The inner array lists all possible fare products that would cover this effective fare leg.
 Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
 You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see \`coveredFareLegs\`)
 and the inner array as OR (you can choose which ticket to buy)
@@ -2186,10 +2213,7 @@ and the inner array as OR (you can choose which ticket to buy)
             items: {
                 type: 'array',
                 items: {
-                    type: 'array',
-                    items: {
-                        '$ref': '#/components/schemas/FareProduct'
-                    }
+                    type: 'integer'
                 }
             }
         },
@@ -2207,21 +2231,31 @@ because their fare transfer covers them.
 
 export const FeedFaresSchema = {
     type: 'object',
-    description: `Experimental (format might change). Fares of a run of consecutive transit legs from one GTFS feed.
-The same feed can appear several times if transit legs of other feeds are in between;
-each entry is priced on its own (no fare transfers across legs of other feeds).
-Rider categories and fare media are specific to a feed.
+    description: `Experimental (format might change).
+
+\`FeedFares\` contains all \`FareOptions\` of a run of consecutive transit legs from one feed.
 `,
-    required: ['options'],
+    required: ['options', 'products'],
     properties: {
         options: {
-            description: `The cheapest grouping into fare transfers per combination of rider category and fare media.
-The first option is the cheapest for the default profile
-(\`FareProfile\` without rider category and fare media), which is its first profile.
+            description: `Each fare option represents a different way to split the journey into fare transfers.
+Each fare option is optimal for at least (ridership category, fare media) profile.
+The first fare option at its first profile is representing the default traveler from the feed (usually: adult, single ticket, no discounts).
 `,
             type: 'array',
             items: {
                 '$ref': '#/components/schemas/FareOption'
+            }
+        },
+        products: {
+            description: `The fare products referenced by \`options\`, each product (one row of \`fare_products.txt\`:
+fare product, rider category and fare media) once.
+\`FareOption.effectiveFareLegProducts\`, \`FeedFareTransfer.transferProducts\`, \`FareProfile.pickedLegProducts\`
+and \`FareProfile.pickedTransferProducts\` contain indices into this array.
+`,
+            type: 'array',
+            items: {
+                '$ref': '#/components/schemas/FareProduct'
             }
         }
     }

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Banknote, CreditCard, Nfc, Smartphone, Ticket } from '@lucide/svelte';
 	import type { FareMedia } from '@motis-project/motis-client';
-	import { mediaName } from '$lib/fares';
+	import { getMediaName } from '$lib/fares';
 
-	const mediaIcon = (m: FareMedia) => {
+	const getMediaIcon = (m: FareMedia) => {
 		switch (m.fareMediaType) {
 			case 'TRANSIT_CARD':
 				return CreditCard;
@@ -20,10 +20,10 @@
 
 	const { media }: { media: FareMedia } = $props();
 
-	const Icon = $derived(mediaIcon(media));
+	const Icon = $derived(getMediaIcon(media));
 </script>
 
 <span class="inline-flex items-center gap-1.5">
 	<Icon class="size-[1em] shrink-0" />
-	{mediaName(media)}
+	{getMediaName(media)}
 </span>

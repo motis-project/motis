@@ -1,11 +1,14 @@
 #include "gtest/gtest.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <tuple>
 #include <vector>
 
 #include "utl/init_from.h"
+#include "utl/to_vec.h"
 
 #include "motis-api/motis-api.h"
 #include "motis/config.h"
@@ -79,19 +82,30 @@ from_leg_group_id,to_leg_group_id,transfer_count,duration_limit,duration_limit_t
 leg_rapid_transit_card,leg_local_bus_card,,7200,1,0,prod_transfer
 )";
 
-std::vector<std::vector<std::string>> product_names(
-    api::FareOption const& o, api::FeedFareTransfer const& t) {
-  auto names = std::vector<std::vector<std::string>>{};
-  for (auto const i : t.effectiveFareLegIndices_) {
-    auto& leg = names.emplace_back();
-    for (auto const& products :
-         o.effectiveFareLegProducts_.at(static_cast<std::size_t>(i))) {
-      for (auto const& p : products) {
-        leg.push_back(p.name_);
-      }
-    }
-  }
-  return names;
+// Product of the feed fares' product table.
+api::FareProduct const& product(api::FeedFares const& feed_fares,
+                                std::int64_t const product_idx) {
+  return feed_fares.products_.at(static_cast<std::size_t>(product_idx));
+}
+
+// Names of the products at `product_indices` in the feed fares' product table.
+std::vector<std::string> product_names(
+    api::FeedFares const& feed_fares,
+    std::vector<std::int64_t> const& product_indices) {
+  return utl::to_vec(product_indices, [&](std::int64_t const product_idx) {
+    return product(feed_fares, product_idx).name_;
+  });
+}
+
+// Per effective fare leg of the fare transfer: the names of its products.
+std::vector<std::vector<std::string>> leg_product_names(
+    api::FeedFares const& feed_fares,
+    api::FareOption const& o,
+    api::FeedFareTransfer const& t) {
+  return utl::to_vec(t.effectiveFareLegIndices_, [&](std::int64_t const i) {
+    return product_names(feed_fares, o.effectiveFareLegProducts_.at(
+                                         static_cast<std::size_t>(i)));
+  });
 }
 
 }  // namespace
@@ -136,8 +150,14 @@ TEST(motis, routing_fares) {
   // cheapest for. Amounts are in currency units (not thousandths).
   ASSERT_TRUE(it.feedFares_.has_value());
   ASSERT_EQ(1U, it.feedFares_->size());
-  auto const& options = it.feedFares_->front().options_;
+  auto const& feed_fares = it.feedFares_->front();
+  auto const& options = feed_fares.options_;
   ASSERT_EQ(2U, options.size());
+
+  // The options reference their products by index into the feed fares'
+  // product table, which lists each product row once: subway cash and card,
+  // bus cash and card, and the transfer product.
+  EXPECT_EQ(5U, feed_fares.products_.size());
 
   // Option 0 is the default traveler's: the card transfer (2.90 + 0.50 = 3.40 <
   // 2.40 + 1.70). Only the card products take part in the transfer, so the cash
@@ -152,15 +172,18 @@ TEST(motis, routing_fares) {
   EXPECT_EQ((std::vector<std::int64_t>{0, 1}), t.effectiveFareLegIndices_);
   EXPECT_EQ(
       (std::vector<std::vector<std::string>>{{"Subway Card"}, {"Bus Card"}}),
-      product_names(card, t));
+      leg_product_names(feed_fares, card, t));
   ASSERT_EQ(1U, t.transferProducts_.size());
   ASSERT_EQ(1U, t.transferProducts_.front().size());
-  EXPECT_EQ("Transfer", t.transferProducts_.front().front().name_);
-  EXPECT_DOUBLE_EQ(2.9, card.effectiveFareLegProducts_[0][0][0].amount_);
-  EXPECT_EQ("prod_rapid_transit_card",
-            card.effectiveFareLegProducts_[0][0][0].id_);
-  EXPECT_DOUBLE_EQ(0.5, t.transferProducts_.front().front().amount_);
-  EXPECT_EQ("USD", card.effectiveFareLegProducts_[0][0][0].currency_);
+  auto const& transfer_product =
+      product(feed_fares, t.transferProducts_.front().front());
+  EXPECT_EQ("Transfer", transfer_product.name_);
+  EXPECT_DOUBLE_EQ(0.5, transfer_product.amount_);
+  auto const& subway_card =
+      product(feed_fares, card.effectiveFareLegProducts_[0][0]);
+  EXPECT_DOUBLE_EQ(2.9, subway_card.amount_);
+  EXPECT_EQ("prod_rapid_transit_card", subway_card.id_);
+  EXPECT_EQ("USD", subway_card.currency_);
 
   // Both legs belong to feed fares 0: effective fare legs 0 (subway) and 1
   // (bus), the same positions in every option.
@@ -218,26 +241,57 @@ TEST(motis, routing_fares) {
             cash.fareTransfers_[1].effectiveFareLegIndices_);
   EXPECT_EQ(
       (std::vector<std::vector<std::string>>{{"Subway Cash", "Subway Card"}}),
-      product_names(cash, cash.fareTransfers_[0]));
+      leg_product_names(feed_fares, cash, cash.fareTransfers_[0]));
   EXPECT_EQ((std::vector<std::vector<std::string>>{{"Bus Cash", "Bus Card"}}),
-            product_names(cash, cash.fareTransfers_[1]));
+            leg_product_names(feed_fares, cash, cash.fareTransfers_[1]));
   EXPECT_EQ(std::optional{4.1}, cash.profiles_[0].totalAmount_);
   EXPECT_EQ(std::optional<std::string>{"USD"}, cash.profiles_[0].currency_);
 
-  // Fare media of the products in the totals: CharlieCard for the card
-  // transfer (subway card product + transfer product), Cash for the separate
-  // cash legs. Every leg has a product, so no unpriced fare legs.
-  auto const used_media = [](api::FareProfile const& p) {
+  // Every leg has a product, so no unpriced fare legs.
+  EXPECT_TRUE(card.profiles_[0].unpricedFareLegs_.empty());
+
+  // Products picked for the totals, per effective fare leg (0 subway, 1 bus).
+  // CharlieCard holders: the subway card product, and the transfer product for
+  // the change into the bus (the bus itself is covered by the transfer):
+  // 2.90 + 0.50 = 3.40. Cash travelers: both cash products, no transfer
+  // products: 2.40 + 1.70 = 4.10.
+  using names_t = std::vector<std::vector<std::string>>;
+  auto const picked_names =
+      [&](std::vector<std::vector<std::int64_t>> const& picked) {
+        return utl::to_vec(
+            picked, [&](std::vector<std::int64_t> const& product_indices) {
+              return product_names(feed_fares, product_indices);
+            });
+      };
+  EXPECT_EQ((names_t{{"Subway Card"}, {}}),
+            picked_names(card.profiles_[1].pickedLegProducts_));
+  EXPECT_EQ((names_t{{}, {"Transfer"}}),
+            picked_names(card.profiles_[1].pickedTransferProducts_));
+  EXPECT_EQ((names_t{{"Subway Cash"}, {"Bus Cash"}}),
+            picked_names(cash.profiles_[0].pickedLegProducts_));
+  EXPECT_EQ((names_t{{}, {}}),
+            picked_names(cash.profiles_[0].pickedTransferProducts_));
+
+  // Fare media of the picked products: CharlieCard for the card transfer,
+  // Cash for the separate cash legs.
+  auto const picked_media = [&](api::FareProfile const& p) {
     auto names = std::vector<std::string>{};
-    for (auto const& m : p.usedMedia_) {
-      names.push_back(m.fareMediaName_.value_or(""));
+    for (auto const& picked :
+         {p.pickedLegProducts_, p.pickedTransferProducts_}) {
+      for (auto const& product_indices : picked) {
+        for (auto const product_idx : product_indices) {
+          auto const& media = product(feed_fares, product_idx).media_;
+          names.push_back(media.has_value() ? media->fareMediaName_.value_or("")
+                                            : "");
+        }
+      }
     }
     return names;
   };
-  EXPECT_EQ(std::vector<std::string>{"CharlieCard"},
-            used_media(card.profiles_[0]));
-  EXPECT_EQ(std::vector<std::string>{"Cash"}, used_media(cash.profiles_[0]));
-  EXPECT_TRUE(card.profiles_[0].unpricedFareLegs_.empty());
+  EXPECT_EQ((std::vector<std::string>{"CharlieCard", "CharlieCard"}),
+            picked_media(card.profiles_[1]));
+  EXPECT_EQ((std::vector<std::string>{"Cash", "Cash"}),
+            picked_media(cash.profiles_[0]));
 }
 
 namespace {

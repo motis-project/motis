@@ -1604,10 +1604,15 @@ export type FareMedia = {
     fareMediaType: FareMediaType;
 };
 
+/**
+ * One record of GTFS `fare_products.txt`: the fare product `id` for one rider category
+ * and fare media, with its price.
+ *
+ */
 export type FareProduct = {
     /**
-     * The GTFS `fare_product_id`. Rows with the same id belong to the same fare product
-     * (one row per rider category and fare media).
+     * The GTFS `fare_product_id`. Products with the same id are records of the same
+     * GTFS fare product for different rider categories or fare media.
      *
      */
     id: string;
@@ -1675,10 +1680,12 @@ export type FareTransfer = {
 export type FeedFareTransfer = {
     /**
      * Transfer products per change: `transferProducts[i]` lists the products for the change
-     * from `effectiveFareLegIndices[i]` to `effectiveFareLegIndices[i + 1]` (empty = free).
+     * from `effectiveFareLegIndices[i]` to `effectiveFareLegIndices[i + 1]` (empty = free),
+     * as indices into `FeedFares.products`. The product of a fare transfer rule that applies to
+     * consecutive changes is listed for each of them but paid only once.
      *
      */
-    transferProducts: Array<Array<FareProduct>>;
+    transferProducts: Array<Array<(number)>>;
     /**
      * The effective fare legs covered by this transfer, in order (see `Leg.feedFareLegIndex`).
      *
@@ -1707,26 +1714,40 @@ export type FareProfile = {
     totalAmount?: number;
     /**
      * ISO 4217 currency code of `totalAmount`.
-     * Not set if no product has to be bought.
+     * Not set if no product has to be bought (`totalAmount` is 0)
+     * or if the products use different currencies (`totalAmount` is not set either).
      *
      */
     currency?: string;
-    /**
-     * The fare media of the products included in `totalAmount`.
-     */
-    usedMedia: Array<FareMedia>;
     /**
      * Effective fare legs (positions within the feed fares, see `Leg.feedFareLegIndex`)
      * without a product for this profile. They are not included in `totalAmount`.
      *
      */
     unpricedFareLegs: Array<(number)>;
+    /**
+     * The leg products included in `totalAmount`, per effective fare leg of the feed fares
+     * (index: `Leg.feedFareLegIndex`), as indices into `FeedFares.products`.
+     * Contains the product picked for the leg, or nothing if the leg is covered
+     * by its fare transfer (see `FareOption.coveredFareLegs`)
+     * or has no product for this profile (see `unpricedFareLegs`).
+     *
+     */
+    pickedLegProducts: Array<Array<(number)>>;
+    /**
+     * The transfer products included in `totalAmount`, per effective fare leg of the feed fares
+     * (index: `Leg.feedFareLegIndex`), as indices into `FeedFares.products`.
+     * Contains the product picked for the change into this leg within its fare transfer,
+     * or nothing for the first leg of a fare transfer, for changes without transfer product
+     * and for changes that continue the fare transfer rule of the previous change.
+     *
+     */
+    pickedTransferProducts: Array<Array<(number)>>;
 };
 
 /**
- * One way to group the effective fare legs of a feed into fare transfers,
- * together with the combinations of rider category and fare media for which it is the cheapest.
- * All options of the same feed cover the same effective fare legs in the same order.
+ * A `FareOption` is an optimal way to split the journey into fare transfers and single legs.
+ * A `FareOption` is only returned if it's optimal for at least (ridership category, fare media type) profile.
  *
  */
 export type FareOption = {
@@ -1734,15 +1755,14 @@ export type FareOption = {
     fareTransfers: Array<FeedFareTransfer>;
     /**
      * Lists all valid fare products for the effective fare legs of the feed in this option
-     * (indexed by `Leg.feedFareLegIndex`).
-     * This is an `array<array<FareProduct>>` where the inner array
-     * lists all possible fare products that would cover this effective fare leg.
+     * (indexed by `Leg.feedFareLegIndex`), as indices into `FeedFares.products`.
+     * The inner array lists all possible fare products that would cover this effective fare leg.
      * Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
      * You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see `coveredFareLegs`)
      * and the inner array as OR (you can choose which ticket to buy)
      *
      */
-    effectiveFareLegProducts: Array<Array<Array<FareProduct>>>;
+    effectiveFareLegProducts: Array<Array<(number)>>;
     /**
      * Effective fare legs (see `Leg.feedFareLegIndex`) that need no product of their own
      * because their fare transfer covers them.
@@ -1752,20 +1772,27 @@ export type FareOption = {
 };
 
 /**
- * Experimental (format might change). Fares of a run of consecutive transit legs from one GTFS feed.
- * The same feed can appear several times if transit legs of other feeds are in between;
- * each entry is priced on its own (no fare transfers across legs of other feeds).
- * Rider categories and fare media are specific to a feed.
+ * Experimental (format might change).
+ *
+ * `FeedFares` contains all `FareOptions` of a run of consecutive transit legs from one feed.
  *
  */
 export type FeedFares = {
     /**
-     * The cheapest grouping into fare transfers per combination of rider category and fare media.
-     * The first option is the cheapest for the default profile
-     * (`FareProfile` without rider category and fare media), which is its first profile.
+     * Each fare option represents a different way to split the journey into fare transfers.
+     * Each fare option is optimal for at least (ridership category, fare media) profile.
+     * The first fare option at its first profile is representing the default traveler from the feed (usually: adult, single ticket, no discounts).
      *
      */
     options: Array<FareOption>;
+    /**
+     * The fare products referenced by `options`, each product (one row of `fare_products.txt`:
+     * fare product, rider category and fare media) once.
+     * `FareOption.effectiveFareLegProducts`, `FeedFareTransfer.transferProducts`, `FareProfile.pickedLegProducts`
+     * and `FareProfile.pickedTransferProducts` contain indices into this array.
+     *
+     */
+    products: Array<FareProduct>;
 };
 
 export type LegId = {

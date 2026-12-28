@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Select from '$lib/components/ui/select';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
-	import { formatList, formatPrice, mediaName, unpricedAgenciesLabel } from '$lib/fares';
+	import { formatList, formatPrice, formatUnpricedAgencies, getMediaName } from '$lib/fares';
 	import type { FareOptionsBlock } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
 
@@ -13,7 +13,7 @@
 	}: {
 		blocks: FareOptionsBlock[];
 		total: { sum: string; unpricedAgencies: string[] } | undefined;
-		onSelect: (blockIndex: number, lineIndex: number) => void;
+		onSelect: (blockIndex: number, fareGroupIndex: number) => void;
 		onRiderCategoryName: (blockIndex: number, name: string) => void;
 	} = $props();
 </script>
@@ -41,7 +41,7 @@
 	{/if}
 {/snippet}
 
-{#if blocks.some((block) => block.lines.length > 0)}
+{#if blocks.some((block) => block.fareGroups.length > 0)}
 	<div class="mt-8 border-t pt-6">
 		<div class="mb-3 flex items-center justify-between gap-4">
 			<span class="shrink-0 whitespace-nowrap font-bold">{t.fareOptions}</span>
@@ -51,7 +51,7 @@
 		</div>
 		<div class="flex flex-col gap-4">
 			{#each blocks as block, blockIndex (blockIndex)}
-				{#if block.lines.length > 0}
+				{#if block.fareGroups.length > 0}
 					<div class="flex flex-col gap-1">
 						{#if blocks.length > 1}
 							<div class="flex items-center justify-between gap-4 px-1">
@@ -60,35 +60,37 @@
 							</div>
 						{/if}
 						<div class="flex flex-col gap-1 rounded-xl bg-muted p-2">
-							{#each block.lines as line, lineIndex (lineIndex)}
+							{#each block.fareGroups as fareGroup, fareGroupIndex (fareGroupIndex)}
 								<button
 									type="button"
 									class="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-left text-sm"
-									class:ring-2={lineIndex === block.selected}
-									class:ring-blue-600={lineIndex === block.selected}
-									onclick={() => onSelect(blockIndex, lineIndex)}
+									class:ring-2={fareGroupIndex === block.selected}
+									class:ring-blue-600={fareGroupIndex === block.selected}
+									onclick={() => onSelect(blockIndex, fareGroupIndex)}
 								>
 									<span class="flex flex-wrap items-center gap-x-2">
 										<span class="flex flex-wrap gap-x-6">
-											{#each line.media as m (mediaName(m))}
+											{#each fareGroup.media as m (getMediaName(m))}
 												<FareMediaLabel media={m} />
 											{:else}
-												{formatList(line.pricedAgencies)}
+												{formatList(fareGroup.pricedAgencies)}
 											{/each}
 										</span>
-										{#each line.additionalMedia as m (mediaName(m))}
+										{#each fareGroup.additionalMedia as m (getMediaName(m))}
 											<span class="inline-flex items-center gap-2">
 												+ <FareMediaLabel media={m} />
 											</span>
 										{/each}
 									</span>
 									<span class="shrink-0 tabular-nums">
-										{#if line.unpricedAgencies.length === 0}
-											<span class="font-bold">{formatPrice(line.amount, line.currency)}</span>
+										{#if fareGroup.unpricedAgencies.length === 0}
+											<span class="font-bold">
+												{formatPrice(fareGroup.amount, fareGroup.currency)}
+											</span>
 										{:else}
-											{formatPrice(line.amount, line.currency)}
+											{formatPrice(fareGroup.amount, fareGroup.currency)}
 											<span class="text-muted-foreground">
-												+ {unpricedAgenciesLabel(line.unpricedAgencies)}
+												+ {formatUnpricedAgencies(fareGroup.unpricedAgencies)}
 											</span>
 										{/if}
 									</span>
@@ -105,7 +107,7 @@
 						<span class="font-bold">{total.sum}</span>
 						{#if total.unpricedAgencies.length > 0}
 							<span class="text-muted-foreground">
-								+ {unpricedAgenciesLabel(total.unpricedAgencies)}
+								+ {formatUnpricedAgencies(total.unpricedAgencies)}
 							</span>
 						{/if}
 					</span>
