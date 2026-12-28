@@ -1,29 +1,18 @@
 <script lang="ts">
-	import { ArrowLeftRight, ChevronDown, ChevronUp } from '@lucide/svelte';
+	import { ChevronDown, ChevronUp } from '@lucide/svelte';
 	import type { FareMedia, FareProduct } from '@motis-project/motis-client';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
-	import {
-		deduplicate,
-		filterProducts,
-		formatAmount,
-		formatPrice,
-		getMediaName,
-		type ProductFilter
-	} from '$lib/fares';
+	import { deduplicate, formatAmount, formatPrice, getMediaName } from '$lib/fares';
 	import { t } from '$lib/i18n/translation';
 
 	const {
 		products,
 		alternativeProducts,
-		transferProducts,
-		coveredByPreviousTicket,
-		productFilter
+		coveredByPreviousTicket
 	}: {
 		products: FareProduct[];
 		alternativeProducts: FareProduct[];
-		transferProducts: FareProduct[];
 		coveredByPreviousTicket: FareProduct[] | undefined;
-		productFilter: ProductFilter;
 	} = $props();
 
 	type ProductPrice = { media: FareMedia[]; price: string; amount: number };
@@ -76,7 +65,6 @@
 	};
 
 	const productGroups = $derived(groupByProduct(products));
-	const transferGroups = $derived(groupByProduct(transferProducts));
 	const coveredByPreviousTicketMedia = $derived(
 		deduplicate(
 			(coveredByPreviousTicket ?? []).flatMap((p) => (p.media ? [p.media] : [])),
@@ -84,7 +72,7 @@
 		)
 	);
 	const moreGroups = $derived(
-		groupByProduct(filterProducts(alternativeProducts, productFilter)).filter(
+		groupByProduct(alternativeProducts).filter(
 			(group) => !productGroups.some((x) => x.id === group.id)
 		)
 	);
@@ -113,11 +101,8 @@
 	</span>
 {/snippet}
 
-{#snippet card(group: Pick<ProductGroup, 'name' | 'prices'>, isTransfer: boolean)}
+{#snippet card(group: Pick<ProductGroup, 'name' | 'prices'>)}
 	<div class="flex items-center gap-4 rounded-xl bg-muted px-4 py-3 text-sm">
-		{#if isTransfer}
-			<ArrowLeftRight class="size-4 shrink-0" />
-		{/if}
 		<div class="min-w-0 grow">
 			{#if group.prices.length === 1}
 				<div class="flex items-center justify-between gap-4">
@@ -140,22 +125,16 @@
 	</div>
 {/snippet}
 
-{#if coveredByPreviousTicket !== undefined || transferGroups.length > 0 || productGroups.length > 0}
+{#if coveredByPreviousTicket !== undefined || productGroups.length > 0}
 	<div class="pr-6 my-8 flex flex-col gap-2">
 		{#if coveredByPreviousTicket !== undefined}
-			{@render card(
-				{
-					name: t.includedInTicket,
-					prices: [{ media: coveredByPreviousTicketMedia, price: '', amount: 0 }]
-				},
-				true
-			)}
+			{@render card({
+				name: t.includedInTicket,
+				prices: [{ media: coveredByPreviousTicketMedia, price: '', amount: 0 }]
+			})}
 		{/if}
-		{#each transferGroups as group (group.id)}
-			{@render card(group, true)}
-		{/each}
 		{#each productGroups as group (group.id)}
-			{@render card(group, false)}
+			{@render card(group)}
 		{/each}
 		{#if moreGroups.length > 0}
 			<button
@@ -173,7 +152,7 @@
 			</button>
 			{#if expanded}
 				{#each moreGroups as group (group.id)}
-					{@render card(group, false)}
+					{@render card(group)}
 				{/each}
 			{/if}
 		{/if}

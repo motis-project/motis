@@ -6,7 +6,7 @@
 		FeedFares,
 		Leg
 	} from '@motis-project/motis-client';
-	import { getProducts } from '$lib/fares';
+	import { filterProducts, getProducts, type ProductFilter } from '$lib/fares';
 	import LegFares from '$lib/LegFares.svelte';
 	import type { FareLeg, FareSelection } from '$lib/fareSelection.svelte';
 
@@ -27,40 +27,39 @@
 	const getPickedProducts = (
 		feedFares: FeedFares,
 		profiles: FareProfile[],
-		feedFareLegIndex: number,
-		productKind: 'legProduct' | 'transferProduct'
+		feedFareLegIndex: number
 	): FareProduct[] =>
 		getProducts(
 			feedFares,
-			profiles.flatMap((p) => p.pickedProducts[feedFareLegIndex][productKind] ?? [])
+			profiles.flatMap((p) => p.pickedProducts[feedFareLegIndex].products)
 		);
 
-	const getTickets = (fareLeg: FareLeg, profiles: FareProfile[]) => {
-		const { feedFares, option, transfer, feedFareLegIndex, positionInTransfer } = fareLeg;
-		const firstLegCovered = option.coveredFareLegs.includes(transfer.effectiveFareLegIndices[0]);
-		const firstProducts = firstLegCovered
-			? getPickedProducts(
-					feedFares,
-					profiles,
-					transfer.effectiveFareLegIndices[1],
-					'transferProduct'
-				)
-			: getPickedProducts(feedFares, profiles, transfer.effectiveFareLegIndices[0], 'legProduct');
+	const getPreviousTicket = (
+		feedFares: FeedFares,
+		profiles: FareProfile[],
+		feedFareLegIndex: number
+	): FareProduct[] => {
+		for (let i = feedFareLegIndex - 1; i >= 0; --i) {
+			const ticket = getPickedProducts(feedFares, profiles, i);
+			if (ticket.length > 0) {
+				return ticket;
+			}
+		}
+		return [];
+	};
+
+	const getTickets = (fareLeg: FareLeg, profiles: FareProfile[], productFilter: ProductFilter) => {
+		const { feedFares, option, feedFareLegIndex } = fareLeg;
+		const products = getPickedProducts(feedFares, profiles, feedFareLegIndex);
 		const covered = option.coveredFareLegs.includes(feedFareLegIndex);
-		const isFirstLegOfTransfer = positionInTransfer === 0;
-		const transferProducts =
-			isFirstLegOfTransfer || (positionInTransfer === 1 && firstLegCovered)
-				? []
-				: getPickedProducts(feedFares, profiles, feedFareLegIndex, 'transferProduct');
 		return {
-			products: isFirstLegOfTransfer
-				? firstProducts
-				: getPickedProducts(feedFares, profiles, feedFareLegIndex, 'legProduct'),
-			alternativeProducts: covered ? [] : getLegProducts(feedFares, option, feedFareLegIndex),
-			transferProducts,
+			products,
+			alternativeProducts: covered
+				? []
+				: filterProducts(getLegProducts(feedFares, option, feedFareLegIndex), productFilter),
 			coveredByPreviousTicket:
-				!isFirstLegOfTransfer && covered && transferProducts.length === 0
-					? firstProducts
+				covered && products.length === 0
+					? getPreviousTicket(feedFares, profiles, feedFareLegIndex)
 					: undefined
 		};
 	};
@@ -70,21 +69,19 @@
 		if (!fareLeg) {
 			return undefined;
 		}
-		const productFilter = fareSelection.getProductFilter(fareLeg.feedFaresIndex);
-		const tickets = getTickets(fareLeg, fareSelection.getSelectedProfiles(fareLeg.feedFaresIndex));
+		const tickets = getTickets(
+			fareLeg,
+			fareSelection.getSelectedProfiles(fareLeg.feedFaresIndex),
+			fareSelection.getProductFilter(fareLeg.feedFaresIndex)
+		);
 		if (fareLeg.isJoinedWithPreviousLeg) {
 			return {
 				products: [],
 				alternativeProducts: [],
-				transferProducts: [],
-				coveredByPreviousTicket: tickets.coveredByPreviousTicket ?? [
-					...tickets.products,
-					...tickets.transferProducts
-				],
-				productFilter
+				coveredByPreviousTicket: tickets.coveredByPreviousTicket ?? tickets.products
 			};
 		}
-		return { ...tickets, productFilter };
+		return tickets;
 	});
 </script>
 

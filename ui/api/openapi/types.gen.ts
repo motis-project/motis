@@ -1486,20 +1486,6 @@ export type Leg = {
     steps?: Array<StepInstruction>;
     rental?: Rental;
     /**
-     * Deprecated, use `feedFaresIndex` and `feedFareLegIndex`.
-     * Index into `Itinerary.fareTransfers` array
-     * to identify which fare transfer this leg belongs to
-     *
-     */
-    fareTransferIndex?: number;
-    /**
-     * Deprecated, use `feedFaresIndex` and `feedFareLegIndex`.
-     * Index into the `Itinerary.fareTransfers[fareTransferIndex].effectiveFareLegProducts` array
-     * to identify which effective fare leg this itinerary leg belongs to
-     *
-     */
-    effectiveFareLegIndex?: number;
-    /**
      * Index into the `Itinerary.feedFares` array
      * to identify the feed fares this leg belongs to.
      * Not set if no fares are available for the leg's feed; such legs are unpriced.
@@ -1632,89 +1618,21 @@ export type FareProduct = {
     media?: FareMedia;
 };
 
-export type FareTransferRule = 'A_AB' | 'A_AB_B' | 'AB';
-
-/**
- * Deprecated, use `Itinerary.feedFares`.
- *
- * The concept is derived from: https://gtfs.org/documentation/schedule/reference/#fare_transfer_rulestxt
- *
- * Terminology:
- * - **Leg**: An itinerary leg as described by the `Leg` type of this API description.
- * - **Effective Fare Leg**: Itinerary legs can be joined together to form one *effective fare leg*.
- * - **Fare Transfer**: A fare transfer groups two or more effective fare legs.
- * - **A** is the first *effective fare leg* of potentially multiple consecutive legs contained in a fare transfer
- * - **B** is any *effective fare leg* following the first *effective fare leg* in this transfer
- * - **AB** are all changes between *effective fare legs* contained in this transfer
- *
- * The fare transfer rule is used to derive the final set of products of the itinerary legs contained in this transfer:
- * - A_AB means that any product from the first effective fare leg combined with the product attached to the transfer itself (AB) which can be empty (= free). Note that all subsequent effective fare leg products need to be ignored in this case.
- * - A_AB_B mean that a product for each effective fare leg needs to be purchased in a addition to the product attached to the transfer itself (AB) which can be empty (= free)
- * - AB only the transfer product itself has to be purchased. Note that all fare products attached to the contained effective fare legs need to be ignored in this case.
- *
- * An itinerary `Leg` references the index of the fare transfer and the index of the effective fare leg in this transfer it belongs to.
- *
- */
-export type FareTransfer = {
-    rule?: FareTransferRule;
-    transferProducts?: Array<FareProduct>;
-    /**
-     * Lists all valid fare products for the effective fare legs.
-     * This is an `array<array<FareProduct>>` where the inner array
-     * lists all possible fare products that would cover this effective fare leg.
-     * Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
-     * You can see the outer array as AND (you need one ticket for each effective fare leg (`A_AB_B`), the first effective fare leg (`A_AB`) or no fare leg at all but only the transfer product (`AB`)
-     * and the inner array as OR (you can choose which ticket to buy)
-     *
-     */
-    effectiveFareLegProducts: Array<Array<Array<FareProduct>>>;
-};
-
-/**
- * Experimental (format might change). A fare transfer of a `FareOption`: consecutive effective fare legs of one feed
- * priced together according to the feed's fare transfer rules (https://gtfs.org/documentation/schedule/reference/#fare_transfer_rulestxt).
- * A single effective fare leg without transfer is a fare transfer with one effective fare leg and no transfer products.
- * The effective fare legs that need no product of their own are listed in `FareOption.coveredFareLegs`.
- *
- */
-export type FeedFareTransfer = {
-    /**
-     * Transfer products per change: `transferProducts[i]` lists the products for the change
-     * from `effectiveFareLegIndices[i]` to `effectiveFareLegIndices[i + 1]` (empty = free),
-     * as indices into `FeedFares.products`. The product of a fare transfer rule that applies to
-     * consecutive changes is listed for each of them but paid only once.
-     *
-     */
-    transferProducts: Array<Array<(number)>>;
-    /**
-     * The effective fare legs covered by this transfer, in order (see `Leg.feedFareLegIndex`).
-     *
-     */
-    effectiveFareLegIndices: Array<(number)>;
-};
-
 /**
  * The products picked for one effective fare leg (see `FareProfile.pickedProducts`).
  */
 export type PickedProducts = {
     /**
-     * The leg product picked for this effective fare leg, as index into `FeedFares.products`.
-     * Not set if the leg is covered by its fare transfer (see `FareOption.coveredFareLegs`)
-     * or has no product for this profile (see `unpriced`).
+     * The products bought at this effective fare leg, as indices into `FeedFares.products`:
+     * the transfer product (for an AB transfer, `fare_transfer_type=2`, at the first leg of the
+     * fare transfer, otherwise at the leg the change leads into), then the leg's own product.
+     * Empty if nothing is bought here: the leg is covered by products bought at previous legs
+     * (see `FareOption.coveredFareLegs`) or has no product for this profile (see `unpriced`).
      *
      */
-    legProduct?: number;
+    products: Array<(number)>;
     /**
-     * The transfer product picked for the change into this effective fare leg within its
-     * fare transfer, as index into `FeedFares.products`.
-     * Not set for the first leg of a fare transfer, for changes without transfer product
-     * and for changes that continue the fare transfer rule of the previous change.
-     *
-     */
-    transferProduct?: number;
-    /**
-     * True if this effective fare leg needs a product of its own, but this profile has none.
-     * The leg is not included in `FareProfile.totalAmount`.
+     * True if there is no product available for this (rider category, fare media) combination on this effective fare leg.
      *
      */
     unpriced?: boolean;
@@ -1756,17 +1674,16 @@ export type FareProfile = {
 
 /**
  * A `FareOption` is an optimal way to split the journey into fare transfers and single legs.
- * A `FareOption` is only returned if it's optimal for at least (ridership category, fare media type) profile.
+ * A `FareOption` is only returned if it's optimal for at least one (rider category, fare media type) profile.
  *
  */
 export type FareOption = {
     profiles: Array<FareProfile>;
-    fareTransfers: Array<FeedFareTransfer>;
     /**
      * Lists all valid fare products for the effective fare legs of the feed in this option
      * (indexed by `Leg.feedFareLegIndex`), as indices into `FeedFares.products`.
      * The inner array lists all possible fare products that would cover this effective fare leg.
-     * Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
+     * Each effective fare leg can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
      * You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see `coveredFareLegs`)
      * and the inner array as OR (you can choose which ticket to buy)
      *
@@ -1789,16 +1706,16 @@ export type FareOption = {
 export type FeedFares = {
     /**
      * Each fare option represents a different way to split the journey into fare transfers.
-     * Each fare option is optimal for at least (ridership category, fare media) profile.
-     * The first fare option at its first profile is representing the default traveler from the feed (usually: adult, single ticket, no discounts).
+     * Each fare option is optimal for at least one (rider category, fare media) profile.
+     * The first fare option at its first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
      *
      */
     options: Array<FareOption>;
     /**
      * The fare products referenced by `options`, each product (one row of `fare_products.txt`:
      * fare product, rider category and fare media) once.
-     * `FareOption.effectiveFareLegProducts`, `FeedFareTransfer.transferProducts`, `FareProfile.pickedLegProducts`
-     * and `FareProfile.pickedTransferProducts` contain indices into this array.
+     * `FareOption.effectiveFareLegProducts` and `PickedProducts.products` contain indices into
+     * this array.
      *
      */
     products: Array<FareProduct>;
@@ -1967,12 +1884,6 @@ export type Itinerary = {
      * Journey legs
      */
     legs: Array<Leg>;
-    /**
-     * Deprecated, use `feedFares`.
-     * Fare information for the default rider category and fare media (all feeds).
-     *
-     */
-    fareTransfers?: Array<FareTransfer>;
     /**
      * Experimental (format might change). Fare information, one entry per run of consecutive
      * transit legs from the same GTFS feed with fare data, in the order of the legs.

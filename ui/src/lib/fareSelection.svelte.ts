@@ -3,7 +3,6 @@ import type {
 	FareOption,
 	FareProfile,
 	FeedFares,
-	FeedFareTransfer,
 	Itinerary,
 	Leg
 } from '@motis-project/motis-client';
@@ -21,10 +20,8 @@ import {
 export type FareLeg = {
 	feedFares: FeedFares;
 	option: FareOption;
-	transfer: FeedFareTransfer;
 	feedFaresIndex: number;
 	feedFareLegIndex: number;
-	positionInTransfer: number;
 	isJoinedWithPreviousLeg: boolean;
 };
 
@@ -32,9 +29,7 @@ const getUsedMedia = (feedFares: FeedFares, profile: FareProfile): FareMedia[] =
 	deduplicate(
 		getProducts(
 			feedFares,
-			profile.pickedProducts
-				.flatMap((picked) => [picked.transferProduct, picked.legProduct])
-				.flatMap((productIdx) => productIdx ?? [])
+			profile.pickedProducts.flatMap((picked) => picked.products)
 		).flatMap((p) => (p.media ? [p.media] : [])),
 		getMediaName
 	);
@@ -227,10 +222,7 @@ export class FareSelection {
 		}
 		const feedFares = this.feedFares[feedFaresIndex];
 		const option = feedFares?.options[this.selectedFareGroups[feedFaresIndex]?.optionIndex ?? 0];
-		const transfer = option?.fareTransfers.find((t) =>
-			t.effectiveFareLegIndices.includes(feedFareLegIndex)
-		);
-		if (option === undefined || transfer === undefined) {
+		if (option === undefined) {
 			return undefined;
 		}
 		// This leg and the previous transit leg are the same effective fare leg
@@ -241,10 +233,8 @@ export class FareSelection {
 		return {
 			feedFares,
 			option,
-			transfer,
 			feedFaresIndex,
 			feedFareLegIndex,
-			positionInTransfer: transfer.effectiveFareLegIndices.indexOf(feedFareLegIndex),
 			isJoinedWithPreviousLeg: firstLegOfFareLeg !== leg
 		};
 	};
