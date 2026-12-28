@@ -254,16 +254,25 @@ fares_response get_fares(n::timetable const& tt,
           }
           return indices;
         };
-    auto const to_picked_product_indices =
-        [&](n::vector_map<n::effective_fare_leg_idx_t,
-                          std::optional<n::picked_product>> const& picked) {
-          return utl::to_vec(
-              picked, [&](std::optional<n::picked_product> const& x) {
-                return x.has_value() ? std::vector{to_product_idx(
-                                           x->product_idx_, *x->product_)}
-                                     : std::vector<std::int64_t>{};
-              });
+    auto const to_picked_product_idx =
+        [&](std::optional<n::picked_product> const& x) {
+          return x.transform([&](n::picked_product const& picked) {
+            return to_product_idx(picked.product_idx_, *picked.product_);
+          });
         };
+    auto const to_picked_products = [&](n::fare_profile const& p) {
+      auto picked = std::vector<api::PickedProducts>{};
+      for (auto l = n::effective_fare_leg_idx_t{0U};
+           l != p.picked_leg_products_.size(); ++l) {
+        picked.push_back(
+            {.legProduct_ = to_picked_product_idx(p.picked_leg_products_[l]),
+             .transferProduct_ =
+                 to_picked_product_idx(p.picked_transfer_products_[l]),
+             .unpriced_ =
+                 utl::find(p.unpriced_legs_, l) != end(p.unpriced_legs_)});
+      }
+      return picked;
+    };
     auto const to_fare_profile =
         [&](n::fare_profile const& p) -> api::FareProfile {
       return {.riderCategory_ =
@@ -283,11 +292,7 @@ fares_response get_fares(n::timetable const& tt,
                                .transform([](std::string_view currency) {
                                  return std::string{currency};
                                }),
-              .unpricedFareLegs_ = utl::to_vec(p.unpriced_legs_, to_leg_idx),
-              .pickedLegProducts_ =
-                  to_picked_product_indices(p.picked_leg_products_),
-              .pickedTransferProducts_ =
-                  to_picked_product_indices(p.picked_transfer_products_)};
+              .pickedProducts_ = to_picked_products(p)};
     };
     auto const to_fare_transfer =
         [&](n::fare_transfer const& t) -> api::FeedFareTransfer {

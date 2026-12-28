@@ -53,10 +53,9 @@ const getUsedMedia = (feedFares: FeedFares, profile: FareProfile): FareMedia[] =
 	deduplicate(
 		getProducts(
 			feedFares,
-			profile.pickedLegProducts.flatMap((legProducts, i) => [
-				...profile.pickedTransferProducts[i],
-				...legProducts
-			])
+			profile.pickedProducts
+				.flatMap((picked) => [picked.transferProduct, picked.legProduct])
+				.flatMap((productIdx) => productIdx ?? [])
 		).flatMap((p) => (p.media ? [p.media] : [])),
 		getMediaName
 	);
@@ -123,7 +122,9 @@ const getFareGroups = (
 			if (profile.currency === undefined || profile.totalAmount === undefined) {
 				continue;
 			}
-			const unpricedLegs = profile.unpricedFareLegs;
+			const unpricedLegs = profile.pickedProducts.flatMap((picked, i) =>
+				picked.unpriced ? [i] : []
+			);
 			const unpricedAgencies = deduplicate(unpricedLegs.map((x) => agencies[x]).filter((x) => x));
 			const pricedAgencies = deduplicate(agencies.filter((x, j) => x && !unpricedLegs.includes(j)));
 			const { media, additionalMedia } = getFareGroupMedia(feedFares, profile);

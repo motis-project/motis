@@ -30,13 +30,21 @@
 		feedFares: FeedFares,
 		profiles: FareProfile[],
 		feedFareLegIndex: number
-	) => profiles.flatMap((p) => getProducts(feedFares, p.pickedLegProducts[feedFareLegIndex]));
+	) =>
+		getProducts(
+			feedFares,
+			profiles.flatMap((p) => p.pickedProducts[feedFareLegIndex].legProduct ?? [])
+		);
 
 	const getPickedTransferProducts = (
 		feedFares: FeedFares,
 		profiles: FareProfile[],
 		feedFareLegIndex: number
-	) => profiles.flatMap((p) => getProducts(feedFares, p.pickedTransferProducts[feedFareLegIndex]));
+	) =>
+		getProducts(
+			feedFares,
+			profiles.flatMap((p) => p.pickedProducts[feedFareLegIndex].transferProduct ?? [])
+		);
 
 	const getTickets = (fareLeg: FareLeg, profiles: FareProfile[]) => {
 		const { feedFares, option, transfer, feedFareLegIndex, positionInTransfer } = fareLeg;

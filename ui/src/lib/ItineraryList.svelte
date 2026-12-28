@@ -65,7 +65,9 @@
 			[
 				...defaultProfiles.flatMap((profile, feedFaresIndex) => {
 					const agencies = getFareLegAgencies(it, feedFaresIndex);
-					return profile.unpricedFareLegs.map((feedFareLegIndex) => agencies[feedFareLegIndex]);
+					return profile.pickedProducts.flatMap((picked, feedFareLegIndex) =>
+						picked.unpriced ? [agencies[feedFareLegIndex]] : []
+					);
 				}),
 				...getAgenciesWithoutFares(it)
 			].filter((x) => x)

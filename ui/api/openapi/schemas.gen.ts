@@ -2113,10 +2113,39 @@ consecutive changes is listed for each of them but paid only once.
     }
 } as const;
 
+export const PickedProductsSchema = {
+    type: 'object',
+    description: 'The products picked for one effective fare leg (see `FareProfile.pickedProducts`).',
+    properties: {
+        legProduct: {
+            description: `The leg product picked for this effective fare leg, as index into \`FeedFares.products\`.
+Not set if the leg is covered by its fare transfer (see \`FareOption.coveredFareLegs\`)
+or has no product for this profile (see \`unpriced\`).
+`,
+            type: 'integer'
+        },
+        transferProduct: {
+            description: `The transfer product picked for the change into this effective fare leg within its
+fare transfer, as index into \`FeedFares.products\`.
+Not set for the first leg of a fare transfer, for changes without transfer product
+and for changes that continue the fare transfer rule of the previous change.
+`,
+            type: 'integer'
+        },
+        unpriced: {
+            description: `True if this effective fare leg needs a product of its own, but this profile has none.
+The leg is not included in \`FareProfile.totalAmount\`.
+`,
+            type: 'boolean',
+            default: false
+        }
+    }
+} as const;
+
 export const FareProfileSchema = {
     type: 'object',
     description: 'A combination of rider category and fare media.',
-    required: ['unpricedFareLegs', 'pickedLegProducts', 'pickedTransferProducts'],
+    required: ['pickedProducts'],
     properties: {
         riderCategory: {
             description: 'Not set for the default rider category.',
@@ -2140,43 +2169,13 @@ or if the products use different currencies (\`totalAmount\` is not set either).
 `,
             type: 'string'
         },
-        unpricedFareLegs: {
-            description: `Effective fare legs (positions within the feed fares, see \`Leg.feedFareLegIndex\`)
-without a product for this profile. They are not included in \`totalAmount\`.
+        pickedProducts: {
+            description: `The products included in \`totalAmount\`, one entry per effective fare leg of the feed fares
+(index: \`Leg.feedFareLegIndex\`).
 `,
             type: 'array',
             items: {
-                type: 'integer'
-            }
-        },
-        pickedLegProducts: {
-            description: `The leg products included in \`totalAmount\`, per effective fare leg of the feed fares
-(index: \`Leg.feedFareLegIndex\`), as indices into \`FeedFares.products\`.
-Contains the product picked for the leg, or nothing if the leg is covered
-by its fare transfer (see \`FareOption.coveredFareLegs\`)
-or has no product for this profile (see \`unpricedFareLegs\`).
-`,
-            type: 'array',
-            items: {
-                type: 'array',
-                items: {
-                    type: 'integer'
-                }
-            }
-        },
-        pickedTransferProducts: {
-            description: `The transfer products included in \`totalAmount\`, per effective fare leg of the feed fares
-(index: \`Leg.feedFareLegIndex\`), as indices into \`FeedFares.products\`.
-Contains the product picked for the change into this leg within its fare transfer,
-or nothing for the first leg of a fare transfer, for changes without transfer product
-and for changes that continue the fare transfer rule of the previous change.
-`,
-            type: 'array',
-            items: {
-                type: 'array',
-                items: {
-                    type: 'integer'
-                }
+                '$ref': '#/components/schemas/PickedProducts'
             }
         }
     }
