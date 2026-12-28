@@ -1854,7 +1854,7 @@ to identify the feed fares this leg belongs to.
 Not set if no fares are available for the leg's feed; such legs are unpriced.
 `
         },
-        feedFareLegIndex: {
+        effectiveFareLegIndex: {
             type: 'integer',
             description: `Position of the effective fare leg this itinerary leg belongs to within its feed fares:
 index into \`effectiveFareLegProducts\` of each \`FareOption\` of the feed fares
@@ -2016,7 +2016,7 @@ export const PickedProductsSchema = {
 the transfer product (for an AB transfer, \`fare_transfer_type=2\`, at the first leg of the
 fare transfer, otherwise at the leg the change leads into), then the leg's own product.
 Empty if nothing is bought here: the leg is covered by products bought at previous legs
-(see \`FareOption.coveredFareLegs\`) or has no product for this profile (see \`unpriced\`).
+(see \`FareOption.coveredEffectiveFareLegs\`) or has no product for this profile (see \`unpriced\`).
 `,
             type: 'array',
             items: {
@@ -2061,7 +2061,7 @@ or if the products use different currencies (\`totalAmount\` is not set either).
         },
         pickedProducts: {
             description: `The products included in \`totalAmount\`, one entry per effective fare leg of the feed fares
-(index: \`Leg.feedFareLegIndex\`).
+(index: \`Leg.effectiveFareLegIndex\`).
 `,
             type: 'array',
             items: {
@@ -2076,7 +2076,7 @@ export const FareOptionSchema = {
     description: `A \`FareOption\` is an optimal way to split the journey into fare transfers and single legs.
 A \`FareOption\` is only returned if it's optimal for at least one (rider category, fare media type) profile.
 `,
-    required: ['profiles', 'effectiveFareLegProducts', 'coveredFareLegs'],
+    required: ['profiles', 'effectiveFareLegProducts', 'coveredEffectiveFareLegs'],
     properties: {
         profiles: {
             type: 'array',
@@ -2086,10 +2086,10 @@ A \`FareOption\` is only returned if it's optimal for at least one (rider catego
         },
         effectiveFareLegProducts: {
             description: `Lists all valid fare products for the effective fare legs of the feed in this option
-(indexed by \`Leg.feedFareLegIndex\`), as indices into \`FeedFares.products\`.
+(indexed by \`Leg.effectiveFareLegIndex\`), as indices into \`FeedFares.products\`.
 The inner array lists all possible fare products that would cover this effective fare leg.
 Each effective fare leg can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
-You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see \`coveredFareLegs\`)
+You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see \`coveredEffectiveFareLegs\`)
 and the inner array as OR (you can choose which ticket to buy)
 `,
             type: 'array',
@@ -2100,8 +2100,8 @@ and the inner array as OR (you can choose which ticket to buy)
                 }
             }
         },
-        coveredFareLegs: {
-            description: `Effective fare legs (see \`Leg.feedFareLegIndex\`) that need no product of their own
+        coveredEffectiveFareLegs: {
+            description: `Effective fare legs (see \`Leg.effectiveFareLegIndex\`) that need no product of their own
 because their fare transfer covers them.
 `,
             type: 'array',

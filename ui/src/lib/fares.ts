@@ -58,26 +58,19 @@ export type ProductFilter = {
 	mediaNames: string[] | undefined;
 };
 
-export const isApplicable = (
-	product: FareProduct,
-	{ riderCategoryName, mediaNames }: ProductFilter
-): boolean =>
-	(riderCategoryName === undefined ||
-		!product.riderCategory ||
-		product.riderCategory.riderCategoryName === riderCategoryName) &&
-	(mediaNames === undefined ||
-		!product.media ||
-		product.media.fareMediaType === 'NONE' ||
-		mediaNames.includes(getMediaName(product.media)));
-
 export const filterProducts = (
 	products: FareProduct[],
-	productFilter: ProductFilter
+	{ riderCategoryName, mediaNames }: ProductFilter
 ): FareProduct[] => {
-	const { mediaNames } = productFilter;
 	const isOnSelectedMedia = (product: FareProduct) =>
 		mediaNames === undefined || !product.media || mediaNames.includes(getMediaName(product.media));
-	const applicable = products.filter((product) => isApplicable(product, productFilter));
+	const applicable = products.filter(
+		(product) =>
+			(riderCategoryName === undefined ||
+				!product.riderCategory ||
+				product.riderCategory.riderCategoryName === riderCategoryName) &&
+			(isOnSelectedMedia(product) || product.media?.fareMediaType === 'NONE')
+	);
 	return applicable.filter(
 		(product) =>
 			isOnSelectedMedia(product) ||
@@ -91,8 +84,8 @@ export const filterProducts = (
 export const getFareLegAgencies = (it: Itinerary, feedFaresIndex: number): string[] => {
 	const agencies: string[] = [];
 	for (const leg of it.legs) {
-		if (leg.feedFaresIndex === feedFaresIndex && leg.feedFareLegIndex !== undefined) {
-			agencies[leg.feedFareLegIndex] ||= getLegAgency(leg);
+		if (leg.feedFaresIndex === feedFaresIndex && leg.effectiveFareLegIndex !== undefined) {
+			agencies[leg.effectiveFareLegIndex] ||= getLegAgency(leg);
 		}
 	}
 	return agencies;

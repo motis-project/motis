@@ -1,12 +1,6 @@
 <script lang="ts">
-	import type {
-		FareOption,
-		FareProduct,
-		FareProfile,
-		FeedFares,
-		Leg
-	} from '@motis-project/motis-client';
-	import { filterProducts, getProducts, type ProductFilter } from '$lib/fares';
+	import type { FareProduct, FareProfile, FeedFares, Leg } from '@motis-project/motis-client';
+	import { filterProducts, getProducts } from '$lib/fares';
 	import LegFares from '$lib/LegFares.svelte';
 	import type { FareLeg, FareSelection } from '$lib/fareSelection.svelte';
 
@@ -18,28 +12,22 @@
 		leg: Leg;
 	} = $props();
 
-	const getLegProducts = (
-		feedFares: FeedFares,
-		option: FareOption,
-		feedFareLegIndex: number
-	): FareProduct[] => getProducts(feedFares, option.effectiveFareLegProducts[feedFareLegIndex]);
-
 	const getPickedProducts = (
 		feedFares: FeedFares,
 		profiles: FareProfile[],
-		feedFareLegIndex: number
+		effectiveFareLegIndex: number
 	): FareProduct[] =>
 		getProducts(
 			feedFares,
-			profiles.flatMap((p) => p.pickedProducts[feedFareLegIndex].products)
+			profiles.flatMap((p) => p.pickedProducts[effectiveFareLegIndex].products)
 		);
 
 	const getPreviousTicket = (
 		feedFares: FeedFares,
 		profiles: FareProfile[],
-		feedFareLegIndex: number
+		effectiveFareLegIndex: number
 	): FareProduct[] => {
-		for (let i = feedFareLegIndex - 1; i >= 0; --i) {
+		for (let i = effectiveFareLegIndex - 1; i >= 0; --i) {
 			const ticket = getPickedProducts(feedFares, profiles, i);
 			if (ticket.length > 0) {
 				return ticket;
@@ -48,18 +36,21 @@
 		return [];
 	};
 
-	const getTickets = (fareLeg: FareLeg, profiles: FareProfile[], productFilter: ProductFilter) => {
-		const { feedFares, option, feedFareLegIndex } = fareLeg;
-		const products = getPickedProducts(feedFares, profiles, feedFareLegIndex);
-		const covered = option.coveredFareLegs.includes(feedFareLegIndex);
+	const getTickets = (fareLeg: FareLeg) => {
+		const { feedFares, option, profiles, productFilter, effectiveFareLegIndex } = fareLeg;
+		const products = getPickedProducts(feedFares, profiles, effectiveFareLegIndex);
+		const covered = option.coveredEffectiveFareLegs.includes(effectiveFareLegIndex);
 		return {
 			products,
 			alternativeProducts: covered
 				? []
-				: filterProducts(getLegProducts(feedFares, option, feedFareLegIndex), productFilter),
+				: filterProducts(
+						getProducts(feedFares, option.effectiveFareLegProducts[effectiveFareLegIndex]),
+						productFilter
+					),
 			coveredByPreviousTicket:
 				covered && products.length === 0
-					? getPreviousTicket(feedFares, profiles, feedFareLegIndex)
+					? getPreviousTicket(feedFares, profiles, effectiveFareLegIndex)
 					: undefined
 		};
 	};
@@ -69,11 +60,7 @@
 		if (!fareLeg) {
 			return undefined;
 		}
-		const tickets = getTickets(
-			fareLeg,
-			fareSelection.getSelectedProfiles(fareLeg.feedFaresIndex),
-			fareSelection.getProductFilter(fareLeg.feedFaresIndex)
-		);
+		const tickets = getTickets(fareLeg);
 		if (fareLeg.isJoinedWithPreviousLeg) {
 			return {
 				products: [],

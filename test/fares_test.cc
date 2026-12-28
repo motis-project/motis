@@ -165,7 +165,7 @@ TEST(motis, routing_fares) {
   // One change (subway -> bus). A+AB: the subway needs its own product, the
   // bus is covered by the transfer. CharlieCard holders (profile 1) buy the
   // transfer product (0.50) for the change into the bus.
-  EXPECT_EQ(std::vector<std::int64_t>{1}, card.coveredFareLegs_);
+  EXPECT_EQ(std::vector<std::int64_t>{1}, card.coveredEffectiveFareLegs_);
   EXPECT_EQ(
       (std::vector<std::vector<std::string>>{{"Subway Card"}, {"Bus Card"}}),
       leg_product_names(feed_fares, card));
@@ -184,9 +184,9 @@ TEST(motis, routing_fares) {
   // Both legs belong to feed fares 0: effective fare legs 0 (subway) and 1
   // (bus), the same positions in every option.
   EXPECT_EQ(std::optional<std::int64_t>{0}, subway.feedFaresIndex_);
-  EXPECT_EQ(std::optional<std::int64_t>{0}, subway.feedFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, subway.effectiveFareLegIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{0}, bus.feedFaresIndex_);
-  EXPECT_EQ(std::optional<std::int64_t>{1}, bus.feedFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{1}, bus.effectiveFareLegIndex_);
 
   // Option 0 is the cheapest for the default traveler and CharlieCard holders.
   // Totals per profile: subway card product + transfer product (the bus is
@@ -209,7 +209,7 @@ TEST(motis, routing_fares) {
   ASSERT_TRUE(cash.profiles_[0].media_.has_value());
   EXPECT_EQ(std::optional<std::string>{"Cash"},
             cash.profiles_[0].media_->fareMediaName_);
-  EXPECT_TRUE(cash.coveredFareLegs_.empty());
+  EXPECT_TRUE(cash.coveredEffectiveFareLegs_.empty());
   EXPECT_EQ((std::vector<std::vector<std::string>>{
                 {"Subway Cash", "Subway Card"}, {"Bus Cash", "Bus Card"}}),
             leg_product_names(feed_fares, cash));
@@ -417,9 +417,9 @@ TEST(motis, routing_fares_two_feeds) {
   }
   ASSERT_EQ(2U, transit.size());
   EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->feedFaresIndex_);
-  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->feedFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[0]->effectiveFareLegIndex_);
   EXPECT_EQ(std::optional<std::int64_t>{1}, transit[1]->feedFaresIndex_);
-  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[1]->feedFareLegIndex_);
+  EXPECT_EQ(std::optional<std::int64_t>{0}, transit[1]->effectiveFareLegIndex_);
 }
 
 TEST(motis, routing_fares_feed_without_fares) {

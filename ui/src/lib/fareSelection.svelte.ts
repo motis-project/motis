@@ -20,8 +20,9 @@ import {
 export type FareLeg = {
 	feedFares: FeedFares;
 	option: FareOption;
-	feedFaresIndex: number;
-	feedFareLegIndex: number;
+	profiles: FareProfile[];
+	productFilter: ProductFilter;
+	effectiveFareLegIndex: number;
 	isJoinedWithPreviousLeg: boolean;
 };
 
@@ -204,37 +205,33 @@ export class FareSelection {
 		this.selectedFareGroupIndices[feedFaresIndex] = 0;
 	};
 
-	getProductFilter = (feedFaresIndex: number): ProductFilter => {
-		const mediaNames = (this.selectedFareGroups[feedFaresIndex]?.media ?? []).map(getMediaName);
-		return {
-			riderCategoryName: this.selectedRiderCategoryNames[feedFaresIndex],
-			mediaNames: mediaNames.length === 0 ? undefined : mediaNames
-		};
-	};
-
-	getSelectedProfiles = (feedFaresIndex: number): FareProfile[] =>
-		this.selectedFareGroups[feedFaresIndex]?.profiles ?? [];
-
 	getFareLeg = (leg: Leg): FareLeg | undefined => {
-		const { feedFaresIndex, feedFareLegIndex } = leg;
-		if (feedFaresIndex === undefined || feedFareLegIndex === undefined) {
+		const { feedFaresIndex, effectiveFareLegIndex } = leg;
+		if (feedFaresIndex === undefined || effectiveFareLegIndex === undefined) {
 			return undefined;
 		}
 		const feedFares = this.feedFares[feedFaresIndex];
-		const option = feedFares?.options[this.selectedFareGroups[feedFaresIndex]?.optionIndex ?? 0];
+		const fareGroup = this.selectedFareGroups[feedFaresIndex];
+		const option = feedFares?.options[fareGroup?.optionIndex ?? 0];
 		if (option === undefined) {
 			return undefined;
 		}
+		const mediaNames = (fareGroup?.media ?? []).map(getMediaName);
 		// This leg and the previous transit leg are the same effective fare leg
 		// (joined by a leg join rule, or interlined with the previous leg).
 		const firstLegOfFareLeg = this.itinerary.legs.find(
-			(l) => l.feedFaresIndex === feedFaresIndex && l.feedFareLegIndex === feedFareLegIndex
+			(l) =>
+				l.feedFaresIndex === feedFaresIndex && l.effectiveFareLegIndex === effectiveFareLegIndex
 		);
 		return {
 			feedFares,
 			option,
-			feedFaresIndex,
-			feedFareLegIndex,
+			profiles: fareGroup?.profiles ?? [],
+			productFilter: {
+				riderCategoryName: this.selectedRiderCategoryNames[feedFaresIndex],
+				mediaNames: mediaNames.length === 0 ? undefined : mediaNames
+			},
+			effectiveFareLegIndex,
 			isJoinedWithPreviousLeg: firstLegOfFareLeg !== leg
 		};
 	};

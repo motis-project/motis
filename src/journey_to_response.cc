@@ -67,7 +67,7 @@ void cleanup_intermodal(api::Itinerary& i) {
 
 struct fare_indices {
   std::int64_t feed_fares_idx_;
-  std::int64_t feed_fare_leg_idx_;
+  std::int64_t effective_fare_leg_idx_;
 };
 
 std::optional<fare_indices> get_fare_indices(
@@ -78,7 +78,7 @@ std::optional<fare_indices> get_fare_indices(
       if (utl::any_of(s.legs_[i], [&](auto const& x) { return &x == &l; })) {
         return fare_indices{
             .feed_fares_idx_ = static_cast<std::int64_t>(feed_fares_idx),
-            .feed_fare_leg_idx_ = static_cast<std::int64_t>(to_idx(i))};
+            .effective_fare_leg_idx_ = static_cast<std::int64_t>(to_idx(i))};
       }
     }
   }
@@ -165,20 +165,15 @@ fares_response get_fares(n::timetable const& tt,
         return static_cast<std::int64_t>(products.size() - 1U);
       });
     };
-    auto const to_product_indices = [&](n::fare_product_idx_t const x) {
-      auto indices = std::vector<std::int64_t>{};
-      if (x != n::fare_product_idx_t::invalid()) {
-        for (auto const& p : f.fare_products_[x]) {
-          indices.push_back(to_product_idx(x, p));
-        }
-      }
-      return indices;
-    };
     auto const to_leg_product_indices =
         [&](n::leg_rules_t::const_bucket const& rules) {
           auto indices = std::vector<std::int64_t>{};
           for (auto const& r : rules) {
-            for (auto const i : to_product_indices(r.fare_product_)) {
+            if (r.fare_product_ == n::fare_product_idx_t::invalid()) {
+              continue;
+            }
+            for (auto const& p : f.fare_products_[r.fare_product_]) {
+              auto const i = to_product_idx(r.fare_product_, p);
               if (utl::find(indices, i) == end(indices)) {
                 indices.push_back(i);
               }
@@ -216,7 +211,8 @@ fares_response get_fares(n::timetable const& tt,
           return {.profiles_ = utl::to_vec(o.profiles_, to_fare_profile),
                   .effectiveFareLegProducts_ =
                       utl::to_vec(o.leg_rules_, to_leg_product_indices),
-                  .coveredFareLegs_ = utl::to_vec(o.covered_legs_, to_leg_idx)};
+                  .coveredEffectiveFareLegs_ =
+                      utl::to_vec(o.covered_legs_, to_leg_idx)};
         });
     return {.options_ = std::move(options), .products_ = std::move(products)};
   };
@@ -714,8 +710,8 @@ api::Itinerary journey_to_response(
                 .source_ = fmt::to_string(fr.dbg()),
                 .feedFaresIndex_ = fare_indices.transform(
                     [](auto&& x) { return x.feed_fares_idx_; }),
-                .feedFareLegIndex_ = fare_indices.transform(
-                    [](auto&& x) { return x.feed_fare_leg_idx_; }),
+                .effectiveFareLegIndex_ = fare_indices.transform(
+                    [](auto&& x) { return x.effective_fare_leg_idx_; }),
                 .alerts_ = get_alerts(n::rt::frun{tt,
                                                   rtt,
                                                   {.t_ = fr.t_,

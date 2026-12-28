@@ -80,8 +80,8 @@
 		if (moreGroups.length === 0) {
 			return '';
 		}
-		const cheapest = moreGroups.reduce((a, b) => (b.minAmount < a.minAmount ? b : a));
-		const priciest = moreGroups.reduce((a, b) => (b.minAmount > a.minAmount ? b : a));
+		const cheapest = moreGroups[0];
+		const priciest = moreGroups[moreGroups.length - 1];
 		const min = formatAmount(cheapest.minAmount, cheapest.currency);
 		const max = formatAmount(priciest.minAmount, priciest.currency);
 		return moreGroups.length === 1
