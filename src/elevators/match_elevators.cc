@@ -47,6 +47,50 @@ elevator_idx_t match_elevator(
   return closest;
 }
 
+std::string_view strip_diid_prefix(std::string_view const id) {
+  constexpr auto const kDiidPrefix = std::string_view{"diid:"};
+  return id.starts_with(kDiidPrefix) ? id.substr(kDiidPrefix.size()) : id;
+}
+
+id_to_elevator_t get_id_to_elevator(
+    vector_map<elevator_idx_t, elevator> const& elevators) {
+  auto id_to_elevator = id_to_elevator_t{};
+  for (auto const [i, e] : utl::enumerate(elevators)) {
+    if (e.id_str_.has_value()) {
+      id_to_elevator.emplace(strip_diid_prefix(*e.id_str_), elevator_idx_t{i});
+    }
+  }
+  return id_to_elevator;
+}
+
+elevator_idx_t match_elevator_id(osr::ways const& w,
+                                 elevator_id_osm_mapping_t const* ids,
+                                 id_to_elevator_t const& id_to_elevator,
+                                 osr::node_idx_t const n) {
+  auto const get_elevator = [&](std::string_view const id) {
+    return utl::lookup(id_to_elevator, strip_diid_prefix(id));
+  };
+
+  // SIRI-FM matching by DIID:
+  // node idx -> OSM ID -> DIID -> elevator_idx
+  if (ids != nullptr) {
+    auto const id_it = ids->find(to_idx(w.node_to_osm_[n]));
+    if (id_it != end(*ids)) {
+      if (auto const e_idx = get_elevator(id_it->second)) {
+        return *e_idx;
+      }
+    }
+  }
+
+  if (auto const elevator_ref = w.get_elevator_ref(n)) {
+    if (auto const e_idx = get_elevator(*elevator_ref)) {
+      return *e_idx;
+    }
+  }
+
+  return elevator_idx_t::invalid();
+}
+
 osr::bitvec<osr::node_idx_t> get_blocked_elevators(
     osr::ways const& w,
     elevator_id_osm_mapping_t const* ids,
@@ -56,26 +100,10 @@ osr::bitvec<osr::node_idx_t> get_blocked_elevators(
   auto inactive = osr::hash_set<osr::node_idx_t>{};
   auto inactive_mutex = std::mutex{};
 
-  auto id_to_elevator = hash_map<std::string, elevator_idx_t>{};
-  for (auto const [i, e] : utl::enumerate(elevators)) {
-    if (e.id_str_.has_value()) {
-      id_to_elevator.emplace(*e.id_str_, elevator_idx_t{i});
-    }
-  }
+  auto const id_to_elevator = get_id_to_elevator(elevators);
 
   utl::parallel_for(elevator_nodes, [&](osr::node_idx_t const n) {
-    auto e = elevator_idx_t::invalid();
-
-    // SIRI-FM matching by DIID:
-    // node idx -> OSM ID -> DIID -> elevator_idx
-    if (ids != nullptr) {
-      auto const id_it = ids->find(to_idx(w.node_to_osm_[n]));
-      if (id_it != end(*ids)) {
-        if (auto const e_idx = utl::lookup(id_to_elevator, id_it->second)) {
-          e = *e_idx;
-        }
-      }
-    }
+    auto e = match_elevator_id(w, ids, id_to_elevator, n);
 
     // DB FaSta API: geomatching
     if (e == elevator_idx_t::invalid()) {

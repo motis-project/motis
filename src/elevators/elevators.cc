@@ -1,7 +1,5 @@
 #include "motis/elevators/elevators.h"
 
-#include "utl/lookup.h"
-
 #include "osr/ways.h"
 
 namespace motis {
@@ -11,21 +9,11 @@ vector_map<elevator_idx_t, elevator> update_elevator_coordinates(
     elevator_id_osm_mapping_t const* ids,
     hash_set<osr::node_idx_t> const& elevator_nodes,
     vector_map<elevator_idx_t, elevator>&& elevators) {
-  if (ids != nullptr) {
-    auto id_to_elevator = hash_map<std::string, elevator_idx_t>{};
-    for (auto const [i, e] : utl::enumerate(elevators)) {
-      if (e.id_str_.has_value()) {
-        id_to_elevator.emplace(*e.id_str_, elevator_idx_t{i});
-      }
-    }
-
-    for (auto const n : elevator_nodes) {
-      auto const id_it = ids->find(cista::to_idx(w.node_to_osm_[n]));
-      if (id_it != end(*ids)) {
-        if (auto const e = utl::lookup(id_to_elevator, id_it->second)) {
-          elevators[*e].pos_ = w.get_node_pos(n).as_latlng();
-        }
-      }
+  auto const id_to_elevator = get_id_to_elevator(elevators);
+  for (auto const n : elevator_nodes) {
+    auto const e = match_elevator_id(w, ids, id_to_elevator, n);
+    if (e != elevator_idx_t::invalid()) {
+      elevators[e].pos_ = w.get_node_pos(n).as_latlng();
     }
   }
   return elevators;

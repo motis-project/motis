@@ -17,12 +17,12 @@ namespace n = nigiri;
 
 namespace motis {
 
-using elevator_map_t = hash_map<std::int64_t, elevator_idx_t>;
+using elevator_map_t = hash_map<std::string, elevator_idx_t>;
 
 elevator_map_t to_map(vector_map<elevator_idx_t, elevator> const& elevators) {
   auto m = elevator_map_t{};
   for (auto const [i, e] : utl::enumerate(elevators)) {
-    m.emplace(e.id_, elevator_idx_t{i});
+    m.emplace(e.id_str_.value_or(std::to_string(e.id_)), elevator_idx_t{i});
   }
   return m;
 }

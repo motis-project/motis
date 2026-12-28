@@ -9,8 +9,14 @@
 
 #include "utl/init_from.h"
 
+#include "nigiri/rt/rt_timetable.h"
+#include "nigiri/timetable.h"
+
+#include "osr/ways.h"
+
 #include "motis/config.h"
 #include "motis/data.h"
+#include "motis/elevators/elevators.h"
 #include "motis/endpoints/routing.h"
 #include "motis/import.h"
 
@@ -20,6 +26,22 @@ using namespace motis;
 using namespace date;
 using namespace std::chrono_literals;
 namespace n = nigiri;
+
+// Both scenarios block the FFM Hbf U-Bahn elevator (OSM node 3945358489) via
+// SIRI-FM. They differ only in where its DIID comes from:
+// - CSV mapping: the CSV maps the node to ...d5f7573837ae, kSiriFm reports
+//   that DIID. test_case.osm.pbf tags the node with a different ref:DIID, so
+//   only the CSV can match.
+// - OSM tag: test_case.osm.pbf tags the node with
+//   ref:DIID=02b2be0f-c1da-1eef-a490-0123456789ab (no "diid:" prefix),
+//   kSiriFmOsmDiid reports "diid:02b2be0f-c1da-1eef-a490-0123456789ab", no
+//   CSV: only the OSM tag can match (with the "diid:" prefix ignored).
+// Both SIRI-FM deliveries list an available Berlin Hbf elevator (no elevator
+// node in test_case.osm.pbf) before the blocked one: the update has to tell
+// SIRI-FM elevators apart by their FacilityRef (they have no numeric id),
+// otherwise it only looks at the first one and never recomputes the
+// wheelchair transfers around the blocked elevator.
+constexpr auto const kElevatorOsmNode = 3945358489U;
 
 constexpr auto const kElevatorIdOsm = R"(dhid,diid,osm_kind,osm_id
 de:06412:10,diid:02b2be0f-c1da-1eef-a490-d5f7573837ae,node,3945358489
@@ -36,7 +58,43 @@ constexpr auto const kSiriFm = R"__(
         <FacilityMonitoringDelivery version="epiprt:2.1">
             <ResponseTimestamp>2026-02-21T22:06:02Z</ResponseTimestamp>
             <FacilityCondition>
+                <FacilityRef>diid:02b2be0f-c1da-1eef-a490-a5fc04cc57ac</FacilityRef>
+                <FacilityStatus>
+                    <Status>available</Status>
+                    <Description xml:lang="en">available</Description>
+                </FacilityStatus>
+            </FacilityCondition>
+            <FacilityCondition>
                 <FacilityRef>diid:02b2be0f-c1da-1eef-a490-d5f7573837ae</FacilityRef>
+                <FacilityStatus>
+                    <Status>notAvailable</Status>
+                    <Description xml:lang="en">not available</Description>
+                </FacilityStatus>
+            </FacilityCondition>
+      </FacilityMonitoringDelivery>
+  </ServiceDelivery>
+</Siri>
+)__"sv;
+
+constexpr auto const kSiriFmOsmDiid = R"__(
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Siri xmlns="http://www.siri.org.uk/siri" xmlns:ns2="http://www.ifopt.org.uk/acsb"
+    xmlns:ns3="http://www.ifopt.org.uk/ifopt" xmlns:ns4="http://datex2.eu/schema/2_0RC1/2_0"
+    xmlns:ns5="http://www.opengis.net/gml/3.2" version="siri:2.2">
+    <ServiceDelivery>
+        <ResponseTimestamp>2026-02-21T22:06:02Z</ResponseTimestamp>
+        <ProducerRef>dbinfrago</ProducerRef>
+        <FacilityMonitoringDelivery version="epiprt:2.1">
+            <ResponseTimestamp>2026-02-21T22:06:02Z</ResponseTimestamp>
+            <FacilityCondition>
+                <FacilityRef>diid:02b2be0f-c1da-1eef-a490-a5fc04cc57ac</FacilityRef>
+                <FacilityStatus>
+                    <Status>available</Status>
+                    <Description xml:lang="en">available</Description>
+                </FacilityStatus>
+            </FacilityCondition>
+            <FacilityCondition>
+                <FacilityRef>diid:02b2be0f-c1da-1eef-a490-0123456789ab</FacilityRef>
                 <FacilityStatus>
                     <Status>notAvailable</Status>
                     <Description xml:lang="en">not available</Description>
@@ -102,31 +160,46 @@ U4,01:05:00,25:01:00,3600
 void print_short(std::ostream& out, api::Itinerary const& j);
 std::string to_str(std::vector<api::Itinerary> const& x);
 
-TEST(motis, siri_fm_routing) {
+namespace {
+
+void check_siri_fm_routing(std::string_view const siri_fm,
+                           std::optional<std::string> osm_mapping) {
   auto ec = std::error_code{};
   std::filesystem::remove_all("test/data", ec);
 
-  auto const c =
-      config{.server_ = {{.web_folder_ = "ui/build", .n_threads_ = 1U}},
-             .osm_ = {"test/resources/test_case.osm.pbf"},
-             .tiles_ = {{.profile_ = "deps/tiles/profile/full.lua",
-                         .db_size_ = 1024U * 1024U * 25U}},
-             .timetable_ =
-                 config::timetable{
-                     .first_day_ = "2019-05-01",
-                     .num_days_ = 2,
-                     .preprocess_max_matching_distance_ = 0.0,
-                     .datasets_ = {{"test", {.path_ = std::string{kGTFS}}}}},
-             .elevators_ =
-                 config::elevators{.init_ = std::string{kSiriFm},
-                                   .osm_mapping_ = std::string{kElevatorIdOsm}},
-             .street_routing_ = true,
-             .osr_footpath_ = true,
-             .geocoding_ = true,
-             .reverse_geocoding_ = true};
+  auto const c = config{
+      .server_ = {{.web_folder_ = "ui/build", .n_threads_ = 1U}},
+      .osm_ = {"test/resources/test_case.osm.pbf"},
+      .tiles_ = {{.profile_ = "deps/tiles/profile/full.lua",
+                  .db_size_ = 1024U * 1024U * 25U}},
+      .timetable_ =
+          config::timetable{
+              .first_day_ = "2019-05-01",
+              .num_days_ = 2,
+              .preprocess_max_matching_distance_ = 0.0,
+              .datasets_ = {{"test", {.path_ = std::string{kGTFS}}}}},
+      .elevators_ = config::elevators{.init_ = std::string{siri_fm},
+                                      .osm_mapping_ = std::move(osm_mapping)},
+      .street_routing_ = true,
+      .osr_footpath_ = true,
+      .geocoding_ = true,
+      .reverse_geocoding_ = true};
   import(c, "test/data");
 
   auto d = data{"test/data", c};
+
+  // The DIID matched: the elevator node is blocked.
+  auto const elevator =
+      d.w_->find_node_idx(osr::osm_node_idx_t{kElevatorOsmNode});
+  ASSERT_TRUE(elevator.has_value());
+  EXPECT_TRUE(d.rt_->e_->blocked_.test(*elevator));
+
+  // The update recomputed the wheelchair transfers around the blocked
+  // elevator, e.g. the ones from the U-Bahn platform next to it.
+  auto const u_bahn_platform = d.tt_->locations_.location_id_to_idx_.at(
+      {"de:6412:10:6:1", n::source_idx_t{0U}});
+  EXPECT_TRUE(d.rt_->rtt_->has_td_footpaths_out_[n::kWheelchairProfile].test(
+      u_bahn_platform));
 
   auto const routing = utl::init_from<ep::routing>(d).value();
 
@@ -154,4 +227,14 @@ TEST(motis, siri_fm_routing) {
         "&numLegAlternatives=3");
     EXPECT_EQ(1U, res.itineraries_.size());
   }
+}
+
+}  // namespace
+
+TEST(motis, siri_fm_routing) {
+  check_siri_fm_routing(kSiriFm, std::string{kElevatorIdOsm});
+}
+
+TEST(motis, siri_fm_routing_osm_diid) {
+  check_siri_fm_routing(kSiriFmOsmDiid, std::nullopt);
 }
