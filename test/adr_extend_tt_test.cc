@@ -1,6 +1,8 @@
 #include "gtest/gtest.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -8,7 +10,10 @@
 
 #include "fmt/format.h"
 
+#include "adr/area_database.h"
 #include "adr/typeahead.h"
+
+#include "osm/assembler/assembler_types.h"
 
 #include "nigiri/loader/dir.h"
 #include "nigiri/loader/gtfs/load_timetable.h"
@@ -29,8 +34,38 @@ struct test_stop {
   bool has_trains_{false};
 };
 
+// Admin area `name` around all test stops of get_places().
+void add_test_area(adr::typeahead& t,
+                   adr::area_database& area_db,
+                   std::string_view name) {
+  auto const area_idx = adr::area_idx_t{t.area_admin_level_.size()};
+  auto const str_idx = adr::string_idx_t{t.strings_.size()};
+  t.strings_.emplace_back(name);
+  t.area_names_.emplace_back(std::initializer_list<adr::string_idx_t>{str_idx});
+  t.area_name_lang_.emplace_back(
+      std::initializer_list<adr::language_idx_t>{adr::kDefaultLang});
+  t.area_population_.emplace_back(adr::population{0U});
+  t.area_timezone_.emplace_back(adr::timezone_idx_t::invalid());
+  t.area_country_code_.emplace_back(adr::kNoCountryCode);
+  t.area_admin_level_.emplace_back(adr::admin_level_t{8U});
+
+  auto area = osm::polygon_area{0};
+  auto& part = area.area_.emplace_back();
+  auto id = osm::object_id_type{0};
+  for (auto const& [lat, lng] :
+       {std::pair{49.9, 8.9}, std::pair{49.9, 9.1}, std::pair{50.1, 9.1},
+        std::pair{50.1, 8.9}, std::pair{49.9, 8.9}}) {
+    part.area_part_.push_back(osm::node_ref{
+        ++id, geo::fixed_latlng::from_latlng(geo::latlng{lat, lng})});
+  }
+  part.offsets_ = {0};
+  area.valid_ = true;
+  area_db.add_area(area_idx, area);
+}
+
 std::vector<adr_extra_place_idx_t> get_places(
-    std::vector<test_stop> const& stops) {
+    std::vector<test_stop> const& stops,
+    std::optional<std::string_view> const area_name = std::nullopt) {
   constexpr auto const kMetersPerDegree = 111'194.9;
 
   auto n_feeds = 0U;
@@ -94,7 +129,18 @@ S,20260101,1
   n::loader::finalize(tt, ctx);
 
   auto t = adr::typeahead{};
-  auto const ext = adr_extend_tt(tt, nullptr, t);
+  auto area_db = std::optional<adr::area_database>{};
+  if (area_name.has_value()) {
+    auto const dir =
+        std::filesystem::temp_directory_path() / "motis_adr_extend_tt_test";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    area_db.emplace(dir, cista::mmap::protection::WRITE);
+    add_test_area(t, *area_db, *area_name);
+    area_db->build_rtree();
+  }
+  auto const ext =
+      adr_extend_tt(tt, area_db.has_value() ? &*area_db : nullptr, t);
   auto places = std::vector<adr_extra_place_idx_t>{};
   for (auto i = 0U; i != stops.size(); ++i) {
     places.push_back(
@@ -165,6 +211,19 @@ TEST(motis, adr_extend_tt_merge_bus_stops) {
           {{0, "Ordovická", 0}, {1, "Praha,Ordovická", 0}},
           {{0, "Büchenbronn Apotheke", 0},
            {1, "Pforzheim, Büchenbronn Apotheke", 5}},
+          {{0, "Ruit", 0}, {1, "Ostfildern, Ruit", 29}},
+          // Empty town prefix: nothing to drop, "kursaal" vs. "kursaal".
+          {{0, ", Kursaal", 0}, {1, "Kursaal", 0}},
+          // Budapest: BKK marks metro stops with "M" and adds details in
+          // parentheses, Volán prefixes the town ("Budapest, ") or BKK the
+          // district ("Pestszentlőrinc, "). Without the town prefix, the rest
+          // of the names is (almost) the same -> same stop.
+          {{0, "Astoria M", 0}, {1, "Budapest, Astoria", 0}},
+          {{0, "Lehel tér M", 0}, {1, "Budapest, Lehel tér", 3}},
+          {{0, "Bojtár utca (Bécsi út)", 0}, {1, "Budapest, Bojtár utca", 7}},
+          {{0, "Petőfi Sándor utca (Kastélymúzeum)", 0},
+           {1, "Budapest, Petőfi Sándor utca", 4}},
+          {{0, "Pestszentlőrinc, Béke tér", 0}, {1, "Budapest, Béke tér", 1}},
           // Different spelling.
           {{0, "Geislingen (St) Rathaus", 0},
            {1, "Geislingen an der Steige, Rathaus", 23}},
@@ -173,8 +232,6 @@ TEST(motis, adr_extend_tt_merge_bus_stops) {
           {{0, "Brilon, Mühlenweg", 0}, {0, "Brilon, ALDI Mühlenweg", 11}},
           {{0, "Duisburg", 0}, {1, "Duisburg central train station", 39}},
           {{0, "Bensersiel Fähre", 0}, {0, "Bensersiel Anleger", 58}},
-          // TODO This should be merged, but currently is not:
-          // {{0, "Ruit", 0}, {1, "Ostfildern, Ruit", 29}},
       });
 }
 
@@ -242,4 +299,32 @@ TEST(motis, adr_extend_tt_opposite_bus_stop) {
                                   {1, "Esher Railway Station", 230}});
   EXPECT_EQ(places[0], places[1]);
   EXPECT_EQ(places[0], places[2]);
+}
+
+TEST(motis, adr_extend_tt_area_names) {
+  // Both stops lie in the admin area "Stuttgart", the town name has no comma.
+  // With the area database, "Stuttgart" is dropped: "Kursaal" vs. "Kursaal"
+  // -> cutoff 150 m -> merged at 90 m. Without it, "stuttgart kursaal" vs.
+  // "kursaal" only allows 37.5 m -> separate places.
+  auto const with_area = get_places(
+      {{0, "Stuttgart Kursaal", 0}, {1, "Kursaal", 90}}, "Stuttgart");
+  EXPECT_EQ(with_area[0], with_area[1]);
+  auto const without_area =
+      get_places({{0, "Stuttgart Kursaal", 0}, {1, "Kursaal", 90}});
+  EXPECT_NE(without_area[0], without_area[1]);
+
+  // Area names that both names contain are kept: "altstadt" vs. "altstadt
+  // nord" allows 86 m -> merged at 50 m ("" vs. "nord" would not be merged).
+  auto const only_area =
+      get_places({{0, "Altstadt", 0}, {1, "Altstadt Nord", 50}}, "Altstadt");
+  EXPECT_EQ(only_area[0], only_area[1]);
+
+  // Both names start with the town: "zalaegerszeg vasútállomás abc" vs.
+  // "zalaegerszeg vasútállomás" allows 118 m -> merged at 95 m. Without the
+  // shared town on both sides, "abc" would weigh more (66 m, not merged).
+  auto const both_with_area =
+      get_places({{0, "Zalaegerszeg, vasútállomás (ABC)", 0},
+                  {1, "Zalaegerszeg, vasútállomás", 95}},
+                 "Zalaegerszeg");
+  EXPECT_EQ(both_with_area[0], both_with_area[1]);
 }
