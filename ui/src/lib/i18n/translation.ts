@@ -15,6 +15,7 @@ export type Translations = {
 	includedInTicket: string;
 	fareOptions: string;
 	faresFor: string;
+	eligibility: string;
 	moreTickets: string;
 	oneMoreTicket: string;
 	showFewerTickets: string;

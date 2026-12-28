@@ -9,6 +9,7 @@ const translations: Translations = {
 	includedInTicket: 'Included in ticket',
 	fareOptions: 'Fare Options',
 	faresFor: 'for',
+	eligibility: 'Eligibility',
 	moreTickets: '{n} more tickets, {min} to {max}',
 	oneMoreTicket: '1 more ticket, {min}',
 	showFewerTickets: 'Show fewer tickets',

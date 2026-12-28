@@ -53,34 +53,6 @@ export const getMediaName = (m: FareMedia): string => m.fareMediaName ?? m.fareM
 export const deduplicate = <T>(xs: T[], key: (x: T) => unknown = (x) => x): T[] =>
 	xs.filter((x, i) => xs.findIndex((y) => key(y) === key(x)) === i);
 
-export type ProductFilter = {
-	riderCategoryName: string | undefined;
-	mediaNames: string[] | undefined;
-};
-
-export const filterProducts = (
-	products: FareProduct[],
-	{ riderCategoryName, mediaNames }: ProductFilter
-): FareProduct[] => {
-	const isOnSelectedMedia = (product: FareProduct) =>
-		mediaNames === undefined || !product.media || mediaNames.includes(getMediaName(product.media));
-	const applicable = products.filter(
-		(product) =>
-			(riderCategoryName === undefined ||
-				!product.riderCategory ||
-				product.riderCategory.riderCategoryName === riderCategoryName) &&
-			(isOnSelectedMedia(product) || product.media?.fareMediaType === 'NONE')
-	);
-	return applicable.filter(
-		(product) =>
-			isOnSelectedMedia(product) ||
-			!applicable.some(
-				(other) =>
-					other.id === product.id && isOnSelectedMedia(other) && other.amount <= product.amount
-			)
-	);
-};
-
 export const getFareLegAgencies = (it: Itinerary, feedFaresIndex: number): string[] => {
 	const agencies: string[] = [];
 	for (const leg of it.legs) {

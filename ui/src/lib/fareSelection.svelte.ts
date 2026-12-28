@@ -1,10 +1,10 @@
 import type {
 	FareMedia,
-	FareOption,
 	FareProfile,
 	FeedFares,
 	Itinerary,
-	Leg
+	Leg,
+	RiderCategory
 } from '@motis-project/motis-client';
 import {
 	deduplicate,
@@ -13,15 +13,12 @@ import {
 	getAgenciesWithoutFares,
 	getFareLegAgencies,
 	getMediaName,
-	getProducts,
-	type ProductFilter
+	getProducts
 } from '$lib/fares';
 
 export type FareLeg = {
 	feedFares: FeedFares;
-	option: FareOption;
 	profiles: FareProfile[];
-	productFilter: ProductFilter;
 	effectiveFareLegIndex: number;
 	isJoinedWithPreviousLeg: boolean;
 };
@@ -52,17 +49,19 @@ const getFareGroupMedia = (
 		: { media: additionalMedia, additionalMedia: [] };
 };
 
-const getRiderCategoryNames = (
-	feedFares: FeedFares
-): { names: string[]; initial: string | undefined } => {
-	const riderCategories = [
-		...feedFares.products,
-		...feedFares.options.flatMap((o) => o.profiles)
-	].flatMap((x) => x.riderCategory ?? []);
-	const names = deduplicate(riderCategories.map((c) => c.riderCategoryName));
+type RiderCategoryChoices = { riderCategories: RiderCategory[]; initial: string | undefined };
+
+const getRiderCategoryChoices = (feedFares: FeedFares): RiderCategoryChoices => {
+	const riderCategories = deduplicate(
+		[...feedFares.products, ...feedFares.options.flatMap((o) => o.profiles)].flatMap(
+			(x) => x.riderCategory ?? []
+		),
+		(c) => c.riderCategoryName
+	);
 	const initial =
-		riderCategories.find((c) => c.isDefaultFareCategory)?.riderCategoryName ?? names[0];
-	return { names, initial };
+		riderCategories.find((c) => c.isDefaultFareCategory)?.riderCategoryName ??
+		riderCategories[0]?.riderCategoryName;
+	return { riderCategories, initial };
 };
 
 type FareGroup = {
@@ -137,13 +136,14 @@ export type FareOptionsBlock = {
 	selected: number;
 	riderCategoryName: string | undefined;
 	riderCategoryNames: string[];
+	eligibilityUrl: string | undefined;
 };
 
 export class FareSelection {
 	private readonly itinerary: Itinerary;
 	private readonly feedFares: FeedFares[];
 	private readonly agenciesPerFeed: string[][];
-	private readonly riderCategoryChoices: { names: string[]; initial: string | undefined }[];
+	private readonly riderCategoryChoices: RiderCategoryChoices[];
 	private selectedFareGroupIndices: number[];
 	private selectedRiderCategoryNames: (string | undefined)[];
 
@@ -151,7 +151,7 @@ export class FareSelection {
 		this.itinerary = itinerary;
 		this.feedFares = itinerary.feedFares ?? [];
 		this.agenciesPerFeed = this.feedFares.map((_, i) => getFareLegAgencies(itinerary, i));
-		this.riderCategoryChoices = this.feedFares.map(getRiderCategoryNames);
+		this.riderCategoryChoices = this.feedFares.map(getRiderCategoryChoices);
 		this.selectedFareGroupIndices = $state(this.feedFares.map(() => 0));
 		this.selectedRiderCategoryNames = $state(this.riderCategoryChoices.map((c) => c.initial));
 	}
@@ -170,7 +170,12 @@ export class FareSelection {
 			),
 			selected: this.selectedFareGroupIndices[feedFaresIndex],
 			riderCategoryName: this.selectedRiderCategoryNames[feedFaresIndex],
-			riderCategoryNames: this.riderCategoryChoices[feedFaresIndex].names
+			riderCategoryNames: this.riderCategoryChoices[feedFaresIndex].riderCategories.map(
+				(c) => c.riderCategoryName
+			),
+			eligibilityUrl: this.riderCategoryChoices[feedFaresIndex].riderCategories.find(
+				(c) => c.riderCategoryName === this.selectedRiderCategoryNames[feedFaresIndex]
+			)?.eligibilityUrl
 		}))
 	);
 
@@ -211,12 +216,9 @@ export class FareSelection {
 			return undefined;
 		}
 		const feedFares = this.feedFares[feedFaresIndex];
-		const fareGroup = this.selectedFareGroups[feedFaresIndex];
-		const option = feedFares?.options[fareGroup?.optionIndex ?? 0];
-		if (option === undefined) {
+		if (feedFares === undefined) {
 			return undefined;
 		}
-		const mediaNames = (fareGroup?.media ?? []).map(getMediaName);
 		// This leg and the previous transit leg are the same effective fare leg
 		// (joined by a leg join rule, or interlined with the previous leg).
 		const firstLegOfFareLeg = this.itinerary.legs.find(
@@ -225,12 +227,7 @@ export class FareSelection {
 		);
 		return {
 			feedFares,
-			option,
-			profiles: fareGroup?.profiles ?? [],
-			productFilter: {
-				riderCategoryName: this.selectedRiderCategoryNames[feedFaresIndex],
-				mediaNames: mediaNames.length === 0 ? undefined : mediaNames
-			},
+			profiles: this.selectedFareGroups[feedFaresIndex]?.profiles ?? [],
 			effectiveFareLegIndex,
 			isJoinedWithPreviousLeg: firstLegOfFareLeg !== leg
 		};

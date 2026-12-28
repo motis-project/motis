@@ -9,6 +9,7 @@ const translations: Translations = {
 	includedInTicket: 'Включено в билета',
 	fareOptions: 'Тарифни опции',
 	faresFor: 'за',
+	eligibility: 'Условия за право',
 	moreTickets: 'Още {n} билета, от {min} до {max}',
 	oneMoreTicket: 'Още 1 билет, {min}',
 	showFewerTickets: 'Покажи по-малко билети',

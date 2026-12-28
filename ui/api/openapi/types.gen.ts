@@ -1494,7 +1494,9 @@ export type Leg = {
     feedFaresIndex?: number;
     /**
      * Position of the effective fare leg this itinerary leg belongs to within its feed fares:
-     * index into `effectiveFareLegProducts` of each `FareOption` of the feed fares
+     * index into `pickedProducts` of each `FareProfile` of the feed fares.
+     * Consecutive itinerary legs joined by a fare leg join rule or interlined with each other
+     * belong to the same effective fare leg.
      *
      */
     effectiveFareLegIndex?: number;
@@ -1627,10 +1629,18 @@ export type PickedProducts = {
      * the transfer product (for an AB transfer, `fare_transfer_type=2`, at the first leg of the
      * fare transfer, otherwise at the leg the change leads into), then the leg's own product.
      * Empty if nothing is bought here: the leg is covered by products bought at previous legs
-     * (see `FareOption.coveredEffectiveFareLegs`) or has no product for this profile (see `unpriced`).
+     * or has no product for this profile (see `unpriced`).
      *
      */
     products: Array<(number)>;
+    /**
+     * Other products that would also cover this effective fare leg for this profile
+     * (e.g. day or monthly passes), as indices into `FeedFares.products`, sorted by price:
+     * for each product the cheapest record this profile can buy. Not included in `totalAmount`.
+     * Empty if the leg is covered by products bought at previous legs.
+     *
+     */
+    alternatives: Array<(number)>;
     /**
      * True if there is no product available for this (rider category, fare media) combination on this effective fare leg.
      *
@@ -1679,22 +1689,6 @@ export type FareProfile = {
  */
 export type FareOption = {
     profiles: Array<FareProfile>;
-    /**
-     * Lists all valid fare products for the effective fare legs of the feed in this option
-     * (indexed by `Leg.effectiveFareLegIndex`), as indices into `FeedFares.products`.
-     * The inner array lists all possible fare products that would cover this effective fare leg.
-     * Each effective fare leg can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
-     * You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see `coveredEffectiveFareLegs`)
-     * and the inner array as OR (you can choose which ticket to buy)
-     *
-     */
-    effectiveFareLegProducts: Array<Array<(number)>>;
-    /**
-     * Effective fare legs (see `Leg.effectiveFareLegIndex`) that need no product of their own
-     * because their fare transfer covers them.
-     *
-     */
-    coveredEffectiveFareLegs: Array<(number)>;
 };
 
 /**
@@ -1714,8 +1708,7 @@ export type FeedFares = {
     /**
      * The fare products referenced by `options`, each product (one row of `fare_products.txt`:
      * fare product, rider category and fare media) once.
-     * `FareOption.effectiveFareLegProducts` and `PickedProducts.products` contain indices into
-     * this array.
+     * `PickedProducts.products` and `PickedProducts.alternatives` contain indices into this array.
      *
      */
     products: Array<FareProduct>;

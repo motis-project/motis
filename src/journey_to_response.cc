@@ -150,9 +150,6 @@ fares_response get_fares(n::timetable const& tt,
             .riderCategory_ = to_optional_rider_category(f, p.rider_category_),
             .media_ = to_optional_media(f, p.media_)};
   };
-  auto const to_leg_idx = [](n::effective_fare_leg_idx_t const l) {
-    return static_cast<std::int64_t>(to_idx(l));
-  };
   auto const to_feed_fares = [&](n::feed_fares const& s) -> api::FeedFares {
     auto const& f = tt.fares_[s.src_];
     auto products = std::vector<api::FareProduct>{};
@@ -165,29 +162,15 @@ fares_response get_fares(n::timetable const& tt,
         return static_cast<std::int64_t>(products.size() - 1U);
       });
     };
-    auto const to_leg_product_indices =
-        [&](n::leg_rules_t::const_bucket const& rules) {
-          auto indices = std::vector<std::int64_t>{};
-          for (auto const& r : rules) {
-            if (r.fare_product_ == n::fare_product_idx_t::invalid()) {
-              continue;
-            }
-            for (auto const& p : f.fare_products_[r.fare_product_]) {
-              auto const i = to_product_idx(r.fare_product_, p);
-              if (utl::find(indices, i) == end(indices)) {
-                indices.push_back(i);
-              }
-            }
-          }
-          return indices;
-        };
     auto const to_picked_product_idx = [&](n::picked_product const& x) {
       return to_product_idx(x.product_idx_, *x.product_);
     };
     auto const to_picked_products =
         [&](n::picked_products const& x) -> api::PickedProducts {
-      return {.products_ = utl::to_vec(x.products_, to_picked_product_idx),
-              .unpriced_ = x.unpriced_};
+      return {
+          .products_ = utl::to_vec(x.products_, to_picked_product_idx),
+          .alternatives_ = utl::to_vec(x.alternatives_, to_picked_product_idx),
+          .unpriced_ = x.unpriced_};
     };
     auto const to_fare_profile =
         [&](n::fare_profile const& p) -> api::FareProfile {
@@ -208,11 +191,7 @@ fares_response get_fares(n::timetable const& tt,
     };
     auto options = utl::to_vec(
         s.options_, [&](n::fare_option const& o) -> api::FareOption {
-          return {.profiles_ = utl::to_vec(o.profiles_, to_fare_profile),
-                  .effectiveFareLegProducts_ =
-                      utl::to_vec(o.leg_rules_, to_leg_product_indices),
-                  .coveredEffectiveFareLegs_ =
-                      utl::to_vec(o.covered_legs_, to_leg_idx)};
+          return {.profiles_ = utl::to_vec(o.profiles_, to_fare_profile)};
         });
     return {.options_ = std::move(options), .products_ = std::move(products)};
   };

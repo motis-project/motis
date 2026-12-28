@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ExternalLink } from '@lucide/svelte';
 	import * as Select from '$lib/components/ui/select';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
 	import { formatList, formatPrice, formatUnpricedAgencies, getMediaName } from '$lib/fares';
@@ -41,6 +42,18 @@
 					{/each}
 				</Select.Content>
 			</Select.Root>
+			{#if block.eligibilityUrl}
+				<a
+					href={block.eligibilityUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="shrink-0 text-muted-foreground"
+					title={t.eligibility}
+					aria-label={t.eligibility}
+				>
+					<ExternalLink class="size-3.5" />
+				</a>
+			{/if}
 		</span>
 	{/if}
 {/snippet}

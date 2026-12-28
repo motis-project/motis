@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { FareProduct, FareProfile, FeedFares, Leg } from '@motis-project/motis-client';
-	import { filterProducts, getProducts } from '$lib/fares';
+	import { getProducts } from '$lib/fares';
 	import LegFares from '$lib/LegFares.svelte';
 	import type { FareLeg, FareSelection } from '$lib/fareSelection.svelte';
 
@@ -37,19 +37,17 @@
 	};
 
 	const getTickets = (fareLeg: FareLeg) => {
-		const { feedFares, option, profiles, productFilter, effectiveFareLegIndex } = fareLeg;
+		const { feedFares, profiles, effectiveFareLegIndex } = fareLeg;
 		const products = getPickedProducts(feedFares, profiles, effectiveFareLegIndex);
-		const covered = option.coveredEffectiveFareLegs.includes(effectiveFareLegIndex);
+		const isPriced = profiles.some((p) => !p.pickedProducts[effectiveFareLegIndex].unpriced);
 		return {
 			products,
-			alternativeProducts: covered
-				? []
-				: filterProducts(
-						getProducts(feedFares, option.effectiveFareLegProducts[effectiveFareLegIndex]),
-						productFilter
-					),
+			alternativeProducts: getProducts(
+				feedFares,
+				profiles.flatMap((p) => p.pickedProducts[effectiveFareLegIndex].alternatives)
+			),
 			coveredByPreviousTicket:
-				covered && products.length === 0
+				isPriced && products.length === 0
 					? getPreviousTicket(feedFares, profiles, effectiveFareLegIndex)
 					: undefined
 		};
