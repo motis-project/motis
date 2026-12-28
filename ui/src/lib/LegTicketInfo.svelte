@@ -19,7 +19,7 @@
 	): FareProduct[] =>
 		getProducts(
 			feedFares,
-			profiles.flatMap((p) => p.pickedProducts[effectiveFareLegIndex].products)
+			profiles.flatMap((p) => p.fareLegProducts[effectiveFareLegIndex].picked)
 		);
 
 	const getPreviousTicket = (
@@ -39,12 +39,12 @@
 	const getTickets = (fareLeg: FareLeg) => {
 		const { feedFares, profiles, effectiveFareLegIndex } = fareLeg;
 		const products = getPickedProducts(feedFares, profiles, effectiveFareLegIndex);
-		const isPriced = profiles.some((p) => !p.pickedProducts[effectiveFareLegIndex].unpriced);
+		const isPriced = profiles.some((p) => !p.fareLegProducts[effectiveFareLegIndex].unpriced);
 		return {
 			products,
 			alternativeProducts: getProducts(
 				feedFares,
-				profiles.flatMap((p) => p.pickedProducts[effectiveFareLegIndex].alternatives)
+				profiles.flatMap((p) => p.fareLegProducts[effectiveFareLegIndex].alternatives)
 			),
 			coveredByPreviousTicket:
 				isPriced && products.length === 0

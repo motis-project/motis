@@ -1494,7 +1494,7 @@ export type Leg = {
     feedFaresIndex?: number;
     /**
      * Position of the effective fare leg this itinerary leg belongs to within its feed fares:
-     * index into `pickedProducts` of each `FareProfile` of the feed fares.
+     * index into `fareLegProducts` of each `FareProfile` of the feed fares.
      * Consecutive itinerary legs joined by a fare leg join rule or interlined with each other
      * belong to the same effective fare leg.
      *
@@ -1621,9 +1621,9 @@ export type FareProduct = {
 };
 
 /**
- * The products picked for one effective fare leg (see `FareProfile.pickedProducts`).
+ * The products of one effective fare leg for a profile (see `FareProfile.fareLegProducts`).
  */
-export type PickedProducts = {
+export type FareLegProducts = {
     /**
      * The products bought at this effective fare leg, as indices into `FeedFares.products`:
      * the transfer product (for an AB transfer, `fare_transfer_type=2`, at the first leg of the
@@ -1632,7 +1632,7 @@ export type PickedProducts = {
      * or has no product for this profile (see `unpriced`).
      *
      */
-    products: Array<(number)>;
+    picked: Array<(number)>;
     /**
      * Other products that would also cover this effective fare leg for this profile
      * (e.g. day or monthly passes), as indices into `FeedFares.products`, sorted by price:
@@ -1661,7 +1661,7 @@ export type FareProfile = {
      */
     media?: FareMedia;
     /**
-     * Price of the cheapest products for this profile with the grouping of the `FareOption`
+     * Price of the cheapest products for this profile with the grouping of its fare option (see `FeedFares.options`)
      * (legs of the option's feed only).
      * Not set if the products use different currencies.
      *
@@ -1679,36 +1679,29 @@ export type FareProfile = {
      * (index: `Leg.effectiveFareLegIndex`).
      *
      */
-    pickedProducts: Array<PickedProducts>;
-};
-
-/**
- * A `FareOption` is an optimal way to split the journey into fare transfers and single legs.
- * A `FareOption` is only returned if it's optimal for at least one (rider category, fare media type) profile.
- *
- */
-export type FareOption = {
-    profiles: Array<FareProfile>;
+    fareLegProducts: Array<FareLegProducts>;
 };
 
 /**
  * Experimental (format might change).
  *
- * `FeedFares` contains all `FareOptions` of a run of consecutive transit legs from one feed.
+ * `FeedFares` contains all fare options of a run of consecutive transit legs from one feed.
  *
  */
 export type FeedFares = {
     /**
-     * Each fare option represents a different way to split the journey into fare transfers.
+     * Outer array: the fare options. Each fare option represents a different way to price the journey:
+     * its split into fare transfers and the fare transfer rules applied to them.
      * Each fare option is optimal for at least one (rider category, fare media) profile.
+     * Inner array: the profiles this fare option is optimal for, each with its price and products.
      * The first fare option at its first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
      *
      */
-    options: Array<FareOption>;
+    options: Array<Array<FareProfile>>;
     /**
      * The fare products referenced by `options`, each product (one row of `fare_products.txt`:
      * fare product, rider category and fare media) once.
-     * `PickedProducts.products` and `PickedProducts.alternatives` contain indices into this array.
+     * `FareLegProducts.picked` and `FareLegProducts.alternatives` contain indices into this array.
      *
      */
     products: Array<FareProduct>;

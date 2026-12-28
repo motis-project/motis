@@ -27,7 +27,7 @@ const getUsedMedia = (feedFares: FeedFares, profile: FareProfile): FareMedia[] =
 	deduplicate(
 		getProducts(
 			feedFares,
-			profile.pickedProducts.flatMap((picked) => picked.products)
+			profile.fareLegProducts.flatMap((fareLeg) => fareLeg.picked)
 		).flatMap((p) => (p.media ? [p.media] : [])),
 		getMediaName
 	);
@@ -53,9 +53,7 @@ type RiderCategoryChoices = { riderCategories: RiderCategory[]; initial: string 
 
 const getRiderCategoryChoices = (feedFares: FeedFares): RiderCategoryChoices => {
 	const riderCategories = deduplicate(
-		[...feedFares.products, ...feedFares.options.flatMap((o) => o.profiles)].flatMap(
-			(x) => x.riderCategory ?? []
-		),
+		[...feedFares.products, ...feedFares.options.flat()].flatMap((x) => x.riderCategory ?? []),
 		(c) => c.riderCategoryName
 	);
 	const initial =
@@ -83,7 +81,7 @@ const getFareGroups = (
 ): FareGroup[] => {
 	const fareGroups: FareGroup[] = [];
 	feedFares.options.forEach((option, optionIndex) => {
-		const profiles = option.profiles.filter(
+		const profiles = option.filter(
 			(p) => (p.riderCategory?.riderCategoryName ?? defaultRiderCategoryName) === riderCategoryName
 		);
 		for (const profile of profiles.filter(
@@ -92,8 +90,8 @@ const getFareGroups = (
 			if (profile.currency === undefined || profile.totalAmount === undefined) {
 				continue;
 			}
-			const unpricedLegs = profile.pickedProducts.flatMap((picked, i) =>
-				picked.unpriced ? [i] : []
+			const unpricedLegs = profile.fareLegProducts.flatMap((fareLeg, i) =>
+				fareLeg.unpriced ? [i] : []
 			);
 			const unpricedAgencies = deduplicate(unpricedLegs.map((x) => agencies[x]).filter((x) => x));
 			const pricedAgencies = deduplicate(agencies.filter((x, j) => x && !unpricedLegs.includes(j)));

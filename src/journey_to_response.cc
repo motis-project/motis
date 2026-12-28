@@ -162,15 +162,14 @@ fares_response get_fares(n::timetable const& tt,
         return static_cast<std::int64_t>(products.size() - 1U);
       });
     };
-    auto const to_picked_product_idx = [&](n::picked_product const& x) {
+    auto const to_product_ref_idx = [&](n::fare_product_ref const& x) {
       return to_product_idx(x.product_idx_, *x.product_);
     };
-    auto const to_picked_products =
-        [&](n::picked_products const& x) -> api::PickedProducts {
-      return {
-          .products_ = utl::to_vec(x.products_, to_picked_product_idx),
-          .alternatives_ = utl::to_vec(x.alternatives_, to_picked_product_idx),
-          .unpriced_ = x.unpriced_};
+    auto const to_fare_leg_products =
+        [&](n::fare_leg_products const& x) -> api::FareLegProducts {
+      return {.picked_ = utl::to_vec(x.picked_, to_product_ref_idx),
+              .alternatives_ = utl::to_vec(x.alternatives_, to_product_ref_idx),
+              .unpriced_ = x.unpriced_};
     };
     auto const to_fare_profile =
         [&](n::fare_profile const& p) -> api::FareProfile {
@@ -186,13 +185,12 @@ fares_response get_fares(n::timetable const& tt,
                            .transform([](std::string_view currency) {
                              return std::string{currency};
                            }),
-          .pickedProducts_ =
-              utl::to_vec(p.picked_products_, to_picked_products)};
+          .fareLegProducts_ =
+              utl::to_vec(p.fare_leg_products_, to_fare_leg_products)};
     };
-    auto options = utl::to_vec(
-        s.options_, [&](n::fare_option const& o) -> api::FareOption {
-          return {.profiles_ = utl::to_vec(o.profiles_, to_fare_profile)};
-        });
+    auto options = utl::to_vec(s.options_, [&](n::fare_option const& o) {
+      return utl::to_vec(o.profiles_, to_fare_profile);
+    });
     return {.options_ = std::move(options), .products_ = std::move(products)};
   };
 

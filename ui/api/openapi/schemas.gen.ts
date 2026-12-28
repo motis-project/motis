@@ -1857,7 +1857,7 @@ Not set if no fares are available for the leg's feed; such legs are unpriced.
         effectiveFareLegIndex: {
             type: 'integer',
             description: `Position of the effective fare leg this itinerary leg belongs to within its feed fares:
-index into \`pickedProducts\` of each \`FareProfile\` of the feed fares.
+index into \`fareLegProducts\` of each \`FareProfile\` of the feed fares.
 Consecutive itinerary legs joined by a fare leg join rule or interlined with each other
 belong to the same effective fare leg.
 `
@@ -2008,12 +2008,12 @@ GTFS fare product for different rider categories or fare media.
     }
 } as const;
 
-export const PickedProductsSchema = {
+export const FareLegProductsSchema = {
     type: 'object',
-    description: 'The products picked for one effective fare leg (see `FareProfile.pickedProducts`).',
-    required: ['products', 'alternatives'],
+    description: 'The products of one effective fare leg for a profile (see `FareProfile.fareLegProducts`).',
+    required: ['picked', 'alternatives'],
     properties: {
-        products: {
+        picked: {
             description: `The products bought at this effective fare leg, as indices into \`FeedFares.products\`:
 the transfer product (for an AB transfer, \`fare_transfer_type=2\`, at the first leg of the
 fare transfer, otherwise at the leg the change leads into), then the leg's own product.
@@ -2048,7 +2048,7 @@ Empty if the leg is covered by products bought at previous legs.
 export const FareProfileSchema = {
     type: 'object',
     description: 'A combination of rider category and fare media.',
-    required: ['pickedProducts'],
+    required: ['fareLegProducts'],
     properties: {
         riderCategory: {
             description: 'Not set for the default rider category.',
@@ -2059,7 +2059,7 @@ export const FareProfileSchema = {
             '$ref': '#/components/schemas/FareMedia'
         },
         totalAmount: {
-            description: `Price of the cheapest products for this profile with the grouping of the \`FareOption\`
+            description: `Price of the cheapest products for this profile with the grouping of its fare option (see \`FeedFares.options\`)
 (legs of the option's feed only).
 Not set if the products use different currencies.
 `,
@@ -2072,29 +2072,13 @@ or if the products use different currencies (\`totalAmount\` is not set either).
 `,
             type: 'string'
         },
-        pickedProducts: {
+        fareLegProducts: {
             description: `The products included in \`totalAmount\`, one entry per effective fare leg of the feed fares
 (index: \`Leg.effectiveFareLegIndex\`).
 `,
             type: 'array',
             items: {
-                '$ref': '#/components/schemas/PickedProducts'
-            }
-        }
-    }
-} as const;
-
-export const FareOptionSchema = {
-    type: 'object',
-    description: `A \`FareOption\` is an optimal way to split the journey into fare transfers and single legs.
-A \`FareOption\` is only returned if it's optimal for at least one (rider category, fare media type) profile.
-`,
-    required: ['profiles'],
-    properties: {
-        profiles: {
-            type: 'array',
-            items: {
-                '$ref': '#/components/schemas/FareProfile'
+                '$ref': '#/components/schemas/FareLegProducts'
             }
         }
     }
@@ -2104,24 +2088,29 @@ export const FeedFaresSchema = {
     type: 'object',
     description: `Experimental (format might change).
 
-\`FeedFares\` contains all \`FareOptions\` of a run of consecutive transit legs from one feed.
+\`FeedFares\` contains all fare options of a run of consecutive transit legs from one feed.
 `,
     required: ['options', 'products'],
     properties: {
         options: {
-            description: `Each fare option represents a different way to split the journey into fare transfers.
+            description: `Outer array: the fare options. Each fare option represents a different way to price the journey:
+its split into fare transfers and the fare transfer rules applied to them.
 Each fare option is optimal for at least one (rider category, fare media) profile.
+Inner array: the profiles this fare option is optimal for, each with its price and products.
 The first fare option at its first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
 `,
             type: 'array',
             items: {
-                '$ref': '#/components/schemas/FareOption'
+                type: 'array',
+                items: {
+                    '$ref': '#/components/schemas/FareProfile'
+                }
             }
         },
         products: {
             description: `The fare products referenced by \`options\`, each product (one row of \`fare_products.txt\`:
 fare product, rider category and fare media) once.
-\`PickedProducts.products\` and \`PickedProducts.alternatives\` contain indices into this array.
+\`FareLegProducts.picked\` and \`FareLegProducts.alternatives\` contain indices into this array.
 `,
             type: 'array',
             items: {

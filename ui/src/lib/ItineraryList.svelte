@@ -54,7 +54,7 @@
 	);
 
 	const formatDefaultFare = (it: Itinerary): string | undefined => {
-		const defaultProfiles = (it.feedFares ?? []).map((s) => s.options[0].profiles[0]);
+		const defaultProfiles = (it.feedFares ?? []).map((s) => s.options[0][0]);
 		const sum = defaultProfiles.some((p) => p.totalAmount === undefined)
 			? undefined
 			: formatSums(defaultProfiles.map((p) => ({ amount: p.totalAmount, currency: p.currency })));
@@ -65,8 +65,8 @@
 			[
 				...defaultProfiles.flatMap((profile, feedFaresIndex) => {
 					const agencies = getFareLegAgencies(it, feedFaresIndex);
-					return profile.pickedProducts.flatMap((picked, effectiveFareLegIndex) =>
-						picked.unpriced ? [agencies[effectiveFareLegIndex]] : []
+					return profile.fareLegProducts.flatMap((fareLeg, effectiveFareLegIndex) =>
+						fareLeg.unpriced ? [agencies[effectiveFareLegIndex]] : []
 					);
 				}),
 				...getAgenciesWithoutFares(it)
