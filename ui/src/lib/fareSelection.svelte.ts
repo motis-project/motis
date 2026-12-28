@@ -25,28 +25,7 @@ export type FareLeg = {
 	feedFaresIndex: number;
 	feedFareLegIndex: number;
 	positionInTransfer: number;
-};
-
-const findFareLeg = (
-	feedFares: FeedFares,
-	option: FareOption,
-	feedFaresIndex: number,
-	feedFareLegIndex: number
-): FareLeg | undefined => {
-	const transfer = option.fareTransfers.find((t) =>
-		t.effectiveFareLegIndices.includes(feedFareLegIndex)
-	);
-	const positionInTransfer = transfer?.effectiveFareLegIndices.indexOf(feedFareLegIndex) ?? -1;
-	return (
-		transfer && {
-			feedFares,
-			option,
-			transfer,
-			feedFaresIndex,
-			feedFareLegIndex,
-			positionInTransfer
-		}
-	);
+	isJoinedWithPreviousLeg: boolean;
 };
 
 const getUsedMedia = (feedFares: FeedFares, profile: FareProfile): FareMedia[] =>
@@ -80,14 +59,10 @@ const getFareGroupMedia = (
 const getRiderCategoryNames = (
 	feedFares: FeedFares
 ): { names: string[]; initial: string | undefined } => {
-	const option = feedFares.options[0];
-	const products = getProducts(feedFares, [
-		...option.effectiveFareLegProducts.flat(),
-		...option.fareTransfers.flatMap((t) => t.transferProducts.flat())
-	]);
-	const riderCategories = [...products, ...feedFares.options.flatMap((o) => o.profiles)].flatMap(
-		(x) => x.riderCategory ?? []
-	);
+	const riderCategories = [
+		...feedFares.products,
+		...feedFares.options.flatMap((o) => o.profiles)
+	].flatMap((x) => x.riderCategory ?? []);
 	const names = deduplicate(riderCategories.map((c) => c.riderCategoryName));
 	const initial =
 		riderCategories.find((c) => c.isDefaultFareCategory)?.riderCategoryName ?? names[0];
@@ -246,17 +221,31 @@ export class FareSelection {
 		this.selectedFareGroups[feedFaresIndex]?.profiles ?? [];
 
 	getFareLeg = (leg: Leg): FareLeg | undefined => {
-		const feedFaresIndex = leg.feedFaresIndex;
-		if (feedFaresIndex === undefined || leg.feedFareLegIndex === undefined) {
+		const { feedFaresIndex, feedFareLegIndex } = leg;
+		if (feedFaresIndex === undefined || feedFareLegIndex === undefined) {
 			return undefined;
 		}
-		const option =
-			this.feedFares[feedFaresIndex]?.options[
-				this.selectedFareGroups[feedFaresIndex]?.optionIndex ?? 0
-			];
-		return (
-			option &&
-			findFareLeg(this.feedFares[feedFaresIndex], option, feedFaresIndex, leg.feedFareLegIndex)
+		const feedFares = this.feedFares[feedFaresIndex];
+		const option = feedFares?.options[this.selectedFareGroups[feedFaresIndex]?.optionIndex ?? 0];
+		const transfer = option?.fareTransfers.find((t) =>
+			t.effectiveFareLegIndices.includes(feedFareLegIndex)
 		);
+		if (option === undefined || transfer === undefined) {
+			return undefined;
+		}
+		// This leg and the previous transit leg are the same effective fare leg
+		// (joined by a leg join rule, or interlined with the previous leg).
+		const firstLegOfFareLeg = this.itinerary.legs.find(
+			(l) => l.feedFaresIndex === feedFaresIndex && l.feedFareLegIndex === feedFareLegIndex
+		);
+		return {
+			feedFares,
+			option,
+			transfer,
+			feedFaresIndex,
+			feedFareLegIndex,
+			positionInTransfer: transfer.effectiveFareLegIndices.indexOf(feedFareLegIndex),
+			isJoinedWithPreviousLeg: firstLegOfFareLeg !== leg
+		};
 	};
 }

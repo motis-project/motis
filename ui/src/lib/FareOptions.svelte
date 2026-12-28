@@ -2,21 +2,25 @@
 	import * as Select from '$lib/components/ui/select';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
 	import { formatList, formatPrice, formatUnpricedAgencies, getMediaName } from '$lib/fares';
-	import type { FareOptionsBlock } from '$lib/fareSelection.svelte';
+	import type { FareOptionsBlock, FareSelection } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
 
-	const {
-		blocks,
-		total,
-		onSelect,
-		onRiderCategoryName
-	}: {
-		blocks: FareOptionsBlock[];
-		total: { sum: string; unpricedAgencies: string[] } | undefined;
-		onSelect: (blockIndex: number, fareGroupIndex: number) => void;
-		onRiderCategoryName: (blockIndex: number, name: string) => void;
-	} = $props();
+	const { fareSelection }: { fareSelection: FareSelection } = $props();
+
+	const blocks = $derived(fareSelection.blocks);
+	const total = $derived(fareSelection.total);
 </script>
+
+{#snippet price(amount: string, isBold: boolean, unpricedAgencies: string[])}
+	<span class="shrink-0 tabular-nums">
+		<span class:font-bold={isBold}>{amount}</span>
+		{#if unpricedAgencies.length > 0}
+			<span class="text-muted-foreground">
+				+ {formatUnpricedAgencies(unpricedAgencies)}
+			</span>
+		{/if}
+	</span>
+{/snippet}
 
 {#snippet riderCategorySelect(block: FareOptionsBlock, blockIndex: number)}
 	{#if block.riderCategoryNames.length > 1}
@@ -25,7 +29,7 @@
 			<Select.Root
 				type="single"
 				value={block.riderCategoryName}
-				onValueChange={(v) => onRiderCategoryName(blockIndex, v)}
+				onValueChange={(v) => fareSelection.setRiderCategoryName(blockIndex, v)}
 				items={block.riderCategoryNames.map((c) => ({ value: c, label: c }))}
 			>
 				<Select.Trigger class="h-auto w-auto min-w-0 gap-1 border-0 px-1 py-0 shadow-none">
@@ -66,7 +70,7 @@
 									class="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-left text-sm"
 									class:ring-2={fareGroupIndex === block.selected}
 									class:ring-blue-600={fareGroupIndex === block.selected}
-									onclick={() => onSelect(blockIndex, fareGroupIndex)}
+									onclick={() => fareSelection.select(blockIndex, fareGroupIndex)}
 								>
 									<span class="flex flex-wrap items-center gap-x-2">
 										<span class="flex flex-wrap gap-x-6">
@@ -82,18 +86,11 @@
 											</span>
 										{/each}
 									</span>
-									<span class="shrink-0 tabular-nums">
-										{#if fareGroup.unpricedAgencies.length === 0}
-											<span class="font-bold">
-												{formatPrice(fareGroup.amount, fareGroup.currency)}
-											</span>
-										{:else}
-											{formatPrice(fareGroup.amount, fareGroup.currency)}
-											<span class="text-muted-foreground">
-												+ {formatUnpricedAgencies(fareGroup.unpricedAgencies)}
-											</span>
-										{/if}
-									</span>
+									{@render price(
+										formatPrice(fareGroup.amount, fareGroup.currency),
+										fareGroup.unpricedAgencies.length === 0,
+										fareGroup.unpricedAgencies
+									)}
 								</button>
 							{/each}
 						</div>
@@ -103,14 +100,7 @@
 			{#if total}
 				<div class="flex items-center justify-between gap-4 px-3 text-sm">
 					<span class="font-bold">{t.fareTotal}</span>
-					<span class="tabular-nums">
-						<span class="font-bold">{total.sum}</span>
-						{#if total.unpricedAgencies.length > 0}
-							<span class="text-muted-foreground">
-								+ {formatUnpricedAgencies(total.unpricedAgencies)}
-							</span>
-						{/if}
-					</span>
+					{@render price(total.sum, true, total.unpricedAgencies)}
 				</div>
 			{/if}
 		</div>

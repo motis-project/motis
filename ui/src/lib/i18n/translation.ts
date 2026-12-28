@@ -12,8 +12,6 @@ export type Translations = {
 		requestFailed: string;
 		retry: string;
 	};
-	ticket: string;
-	ticketOptions: string;
 	includedInTicket: string;
 	fareOptions: string;
 	faresFor: string;

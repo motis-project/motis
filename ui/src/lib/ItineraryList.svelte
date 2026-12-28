@@ -143,8 +143,8 @@
 								<div class="border-t w-full h-0"></div>
 							</div>
 						{/if}
-						{@const defaultFares = r.itineraries.map(formatDefaultFare)}
 						{#each r.itineraries as it, i (i)}
+							{@const defaultFare = formatDefaultFare(it)}
 							<DaySeparator
 								previous={pages.previous(r, rI, i)?.startTime ??
 									baseQuery?.query.time ??
@@ -210,9 +210,9 @@
 										{#each it.legs.filter((l, i) => (i == 0 && l.duration > 1) || (i == it.legs.length - 1 && l.duration > 1) || l.displayName || l.mode != 'WALK') as l, i (i)}
 											{@render legSummary(l)}
 										{/each}
-										{#if defaultFares[i]}
+										{#if defaultFare}
 											<div class="ml-auto self-center text-sm font-semibold tabular-nums">
-												{defaultFares[i]}
+												{defaultFare}
 											</div>
 										{/if}
 									</div>

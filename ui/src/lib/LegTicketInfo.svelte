@@ -12,11 +12,9 @@
 
 	const {
 		fareSelection,
-		prevTransitLeg,
 		leg
 	}: {
 		fareSelection: FareSelection;
-		prevTransitLeg: Leg | undefined;
 		leg: Leg;
 	} = $props();
 
@@ -26,51 +24,44 @@
 		feedFareLegIndex: number
 	): FareProduct[] => getProducts(feedFares, option.effectiveFareLegProducts[feedFareLegIndex]);
 
-	const getPickedLegProducts = (
+	const getPickedProducts = (
 		feedFares: FeedFares,
 		profiles: FareProfile[],
-		feedFareLegIndex: number
-	) =>
+		feedFareLegIndex: number,
+		productKind: 'legProduct' | 'transferProduct'
+	): FareProduct[] =>
 		getProducts(
 			feedFares,
-			profiles.flatMap((p) => p.pickedProducts[feedFareLegIndex].legProduct ?? [])
-		);
-
-	const getPickedTransferProducts = (
-		feedFares: FeedFares,
-		profiles: FareProfile[],
-		feedFareLegIndex: number
-	) =>
-		getProducts(
-			feedFares,
-			profiles.flatMap((p) => p.pickedProducts[feedFareLegIndex].transferProduct ?? [])
+			profiles.flatMap((p) => p.pickedProducts[feedFareLegIndex][productKind] ?? [])
 		);
 
 	const getTickets = (fareLeg: FareLeg, profiles: FareProfile[]) => {
 		const { feedFares, option, transfer, feedFareLegIndex, positionInTransfer } = fareLeg;
 		const firstLegCovered = option.coveredFareLegs.includes(transfer.effectiveFareLegIndices[0]);
 		const firstProducts = firstLegCovered
-			? getPickedTransferProducts(feedFares, profiles, transfer.effectiveFareLegIndices[1])
-			: getPickedLegProducts(feedFares, profiles, transfer.effectiveFareLegIndices[0]);
+			? getPickedProducts(
+					feedFares,
+					profiles,
+					transfer.effectiveFareLegIndices[1],
+					'transferProduct'
+				)
+			: getPickedProducts(feedFares, profiles, transfer.effectiveFareLegIndices[0], 'legProduct');
 		const covered = option.coveredFareLegs.includes(feedFareLegIndex);
-		const alternativeProducts = covered ? [] : getLegProducts(feedFares, option, feedFareLegIndex);
-		if (positionInTransfer === 0) {
-			return {
-				products: firstProducts,
-				alternativeProducts,
-				transferProducts: [],
-				coveredByPreviousTicket: undefined
-			};
-		}
+		const isFirstLegOfTransfer = positionInTransfer === 0;
 		const transferProducts =
-			positionInTransfer === 1 && firstLegCovered
+			isFirstLegOfTransfer || (positionInTransfer === 1 && firstLegCovered)
 				? []
-				: getPickedTransferProducts(feedFares, profiles, feedFareLegIndex);
+				: getPickedProducts(feedFares, profiles, feedFareLegIndex, 'transferProduct');
 		return {
-			products: getPickedLegProducts(feedFares, profiles, feedFareLegIndex),
-			alternativeProducts,
+			products: isFirstLegOfTransfer
+				? firstProducts
+				: getPickedProducts(feedFares, profiles, feedFareLegIndex, 'legProduct'),
+			alternativeProducts: covered ? [] : getLegProducts(feedFares, option, feedFareLegIndex),
 			transferProducts,
-			coveredByPreviousTicket: transferProducts.length === 0 && covered ? firstProducts : undefined
+			coveredByPreviousTicket:
+				!isFirstLegOfTransfer && covered && transferProducts.length === 0
+					? firstProducts
+					: undefined
 		};
 	};
 
@@ -81,13 +72,7 @@
 		}
 		const productFilter = fareSelection.getProductFilter(fareLeg.feedFaresIndex);
 		const tickets = getTickets(fareLeg, fareSelection.getSelectedProfiles(fareLeg.feedFaresIndex));
-
-		// This leg and the previous transit leg are the same effective fare leg
-		// (joined by a leg join rule, or interlined with the previous leg).
-		if (
-			prevTransitLeg?.feedFaresIndex === leg.feedFaresIndex &&
-			prevTransitLeg?.feedFareLegIndex === leg.feedFareLegIndex
-		) {
+		if (fareLeg.isJoinedWithPreviousLeg) {
 			return {
 				products: [],
 				alternativeProducts: [],

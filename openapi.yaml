@@ -6050,7 +6050,6 @@ components:
             Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
             You can see the outer array as AND (you need one ticket for each effective fare leg that is not covered by a transfer, see `coveredFareLegs`)
             and the inner array as OR (you can choose which ticket to buy)
-
           type: array
           items:
             type: array

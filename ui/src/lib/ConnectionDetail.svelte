@@ -284,7 +284,6 @@
 		{@const isLastPred = i == legs.length - 2}
 		{@const pred = i == 0 ? undefined : legs[i - 1]}
 		{@const next = isLast ? undefined : legs[i + 1]}
-		{@const prevTransitLeg = legs.slice(0, i).findLast((l) => l.tripId)}
 		{#if isTransitLeg(l)}
 			<div class="w-full flex justify-between items-center space-x-1">
 				<Route {onClickTrip} {l} />
@@ -455,7 +454,7 @@
 						<span class="ml-1">{t.unscheduledTrip}</span>
 					</div>
 				{/if}
-				<LegTicketInfo {fareSelection} {prevTransitLeg} leg={l} />
+				<LegTicketInfo {fareSelection} leg={l} />
 				{#if l.intermediateStops?.length === 0}
 					<div class="py-10 pl-4 md:pl-4 flex items-center text-muted-foreground">
 						{t.tripIntermediateStops(0)} ({formatDurationSec(l.duration)})
@@ -569,11 +568,6 @@
 		</div>
 	</div>
 	{#if itinerary.feedFares}
-		<FareOptions
-			blocks={fareSelection.blocks}
-			total={fareSelection.total}
-			onRiderCategoryName={fareSelection.setRiderCategoryName}
-			onSelect={fareSelection.select}
-		/>
+		<FareOptions {fareSelection} />
 	{/if}
 </div>

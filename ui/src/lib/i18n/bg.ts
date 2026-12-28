@@ -6,8 +6,6 @@ const translations: Translations = {
 		requestFailed: 'The request failed. Please try again.',
 		retry: 'Retry'
 	},
-	ticket: 'Билет',
-	ticketOptions: 'Опции за билет',
 	includedInTicket: 'Включено в билета',
 	fareOptions: 'Тарифни опции',
 	faresFor: 'за',
