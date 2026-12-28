@@ -24,10 +24,10 @@ export const formatSums = (
 export const formatList = (items: string[]): string =>
 	new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(items);
 
-export const missingLabel = (missing: string[]): string =>
-	missing.length > 1
-		? `${missing[0]} ${t.andMore.replace('{n}', String(missing.length - 1))}`
-		: missing[0];
+export const unpricedAgenciesLabel = (unpricedAgencies: string[]): string =>
+	unpricedAgencies.length > 1
+		? `${unpricedAgencies[0]} ${t.andMore.replace('{n}', String(unpricedAgencies.length - 1))}`
+		: unpricedAgencies[0];
 
 const legAgency = (l: Leg): string => l.agencyName ?? l.routeShortName ?? '';
 
@@ -49,36 +49,41 @@ export type Profile = {
 	mediaNames: string[] | undefined;
 };
 
-export const applies = (q: FareProduct, { riderCategoryName, mediaNames }: Profile): boolean =>
+export const applies = (
+	product: FareProduct,
+	{ riderCategoryName, mediaNames }: Profile
+): boolean =>
 	(riderCategoryName === undefined ||
-		!q.riderCategory ||
-		q.riderCategory.riderCategoryName === riderCategoryName) &&
+		!product.riderCategory ||
+		product.riderCategory.riderCategoryName === riderCategoryName) &&
 	(mediaNames === undefined ||
-		!q.media ||
-		q.media.fareMediaType === 'NONE' ||
-		mediaNames.includes(mediaName(q.media)));
+		!product.media ||
+		product.media.fareMediaType === 'NONE' ||
+		mediaNames.includes(mediaName(product.media)));
 
 export const filterProducts = (products: FareProduct[], profile: Profile): FareProduct[] => {
 	const { mediaNames } = profile;
-	const ok = products.filter((q) => applies(q, profile));
-	const allowed = ok.filter(
-		(q) =>
-			!q.media ||
-			q.media.fareMediaType !== 'NONE' ||
+	const applicable = products.filter((product) => applies(product, profile));
+	const onSelectedMedia = applicable.filter(
+		(product) =>
+			!product.media ||
+			product.media.fareMediaType !== 'NONE' ||
 			mediaNames === undefined ||
-			mediaNames.includes(mediaName(q.media))
+			mediaNames.includes(mediaName(product.media))
 	);
-	return ok.filter(
-		(q) => allowed.includes(q) || !allowed.some((a) => a.id === q.id && a.amount <= q.amount)
+	return applicable.filter(
+		(product) =>
+			onSelectedMedia.includes(product) ||
+			!onSelectedMedia.some((other) => other.id === product.id && other.amount <= product.amount)
 	);
 };
 
-export const fareLegAgencies = (it: Itinerary, feed: number): string[] => {
-	const out: string[] = [];
-	for (const l of it.legs) {
-		if (l.feedFaresIndex === feed && l.feedFareLegIndex !== undefined) {
-			out[l.feedFareLegIndex] ||= legAgency(l);
+export const fareLegAgencies = (it: Itinerary, feedFaresIndex: number): string[] => {
+	const agencies: string[] = [];
+	for (const leg of it.legs) {
+		if (leg.feedFaresIndex === feedFaresIndex && leg.feedFareLegIndex !== undefined) {
+			agencies[leg.feedFareLegIndex] ||= legAgency(leg);
 		}
 	}
-	return out;
+	return agencies;
 };

@@ -15,73 +15,79 @@
 	const {
 		products,
 		transferProducts,
-		freeTransferProducts,
+		coveredByPreviousTicket,
 		profile
 	}: {
 		products: FareProduct[];
 		transferProducts: FareProduct[];
-		freeTransferProducts: FareProduct[] | undefined;
+		coveredByPreviousTicket: FareProduct[] | undefined;
 		profile: Profile;
 	} = $props();
 
-	const shown = (list: FareProduct[]) => filterProducts(list, profile);
+	const filtered = (list: FareProduct[]) => filterProducts(list, profile);
 
 	type Line = { media: FareMedia[]; price: string; amount: number };
-	type Group = { id: string; name: string; currency: string; lines: Line[]; min: number };
+	type Group = { id: string; name: string; currency: string; lines: Line[]; minAmount: number };
 
 	let expanded = $state(false);
 
-	const group = (list: FareProduct[]): Group[] => {
-		const out: Group[] = [];
-		for (const p of shown(list)) {
-			let g = out.find((x) => x.id === p.id);
-			if (!g) {
-				g = { id: p.id, name: p.name, currency: p.currency, lines: [], min: p.amount };
-				out.push(g);
+	const groupByProduct = (list: FareProduct[]): Group[] => {
+		const groups: Group[] = [];
+		for (const product of filtered(list)) {
+			let group = groups.find((x) => x.id === product.id);
+			if (!group) {
+				group = {
+					id: product.id,
+					name: product.name,
+					currency: product.currency,
+					lines: [],
+					minAmount: product.amount
+				};
+				groups.push(group);
 			}
-			g.min = Math.min(g.min, p.amount);
-			const price = formatPrice(p.amount, p.currency);
-			let l = g.lines.find((x) => x.price === price);
-			if (!l) {
-				l = { media: [], price, amount: p.amount };
-				g.lines.push(l);
+			group.minAmount = Math.min(group.minAmount, product.amount);
+			const price = formatPrice(product.amount, product.currency);
+			let line = group.lines.find((x) => x.price === price);
+			if (!line) {
+				line = { media: [], price, amount: product.amount };
+				group.lines.push(line);
 			}
-			if (p.media) {
-				l.media = unique([...l.media, p.media], mediaName);
+			if (product.media) {
+				line.media = unique([...line.media, product.media], mediaName);
 			}
 		}
-		for (const g of out) {
-			g.lines.sort((a, b) => a.amount - b.amount);
-			if (g.lines.length > 1) {
-				g.lines = g.lines.flatMap((l) =>
-					l.media.length > 1 ? l.media.map((m) => ({ ...l, media: [m] })) : [l]
+		for (const group of groups) {
+			group.lines.sort((a, b) => a.amount - b.amount);
+			if (group.lines.length > 1) {
+				group.lines = group.lines.flatMap((line) =>
+					line.media.length > 1 ? line.media.map((m) => ({ ...line, media: [m] })) : [line]
 				);
 			}
 		}
-		return out.sort((a, b) => a.min - b.min);
+		return groups.sort((a, b) => a.minAmount - b.minAmount);
 	};
 
-	const groups = $derived(group(products));
-	const transfers = $derived(group(transferProducts));
-	const freeTransferMedia = $derived(
+	const productGroups = $derived(groupByProduct(products));
+	const transferGroups = $derived(groupByProduct(transferProducts));
+	const coveredByPreviousTicketMedia = $derived(
 		unique(
-			shown(freeTransferProducts ?? []).flatMap((p) => (p.media ? [p.media] : [])),
+			filtered(coveredByPreviousTicket ?? []).flatMap((p) => (p.media ? [p.media] : [])),
 			mediaName
 		)
 	);
-	const hidden = $derived(groups.slice(1));
+	const moreGroups = $derived(productGroups.slice(1));
 	const moreLabel = $derived.by(() => {
-		if (hidden.length === 0) {
+		if (moreGroups.length === 0) {
 			return '';
 		}
-		const cheapest = hidden.reduce((a, b) => (b.min < a.min ? b : a));
-		const priciest = hidden.reduce((a, b) => (b.min > a.min ? b : a));
-		const min = formatAmount(cheapest.min, cheapest.currency);
-		const max = formatAmount(priciest.min, priciest.currency);
-		return hidden.length === 1
+		const cheapest = moreGroups.reduce((a, b) => (b.minAmount < a.minAmount ? b : a));
+		const priciest = moreGroups.reduce((a, b) => (b.minAmount > a.minAmount ? b : a));
+		const min = formatAmount(cheapest.minAmount, cheapest.currency);
+		const max = formatAmount(priciest.minAmount, priciest.currency);
+		return moreGroups.length === 1
 			? t.oneMoreTicket.replace('{min}', min)
 			: t.moreTickets
-					.replace('{n}', String(hidden.length))
+					.replace('{n}', String(moreGroups.length))
 					.replace('{min}', min)
 					.replace('{max}', max);
 	});
@@ -95,26 +101,26 @@
 	</span>
 {/snippet}
 
-{#snippet card(g: Pick<Group, 'name' | 'lines'>, transfer: boolean)}
+{#snippet card(group: Pick<Group, 'name' | 'lines'>, isTransfer: boolean)}
 	<div class="flex items-center gap-4 rounded-xl bg-muted px-4 py-3 text-sm">
-		{#if transfer}
+		{#if isTransfer}
 			<ArrowLeftRight class="size-4 shrink-0" />
 		{/if}
 		<div class="min-w-0 grow">
-			{#if g.lines.length === 1}
+			{#if group.lines.length === 1}
 				<div class="flex items-center justify-between gap-4">
 					<div class="flex min-w-0 flex-col gap-0.5">
-						<div class="font-medium leading-snug">{g.name}</div>
-						{@render media(g.lines[0])}
+						<div class="font-medium leading-snug">{group.name}</div>
+						{@render media(group.lines[0])}
 					</div>
-					<span class="shrink-0 font-bold tabular-nums">{g.lines[0].price}</span>
+					<span class="shrink-0 font-bold tabular-nums">{group.lines[0].price}</span>
 				</div>
 			{:else}
-				<div class="font-medium leading-snug">{g.name}</div>
-				{#each g.lines as l, j (j)}
+				<div class="font-medium leading-snug">{group.name}</div>
+				{#each group.lines as line, j (j)}
 					<div class="flex items-baseline justify-between gap-4">
-						{@render media(l)}
-						<span class="shrink-0 font-bold leading-snug tabular-nums">{l.price}</span>
+						{@render media(line)}
+						<span class="shrink-0 font-bold leading-snug tabular-nums">{line.price}</span>
 					</div>
 				{/each}
 			{/if}
@@ -122,40 +128,42 @@
 	</div>
 {/snippet}
 
-<div class="flex flex-col gap-2">
-	{#if freeTransferProducts !== undefined}
-		{@render card(
-			{
-				name: t.freeTransfer,
-				lines: [{ media: freeTransferMedia, price: t.free, amount: 0 }]
-			},
-			true
-		)}
-	{/if}
-	{#each transfers as g (g.id)}
-		{@render card(g, true)}
-	{/each}
-	{#each groups.slice(0, 1) as g (g.id)}
-		{@render card(g, false)}
-	{/each}
-	{#if hidden.length > 0}
-		<button
-			type="button"
-			class="flex items-center justify-between gap-4 rounded-xl bg-muted px-4 py-2.5 text-left text-sm text-muted-foreground"
-			onclick={() => (expanded = !expanded)}
-		>
-			{#if expanded}
-				{t.showFewerTickets}
-				<ChevronUp class="size-4 shrink-0" />
-			{:else}
-				{moreLabel}
-				<ChevronDown class="size-4 shrink-0" />
-			{/if}
-		</button>
-		{#if expanded}
-			{#each hidden as g (g.id)}
-				{@render card(g, false)}
-			{/each}
+{#if coveredByPreviousTicket !== undefined || transferGroups.length > 0 || productGroups.length > 0}
+	<div class="pr-6 my-8 flex flex-col gap-2">
+		{#if coveredByPreviousTicket !== undefined}
+			{@render card(
+				{
+					name: t.includedInTicket,
+					lines: [{ media: coveredByPreviousTicketMedia, price: '', amount: 0 }]
+				},
+				true
+			)}
 		{/if}
-	{/if}
-</div>
+		{#each transferGroups as group (group.id)}
+			{@render card(group, true)}
+		{/each}
+		{#each productGroups.slice(0, 1) as group (group.id)}
+			{@render card(group, false)}
+		{/each}
+		{#if moreGroups.length > 0}
+			<button
+				type="button"
+				class="flex items-center justify-between gap-4 rounded-xl bg-muted px-4 py-2.5 text-left text-sm text-muted-foreground"
+				onclick={() => (expanded = !expanded)}
+			>
+				{#if expanded}
+					{t.showFewerTickets}
+					<ChevronUp class="size-4 shrink-0" />
+				{:else}
+					{moreLabel}
+					<ChevronDown class="size-4 shrink-0" />
+				{/if}
+			</button>
+			{#if expanded}
+				{#each moreGroups as group (group.id)}
+					{@render card(group, false)}
+				{/each}
+			{/if}
+		{/if}
+	</div>
+{/if}

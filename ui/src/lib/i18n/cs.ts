@@ -14,7 +14,6 @@ const translations: Translations = {
 	moreTickets: 'Další jízdenky ({n}), {min} až {max}',
 	oneMoreTicket: '1 další jízdenka, {min}',
 	showFewerTickets: 'Zobrazit méně jízdenek',
-	freeTransfer: 'Bezplatný přestup',
 	free: 'Zdarma',
 	andMore: 'a {n} další',
 	fareTotal: 'Celkem',

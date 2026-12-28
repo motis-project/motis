@@ -1,68 +1,79 @@
 <script lang="ts">
 	import type { FareOption, FareProduct, Leg } from '@motis-project/motis-client';
 	import LegFares from '$lib/LegFares.svelte';
-	import { applies, filterProducts } from '$lib/fares';
-	import type { FareSelection } from '$lib/fareSelection.svelte';
-	import { t } from '$lib/i18n/translation';
+	import { applies, type Profile } from '$lib/fares';
+	import type { FareLeg, FareSelection } from '$lib/fareSelection.svelte';
 
 	const {
-		fares,
-		prevTransitLeg: prev,
-		leg: l
+		fareSelection,
+		prevTransitLeg,
+		leg
 	}: {
-		fares: FareSelection;
+		fareSelection: FareSelection;
 		prevTransitLeg: Leg | undefined;
 		leg: Leg;
 	} = $props();
 
-	const legProducts = (option: FareOption, index: number): FareProduct[] =>
-		option.effectiveFareLegProducts[index].flat();
+	const legProducts = (option: FareOption, feedFareLegIndex: number): FareProduct[] =>
+		option.effectiveFareLegProducts[feedFareLegIndex].flat();
+
+	const coveredByTransfer = (option: FareOption, feedFareLegIndex: number, profile: Profile) =>
+		option.coveredFareLegs.includes(feedFareLegIndex) &&
+		!legProducts(option, feedFareLegIndex).some((p) => p.amount === 0 && applies(p, profile));
+
+	const ticketsOf = (fareLeg: FareLeg, profile: Profile) => {
+		const { option, transfer, feedFareLegIndex, positionInTransfer } = fareLeg;
+		const firstLegCovered = coveredByTransfer(option, transfer.effectiveFareLegIndices[0], profile);
+		const firstProducts = firstLegCovered
+			? transfer.transferProducts[0]
+			: legProducts(option, transfer.effectiveFareLegIndices[0]);
+		if (positionInTransfer === 0) {
+			return {
+				products: firstProducts,
+				transferProducts: [],
+				coveredByPreviousTicket: undefined
+			};
+		}
+		const covered = coveredByTransfer(option, feedFareLegIndex, profile);
+		const transferProducts =
+			positionInTransfer === 1 && firstLegCovered
+				? []
+				: transfer.transferProducts[positionInTransfer - 1];
+		return {
+			products: covered ? [] : legProducts(option, feedFareLegIndex),
+			transferProducts,
+			coveredByPreviousTicket: transferProducts.length === 0 && covered ? firstProducts : undefined
+		};
+	};
 
 	const info = $derived.by(() => {
-		const fareLeg = fares.fareLeg(l);
+		const fareLeg = fareSelection.fareLeg(leg);
 		if (!fareLeg) {
 			return undefined;
 		}
-		const { option, transfer, feed, index, position } = fareLeg;
-		const profile = fares.profileOf(feed);
-		const anyMedia = { ...profile, mediaNames: undefined };
-		const own = legProducts(option, index);
-		const first = legProducts(option, transfer.effectiveFareLegIndices[0]);
-		const freeAnyway =
-			own.some((p) => p.amount === 0 && applies(p, anyMedia)) ||
-			!first.some((p) => p.amount > 0 && applies(p, anyMedia));
-		const same =
-			prev?.feedFaresIndex === l.feedFaresIndex && prev?.feedFareLegIndex === l.feedFareLegIndex;
-		const covered = option.coveredFareLegs.includes(index) && !freeAnyway;
-		const atChange = !same && position !== 0;
-		const transferProducts = atChange ? transfer.transferProducts[position - 1] : [];
-		const freeTransfer = atChange && transferProducts.length === 0 && covered;
-		const included = same || (position === 0 && covered);
-		const products = same || covered ? [] : own;
-		const visible = (list: FareProduct[]) => filterProducts(list, profile).length > 0;
-		return included || visible(products) || visible(transferProducts) || freeTransfer
-			? {
-					included,
-					products,
-					transferProducts,
-					freeTransfer: freeTransfer ? first : undefined,
-					profile
-				}
-			: undefined;
+		const profile = fareSelection.profileOf(fareLeg.feedFaresIndex);
+		const tickets = ticketsOf(fareLeg, profile);
+
+		// This leg and the previous transit leg are the same effective fare leg
+		// (joined by a leg join rule, or interlined with the previous leg).
+		if (
+			prevTransitLeg?.feedFaresIndex === leg.feedFaresIndex &&
+			prevTransitLeg?.feedFareLegIndex === leg.feedFareLegIndex
+		) {
+			return {
+				products: [],
+				transferProducts: [],
+				coveredByPreviousTicket: tickets.coveredByPreviousTicket ?? [
+					...tickets.products,
+					...tickets.transferProducts
+				],
+				profile
+			};
+		}
+		return { ...tickets, profile };
 	});
 </script>
 
 {#if info}
-	<div class="pr-6 my-8 flex flex-col gap-2">
-		{#if info.included}
-			<span class="text-xs font-bold">{t.includedInTicket}</span>
-		{:else}
-			<LegFares
-				products={info.products}
-				transferProducts={info.transferProducts}
-				freeTransferProducts={info.freeTransfer}
-				profile={info.profile}
-			/>
-		{/if}
-	</div>
+	<LegFares {...info} />
 {/if}

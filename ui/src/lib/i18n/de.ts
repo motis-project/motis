@@ -14,7 +14,6 @@ const translations: Translations = {
 	moreTickets: '{n} weitere Fahrscheine, {min} bis {max}',
 	oneMoreTicket: '1 weiterer Fahrschein, {min}',
 	showFewerTickets: 'Weniger Fahrscheine anzeigen',
-	freeTransfer: 'Kostenloser Umstieg',
 	free: 'Kostenlos',
 	andMore: 'und {n} weitere',
 	fareTotal: 'Gesamt',

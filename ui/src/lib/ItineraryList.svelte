@@ -21,8 +21,8 @@
 		agenciesWithoutFares,
 		fareLegAgencies,
 		formatSums,
-		missingLabel,
-		unique
+		unique,
+		unpricedAgenciesLabel
 	} from '$lib/fares';
 	import DirectConnection from '$lib/DirectConnection.svelte';
 
@@ -54,23 +54,25 @@
 	);
 
 	const defaultFare = (it: Itinerary): string | undefined => {
-		const defaults = (it.feedFares ?? []).map((s) => s.options[0].profiles[0]);
-		const sum = defaults.some((p) => p.totalAmount === undefined)
+		const defaultProfiles = (it.feedFares ?? []).map((s) => s.options[0].profiles[0]);
+		const sum = defaultProfiles.some((p) => p.totalAmount === undefined)
 			? undefined
-			: formatSums(defaults.map((p) => ({ amount: p.totalAmount, currency: p.currency })));
+			: formatSums(defaultProfiles.map((p) => ({ amount: p.totalAmount, currency: p.currency })));
 		if (sum === undefined) {
 			return undefined;
 		}
-		const missing = unique(
+		const unpricedAgencies = unique(
 			[
-				...defaults.flatMap((p, i) => {
-					const agencies = fareLegAgencies(it, i);
-					return p.unpricedFareLegs.map((x) => agencies[x]);
+				...defaultProfiles.flatMap((profile, feedFaresIndex) => {
+					const agencies = fareLegAgencies(it, feedFaresIndex);
+					return profile.unpricedFareLegs.map((feedFareLegIndex) => agencies[feedFareLegIndex]);
 				}),
 				...agenciesWithoutFares(it)
 			].filter((x) => x)
 		);
-		return missing.length === 0 ? sum : `${sum} + ${missingLabel(missing)}`;
+		return unpricedAgencies.length === 0
+			? sum
+			: `${sum} + ${unpricedAgenciesLabel(unpricedAgencies)}`;
 	};
 </script>
 
@@ -139,7 +141,7 @@
 								<div class="border-t w-full h-0"></div>
 							</div>
 						{/if}
-						{@const fares = r.itineraries.map(defaultFare)}
+						{@const defaultFares = r.itineraries.map(defaultFare)}
 						{#each r.itineraries as it, i (i)}
 							<DaySeparator
 								previous={pages.previous(r, rI, i)?.startTime ??
@@ -206,9 +208,9 @@
 										{#each it.legs.filter((l, i) => (i == 0 && l.duration > 1) || (i == it.legs.length - 1 && l.duration > 1) || l.displayName || l.mode != 'WALK') as l, i (i)}
 											{@render legSummary(l)}
 										{/each}
-										{#if fares[i]}
+										{#if defaultFares[i]}
 											<div class="ml-auto self-center text-sm font-semibold tabular-nums">
-												{fares[i]}
+												{defaultFares[i]}
 											</div>
 										{/if}
 									</div>

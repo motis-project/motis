@@ -14,7 +14,6 @@ const translations: Translations = {
 	moreTickets: 'Още {n} билета, от {min} до {max}',
 	oneMoreTicket: 'Още 1 билет, {min}',
 	showFewerTickets: 'Покажи по-малко билети',
-	freeTransfer: 'Безплатно прекачване',
 	free: 'Безплатно',
 	andMore: 'и още {n}',
 	fareTotal: 'Общо',

@@ -20,7 +20,6 @@ export type Translations = {
 	moreTickets: string;
 	oneMoreTicket: string;
 	showFewerTickets: string;
-	freeTransfer: string;
 	free: string;
 	andMore: string;
 	fareTotal: string;

@@ -36,7 +36,7 @@
 		itinerary: Itinerary;
 	} = $props();
 
-	const fares = $derived(new FareSelection(itinerary));
+	const fareSelection = $derived(new FareSelection(itinerary));
 
 	const isTransitLeg = (l: Leg) => !!l.displayName;
 	const isRelevantLeg = (l: Leg) => l.duration !== 0 || isTransitLeg(l);
@@ -455,7 +455,7 @@
 						<span class="ml-1">{t.unscheduledTrip}</span>
 					</div>
 				{/if}
-				<LegTicketInfo {fares} {prevTransitLeg} leg={l} />
+				<LegTicketInfo {fareSelection} {prevTransitLeg} leg={l} />
 				{#if l.intermediateStops?.length === 0}
 					<div class="py-10 pl-4 md:pl-4 flex items-center text-muted-foreground">
 						{t.tripIntermediateStops(0)} ({formatDurationSec(l.duration)})
@@ -570,10 +570,10 @@
 	</div>
 	{#if itinerary.feedFares}
 		<FareOptions
-			blocks={fares.blocks}
-			total={fares.total}
-			onRiderCategoryName={fares.setRiderCategoryName}
-			onSelect={fares.select}
+			blocks={fareSelection.blocks}
+			total={fareSelection.total}
+			onRiderCategoryName={fareSelection.setRiderCategoryName}
+			onSelect={fareSelection.select}
 		/>
 	{/if}
 </div>
