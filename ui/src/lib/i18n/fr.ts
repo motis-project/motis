@@ -164,7 +164,8 @@ const translations: Translations = {
 		title: 'Isochrones',
 		styling: 'Style de l’isochrone',
 		noData: 'Pas de données',
-		requestFailed: 'La requête a échoué'
+		requestFailed: 'La requête a échoué',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Valable du',

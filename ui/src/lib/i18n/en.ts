@@ -174,7 +174,8 @@ const translations: Translations = {
 		title: 'Isochrones',
 		styling: 'Isochrones styling',
 		noData: 'No data',
-		requestFailed: 'Request failed'
+		requestFailed: 'Request failed',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Valid from',

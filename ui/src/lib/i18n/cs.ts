@@ -166,7 +166,8 @@ const translations: Translations = {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
 		noData: 'Žádné data',
-		requestFailed: 'Chyba žádosti'
+		requestFailed: 'Chyba žádosti',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Platí od',

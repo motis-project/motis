@@ -161,7 +161,8 @@ const translations: Translations = {
 		title: 'Isochronen',
 		styling: 'Darstellung der Isochronen',
 		noData: 'Keine Daten',
-		requestFailed: 'Anfrage fehlgeschlagen'
+		requestFailed: 'Anfrage fehlgeschlagen',
+		networkError: 'Prüfe deine Verbindung und lade die Seite erneut.'
 	},
 	alerts: {
 		validFrom: 'Gültig von',
