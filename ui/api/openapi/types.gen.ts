@@ -1653,7 +1653,9 @@ export type FareLegProducts = {
  */
 export type FareProfile = {
     /**
-     * Not set for the default rider category.
+     * Not set only if the feed has no default rider category: then the profile stands for
+     * travelers without a specific rider category.
+     *
      */
     riderCategory?: RiderCategory;
     /**
@@ -1661,7 +1663,7 @@ export type FareProfile = {
      */
     media?: FareMedia;
     /**
-     * Price of the cheapest products for this profile with the grouping of its fare option (see `FeedFares.options`)
+     * Price of the cheapest products for this profile, with its cheapest split into fare transfers
      * (legs of the option's feed only).
      * Not set if the products use different currencies.
      *
@@ -1685,21 +1687,19 @@ export type FareProfile = {
 /**
  * Experimental (format might change).
  *
- * `FeedFares` contains all fare options of a run of consecutive transit legs from one feed.
+ * `FeedFares` contains the fare profiles of a run of consecutive transit legs from one feed.
  *
  */
 export type FeedFares = {
     /**
-     * Outer array: the fare options. Each fare option represents a different way to price the journey:
-     * its split into fare transfers and the fare transfer rules applied to them.
-     * Each fare option is optimal for at least one (rider category, fare media) profile.
-     * Inner array: the profiles this fare option is optimal for, each with its price and products.
-     * The first fare option at its first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
+     * One entry per (rider category, fare media) profile, each with its price and products
+     * for its cheapest split of the journey into fare transfers.
+     * The first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
      *
      */
-    options: Array<Array<FareProfile>>;
+    profiles: Array<FareProfile>;
     /**
-     * The fare products referenced by `options`, each product (one row of `fare_products.txt`:
+     * The fare products referenced by `profiles`, each product (one row of `fare_products.txt`:
      * fare product, rider category and fare media) once.
      * `FareLegProducts.picked` and `FareLegProducts.alternatives` contain indices into this array.
      *

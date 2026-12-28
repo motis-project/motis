@@ -18,7 +18,7 @@ import {
 
 export type FareLeg = {
 	feedFares: FeedFares;
-	profiles: FareProfile[];
+	profile: FareProfile;
 	effectiveFareLegIndex: number;
 	isJoinedWithPreviousLeg: boolean;
 };
@@ -32,7 +32,7 @@ const getUsedMedia = (feedFares: FeedFares, profile: FareProfile): FareMedia[] =
 		getMediaName
 	);
 
-const getFareGroupMedia = (
+const getFareRowMedia = (
 	feedFares: FeedFares,
 	profile: FareProfile
 ): { media: FareMedia[]; additionalMedia: FareMedia[] } => {
@@ -53,7 +53,7 @@ type RiderCategoryChoices = { riderCategories: RiderCategory[]; initial: string 
 
 const getRiderCategoryChoices = (feedFares: FeedFares): RiderCategoryChoices => {
 	const riderCategories = deduplicate(
-		[...feedFares.products, ...feedFares.options.flat()].flatMap((x) => x.riderCategory ?? []),
+		feedFares.profiles.flatMap((x) => x.riderCategory ?? []),
 		(c) => c.riderCategoryName
 	);
 	const initial =
@@ -62,9 +62,8 @@ const getRiderCategoryChoices = (feedFares: FeedFares): RiderCategoryChoices => 
 	return { riderCategories, initial };
 };
 
-type FareGroup = {
-	optionIndex: number;
-	profiles: FareProfile[];
+type FareRow = {
+	profile: FareProfile;
 	media: FareMedia[];
 	additionalMedia: FareMedia[];
 	amount: number;
@@ -73,64 +72,44 @@ type FareGroup = {
 	pricedAgencies: string[];
 };
 
-const getFareGroups = (
+const getFareRows = (
 	feedFares: FeedFares,
 	agencies: string[],
 	riderCategoryName: string | undefined,
 	defaultRiderCategoryName: string | undefined
-): FareGroup[] => {
-	const fareGroups: FareGroup[] = [];
-	feedFares.options.forEach((option, optionIndex) => {
-		const profiles = option.filter(
-			(p) => (p.riderCategory?.riderCategoryName ?? defaultRiderCategoryName) === riderCategoryName
-		);
-		for (const profile of profiles.filter(
-			(p) => p.media || p.riderCategory || profiles.length === 1
-		)) {
+): FareRow[] => {
+	const profiles = feedFares.profiles.filter(
+		(p) => (p.riderCategory?.riderCategoryName ?? defaultRiderCategoryName) === riderCategoryName
+	);
+	const fareRows = profiles
+		.filter((p) => p !== feedFares.profiles[0] || profiles.length === 1)
+		.flatMap((profile): FareRow[] => {
 			if (profile.currency === undefined || profile.totalAmount === undefined) {
-				continue;
+				return [];
 			}
 			const unpricedLegs = profile.fareLegProducts.flatMap((fareLeg, i) =>
 				fareLeg.unpriced ? [i] : []
 			);
-			const unpricedAgencies = deduplicate(unpricedLegs.map((x) => agencies[x]).filter((x) => x));
-			const pricedAgencies = deduplicate(agencies.filter((x, j) => x && !unpricedLegs.includes(j)));
-			const { media, additionalMedia } = getFareGroupMedia(feedFares, profile);
-			const getMediaKey = (media: FareMedia[]) => media.map(getMediaName).join();
-			let fareGroup = fareGroups.find(
-				(l) =>
-					l.optionIndex === optionIndex &&
-					l.amount === profile.totalAmount &&
-					l.currency === profile.currency &&
-					l.unpricedAgencies.join() === unpricedAgencies.join() &&
-					getMediaKey(l.additionalMedia) === getMediaKey(additionalMedia)
-			);
-			if (!fareGroup) {
-				fareGroup = {
-					optionIndex,
-					profiles: [],
-					media: [],
-					additionalMedia,
+			return [
+				{
+					profile,
+					...getFareRowMedia(feedFares, profile),
 					amount: profile.totalAmount,
 					currency: profile.currency,
-					unpricedAgencies,
-					pricedAgencies
-				};
-				fareGroups.push(fareGroup);
-			}
-			fareGroup.profiles.push(profile);
-			fareGroup.media = deduplicate([...fareGroup.media, ...media], getMediaName);
-		}
-	});
-	const isIncomplete = (l: FareGroup) => l.unpricedAgencies.length > 0;
-	return fareGroups.sort(
+					unpricedAgencies: deduplicate(unpricedLegs.map((x) => agencies[x]).filter((x) => x)),
+					pricedAgencies: deduplicate(agencies.filter((x, j) => x && !unpricedLegs.includes(j)))
+				}
+			];
+		});
+	const isIncomplete = (r: FareRow) => r.unpricedAgencies.length > 0;
+	return fareRows.sort(
 		(a, b) => Number(isIncomplete(a)) - Number(isIncomplete(b)) || a.amount - b.amount
 	);
 };
 
 export type FareOptionsBlock = {
 	title: string | undefined;
-	fareGroups: FareGroup[];
+	fareRows: FareRow[];
 	selected: number;
 	riderCategoryName: string | undefined;
 	riderCategoryNames: string[];
@@ -142,7 +121,7 @@ export class FareSelection {
 	private readonly feedFares: FeedFares[];
 	private readonly agenciesPerFeed: string[][];
 	private readonly riderCategoryChoices: RiderCategoryChoices[];
-	private selectedFareGroupIndices: number[];
+	private selectedFareRowIndices: number[];
 	private selectedRiderCategoryNames: (string | undefined)[];
 
 	constructor(itinerary: Itinerary) {
@@ -150,7 +129,7 @@ export class FareSelection {
 		this.feedFares = itinerary.feedFares ?? [];
 		this.agenciesPerFeed = this.feedFares.map((_, i) => getFareLegAgencies(itinerary, i));
 		this.riderCategoryChoices = this.feedFares.map(getRiderCategoryChoices);
-		this.selectedFareGroupIndices = $state(this.feedFares.map(() => 0));
+		this.selectedFareRowIndices = $state(this.feedFares.map(() => 0));
 		this.selectedRiderCategoryNames = $state(this.riderCategoryChoices.map((c) => c.initial));
 	}
 
@@ -160,13 +139,13 @@ export class FareSelection {
 				this.feedFares.length > 1
 					? formatList(deduplicate(this.agenciesPerFeed[feedFaresIndex].filter((x) => x)))
 					: undefined,
-			fareGroups: getFareGroups(
+			fareRows: getFareRows(
 				feedFares,
 				this.agenciesPerFeed[feedFaresIndex],
 				this.selectedRiderCategoryNames[feedFaresIndex],
 				this.riderCategoryChoices[feedFaresIndex].initial
 			),
-			selected: this.selectedFareGroupIndices[feedFaresIndex],
+			selected: this.selectedFareRowIndices[feedFaresIndex],
 			riderCategoryName: this.selectedRiderCategoryNames[feedFaresIndex],
 			riderCategoryNames: this.riderCategoryChoices[feedFaresIndex].riderCategories.map(
 				(c) => c.riderCategoryName
@@ -177,19 +156,18 @@ export class FareSelection {
 		}))
 	);
 
-	private selectedFareGroups = $derived(
-		this.blocks.map((b): FareGroup | undefined => b.fareGroups[b.selected])
+	private selectedFareRows = $derived(
+		this.blocks.map((b): FareRow | undefined => b.fareRows[b.selected])
 	);
 
 	total = $derived.by((): { sum: string; unpricedAgencies: string[] } | undefined => {
 		const agenciesWithoutFareData = getAgenciesWithoutFares(this.itinerary);
-		const sum = formatSums(this.selectedFareGroups.filter((l) => l !== undefined));
+		const sum = formatSums(this.selectedFareRows.filter((r) => r !== undefined));
 		if (sum === undefined || (this.blocks.length < 2 && agenciesWithoutFareData.length === 0)) {
 			return undefined;
 		}
-		const unpricedAgencies = this.selectedFareGroups.flatMap(
-			(fareGroup, feedFaresIndex) =>
-				fareGroup?.unpricedAgencies ?? this.agenciesPerFeed[feedFaresIndex]
+		const unpricedAgencies = this.selectedFareRows.flatMap(
+			(fareRow, feedFaresIndex) => fareRow?.unpricedAgencies ?? this.agenciesPerFeed[feedFaresIndex]
 		);
 		return {
 			sum,
@@ -199,13 +177,13 @@ export class FareSelection {
 		};
 	});
 
-	select = (feedFaresIndex: number, fareGroupIndex: number) => {
-		this.selectedFareGroupIndices[feedFaresIndex] = fareGroupIndex;
+	select = (feedFaresIndex: number, fareRowIndex: number) => {
+		this.selectedFareRowIndices[feedFaresIndex] = fareRowIndex;
 	};
 
 	setRiderCategoryName = (feedFaresIndex: number, name: string) => {
 		this.selectedRiderCategoryNames[feedFaresIndex] = name;
-		this.selectedFareGroupIndices[feedFaresIndex] = 0;
+		this.selectedFareRowIndices[feedFaresIndex] = 0;
 	};
 
 	getFareLeg = (leg: Leg): FareLeg | undefined => {
@@ -214,7 +192,8 @@ export class FareSelection {
 			return undefined;
 		}
 		const feedFares = this.feedFares[feedFaresIndex];
-		if (feedFares === undefined) {
+		const profile = this.selectedFareRows[feedFaresIndex]?.profile;
+		if (feedFares === undefined || profile === undefined) {
 			return undefined;
 		}
 		// This leg and the previous transit leg are the same effective fare leg
@@ -225,7 +204,7 @@ export class FareSelection {
 		);
 		return {
 			feedFares,
-			profiles: this.selectedFareGroups[feedFaresIndex]?.profiles ?? [],
+			profile,
 			effectiveFareLegIndex,
 			isJoinedWithPreviousLeg: firstLegOfFareLeg !== leg
 		};

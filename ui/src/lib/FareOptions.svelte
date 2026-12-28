@@ -58,7 +58,7 @@
 	{/if}
 {/snippet}
 
-{#if blocks.some((block) => block.fareGroups.length > 0)}
+{#if blocks.some((block) => block.fareRows.length > 0)}
 	<div class="mt-8 border-t pt-6">
 		<div class="mb-3 flex items-center justify-between gap-4">
 			<span class="shrink-0 whitespace-nowrap font-bold">{t.fareOptions}</span>
@@ -68,7 +68,7 @@
 		</div>
 		<div class="flex flex-col gap-4">
 			{#each blocks as block, blockIndex (blockIndex)}
-				{#if block.fareGroups.length > 0}
+				{#if block.fareRows.length > 0}
 					<div class="flex flex-col gap-1">
 						{#if blocks.length > 1}
 							<div class="flex items-center justify-between gap-4 px-1">
@@ -77,32 +77,32 @@
 							</div>
 						{/if}
 						<div class="flex flex-col gap-1 rounded-xl bg-muted p-2">
-							{#each block.fareGroups as fareGroup, fareGroupIndex (fareGroupIndex)}
+							{#each block.fareRows as fareRow, fareRowIndex (fareRowIndex)}
 								<button
 									type="button"
 									class="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-left text-sm"
-									class:ring-2={fareGroupIndex === block.selected}
-									class:ring-blue-600={fareGroupIndex === block.selected}
-									onclick={() => fareSelection.select(blockIndex, fareGroupIndex)}
+									class:ring-2={fareRowIndex === block.selected}
+									class:ring-blue-600={fareRowIndex === block.selected}
+									onclick={() => fareSelection.select(blockIndex, fareRowIndex)}
 								>
 									<span class="flex flex-wrap items-center gap-x-2">
 										<span class="flex flex-wrap gap-x-6">
-											{#each fareGroup.media as m (getMediaName(m))}
+											{#each fareRow.media as m (getMediaName(m))}
 												<FareMediaLabel media={m} />
 											{:else}
-												{formatList(fareGroup.pricedAgencies)}
+												{formatList(fareRow.pricedAgencies)}
 											{/each}
 										</span>
-										{#each fareGroup.additionalMedia as m (getMediaName(m))}
+										{#each fareRow.additionalMedia as m (getMediaName(m))}
 											<span class="inline-flex items-center gap-2">
 												+ <FareMediaLabel media={m} />
 											</span>
 										{/each}
 									</span>
 									{@render price(
-										formatPrice(fareGroup.amount, fareGroup.currency),
-										fareGroup.unpricedAgencies.length === 0,
-										fareGroup.unpricedAgencies
+										formatPrice(fareRow.amount, fareRow.currency),
+										fareRow.unpricedAgencies.length === 0,
+										fareRow.unpricedAgencies
 									)}
 								</button>
 							{/each}

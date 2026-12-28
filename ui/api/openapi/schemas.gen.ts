@@ -2051,7 +2051,9 @@ export const FareProfileSchema = {
     required: ['fareLegProducts'],
     properties: {
         riderCategory: {
-            description: 'Not set for the default rider category.',
+            description: `Not set only if the feed has no default rider category: then the profile stands for
+travelers without a specific rider category.
+`,
             '$ref': '#/components/schemas/RiderCategory'
         },
         media: {
@@ -2059,7 +2061,7 @@ export const FareProfileSchema = {
             '$ref': '#/components/schemas/FareMedia'
         },
         totalAmount: {
-            description: `Price of the cheapest products for this profile with the grouping of its fare option (see \`FeedFares.options\`)
+            description: `Price of the cheapest products for this profile, with its cheapest split into fare transfers
 (legs of the option's feed only).
 Not set if the products use different currencies.
 `,
@@ -2088,27 +2090,22 @@ export const FeedFaresSchema = {
     type: 'object',
     description: `Experimental (format might change).
 
-\`FeedFares\` contains all fare options of a run of consecutive transit legs from one feed.
+\`FeedFares\` contains the fare profiles of a run of consecutive transit legs from one feed.
 `,
-    required: ['options', 'products'],
+    required: ['profiles', 'products'],
     properties: {
-        options: {
-            description: `Outer array: the fare options. Each fare option represents a different way to price the journey:
-its split into fare transfers and the fare transfer rules applied to them.
-Each fare option is optimal for at least one (rider category, fare media) profile.
-Inner array: the profiles this fare option is optimal for, each with its price and products.
-The first fare option at its first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
+        profiles: {
+            description: `One entry per (rider category, fare media) profile, each with its price and products
+for its cheapest split of the journey into fare transfers.
+The first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
 `,
             type: 'array',
             items: {
-                type: 'array',
-                items: {
-                    '$ref': '#/components/schemas/FareProfile'
-                }
+                '$ref': '#/components/schemas/FareProfile'
             }
         },
         products: {
-            description: `The fare products referenced by \`options\`, each product (one row of \`fare_products.txt\`:
+            description: `The fare products referenced by \`profiles\`, each product (one row of \`fare_products.txt\`:
 fare product, rider category and fare media) once.
 \`FareLegProducts.picked\` and \`FareLegProducts.alternatives\` contain indices into this array.
 `,

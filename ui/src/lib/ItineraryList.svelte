@@ -54,7 +54,7 @@
 	);
 
 	const formatDefaultFare = (it: Itinerary): string | undefined => {
-		const defaultProfiles = (it.feedFares ?? []).map((s) => s.options[0][0]);
+		const defaultProfiles = (it.feedFares ?? []).map((s) => s.profiles[0]);
 		const sum = defaultProfiles.some((p) => p.totalAmount === undefined)
 			? undefined
 			: formatSums(defaultProfiles.map((p) => ({ amount: p.totalAmount, currency: p.currency })));

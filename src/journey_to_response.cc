@@ -188,10 +188,8 @@ fares_response get_fares(n::timetable const& tt,
           .fareLegProducts_ =
               utl::to_vec(p.fare_leg_products_, to_fare_leg_products)};
     };
-    auto options = utl::to_vec(s.options_, [&](n::fare_option const& o) {
-      return utl::to_vec(o.profiles_, to_fare_profile);
-    });
-    return {.options_ = std::move(options), .products_ = std::move(products)};
+    auto profiles = utl::to_vec(s.profiles_, to_fare_profile);
+    return {.profiles_ = std::move(profiles), .products_ = std::move(products)};
   };
 
   auto feed_fares = n::get_feed_fares(tt, rtt, j);

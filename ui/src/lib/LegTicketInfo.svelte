@@ -12,23 +12,13 @@
 		leg: Leg;
 	} = $props();
 
-	const getPickedProducts = (
-		feedFares: FeedFares,
-		profiles: FareProfile[],
-		effectiveFareLegIndex: number
-	): FareProduct[] =>
-		getProducts(
-			feedFares,
-			profiles.flatMap((p) => p.fareLegProducts[effectiveFareLegIndex].picked)
-		);
-
 	const getPreviousTicket = (
 		feedFares: FeedFares,
-		profiles: FareProfile[],
+		profile: FareProfile,
 		effectiveFareLegIndex: number
 	): FareProduct[] => {
 		for (let i = effectiveFareLegIndex - 1; i >= 0; --i) {
-			const ticket = getPickedProducts(feedFares, profiles, i);
+			const ticket = getProducts(feedFares, profile.fareLegProducts[i].picked);
 			if (ticket.length > 0) {
 				return ticket;
 			}
@@ -37,18 +27,15 @@
 	};
 
 	const getTickets = (fareLeg: FareLeg) => {
-		const { feedFares, profiles, effectiveFareLegIndex } = fareLeg;
-		const products = getPickedProducts(feedFares, profiles, effectiveFareLegIndex);
-		const isPriced = profiles.some((p) => !p.fareLegProducts[effectiveFareLegIndex].unpriced);
+		const { feedFares, profile, effectiveFareLegIndex } = fareLeg;
+		const fareLegProducts = profile.fareLegProducts[effectiveFareLegIndex];
+		const products = getProducts(feedFares, fareLegProducts.picked);
 		return {
 			products,
-			alternativeProducts: getProducts(
-				feedFares,
-				profiles.flatMap((p) => p.fareLegProducts[effectiveFareLegIndex].alternatives)
-			),
+			alternativeProducts: getProducts(feedFares, fareLegProducts.alternatives),
 			coveredByPreviousTicket:
-				isPriced && products.length === 0
-					? getPreviousTicket(feedFares, profiles, effectiveFareLegIndex)
+				!fareLegProducts.unpriced && products.length === 0
+					? getPreviousTicket(feedFares, profile, effectiveFareLegIndex)
 					: undefined
 		};
 	};
