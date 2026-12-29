@@ -145,6 +145,14 @@ void config::verify() const {
               "feature ODM requires feature STREET_ROUTING");
   utl::verify(!has_elevators() || osr_footpath_,
               "feature ELEVATORS requires feature OSR_FOOTPATHS");
+  utl::verify(
+      !has_elevators() || (!get_elevators()->feeds_.empty() &&
+                           utl::all_of(get_elevators()->feeds_,
+                                       [](auto&& f) {
+                                         return f.second.url_.has_value() ||
+                                                f.second.init_.has_value();
+                                       })),
+      "feature ELEVATORS requires feeds, each with url or init");
   utl::verify(limits_.value().plan_max_search_window_minutes_ <=
                   nigiri::routing::kMaxSearchIntervalSize.count(),
               "plan_max_search_window_minutes limit cannot be above {}",
@@ -247,7 +255,9 @@ void config::verify_input_files_exist() const {
 
 bool config::requires_rt_timetable_updates() const {
   return timetable_.has_value() &&
-         ((has_elevators() && get_elevators()->url_.has_value()) ||
+         ((has_elevators() &&
+           utl::any_of(get_elevators()->feeds_,
+                       [](auto&& f) { return f.second.url_.has_value(); })) ||
           has_rt_feeds());
 }
 

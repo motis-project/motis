@@ -13,6 +13,7 @@
 
 #include "fmt/chrono.h"
 
+#include "utl/helpers/algorithm.h"
 #include "utl/read_file.h"
 #include "utl/timer.h"
 #include "utl/verify.h"
@@ -49,20 +50,36 @@ asio::awaitable<ptr<elevators>> update_elevators(config const& c,
                                                  data const& d,
                                                  n::rt_timetable& new_rtt,
                                                  http_cache* cache) {
-  utl::verify(c.has_elevators() && c.get_elevators()->url_ && c.timetable_,
+  utl::verify(c.has_elevators() && c.timetable_,
               "elevator update requires settings for timetable + elevators");
-  auto const& url = *c.get_elevators()->url_;
-  auto const res = co_await cached_http_GET(
-      cache, fmt::format("elevators|{}", url), boost::urls::url{url},
-      c.get_elevators()->headers_.value_or(headers_t{}),
-      std::chrono::seconds{c.get_elevators()->http_timeout_},
-      std::chrono::seconds{c.get_elevators()->max_stale_age_});
-  if (res.status_ == http_cache::status::kStale) {
-    n::log(n::log_lvl::error, "motis.rt",
-           "elevator fetch failed, using cached version: url={}, error={}", url,
-           res.download_error_);
+  auto feed_bodies = std::vector<std::string>{};
+  for (auto const& [name, feed] : c.get_elevators()->feeds_) {
+    if (!feed.url_.has_value()) {
+      feed_bodies.emplace_back(read_inline_or_file(*feed.init_));
+    } else {
+      auto const& url = *feed.url_;
+      try {
+        auto res = co_await cached_http_GET(
+            cache, fmt::format("elevators|{}", url), boost::urls::url{url},
+            feed.headers_.value_or(headers_t{}),
+            std::chrono::seconds{feed.http_timeout_},
+            std::chrono::seconds{feed.max_stale_age_});
+        if (res.status_ == http_cache::status::kStale) {
+          n::log(n::log_lvl::error, "motis.rt",
+                 "elevator fetch failed, using cached version: feed={}, "
+                 "url={}, error={}",
+                 name, url, res.download_error_);
+        }
+        feed_bodies.emplace_back(std::move(res.decoded_body_));
+      } catch (std::exception const& e) {
+        n::log(n::log_lvl::error, "motis.rt",
+               "elevator fetch failed, ignoring feed: feed={}, url={}, "
+               "error={}",
+               name, url, e.what());
+      }
+    }
   }
-  co_return update_elevators(c, d, res.decoded_body_, new_rtt);
+  co_return update_elevators(c, d, feed_bodies, new_rtt);
 }
 
 std::string get_cache_key(auto&& ep) {
@@ -383,7 +400,9 @@ awaitable<void> update_rt(config const& c,
   }
 
   auto elevators = std::unique_ptr<motis::elevators>{};
-  if (c.has_elevators() && c.get_elevators()->url_) {
+  if (c.has_elevators() && utl::any_of(c.get_elevators()->feeds_, [](auto&& f) {
+        return f.second.url_.has_value();
+      })) {
     try {
       elevators = co_await update_elevators(c, d, *rtt, cache);
     } catch (std::exception const& e) {

@@ -74,27 +74,20 @@ TEST(motis, parse_siri_fm) {
   auto const elevators = parse_siri_fm(std::string_view{kSiriFm});
   ASSERT_EQ(7, elevators.size());
 
-  ASSERT_TRUE(elevators[elevator_idx_t{0}].id_str_.has_value());
-  ASSERT_TRUE(elevators[elevator_idx_t{1}].id_str_.has_value());
-  ASSERT_TRUE(elevators[elevator_idx_t{2}].id_str_.has_value());
-  ASSERT_TRUE(elevators[elevator_idx_t{3}].id_str_.has_value());
-  ASSERT_TRUE(elevators[elevator_idx_t{4}].id_str_.has_value());
-  ASSERT_TRUE(elevators[elevator_idx_t{5}].id_str_.has_value());
-  ASSERT_TRUE(elevators[elevator_idx_t{6}].id_str_.has_value());
   EXPECT_EQ("diid:02aeed9c-f8a3-1fd0-bceb-153a94e98000",
-            *elevators[elevator_idx_t{0}].id_str_);
+            elevators[elevator_idx_t{0}].id_);
   EXPECT_EQ("diid:02b2be0f-c1da-1eef-a490-d36ed2aeb7ae",
-            *elevators[elevator_idx_t{1}].id_str_);
+            elevators[elevator_idx_t{1}].id_);
   EXPECT_EQ("diid:02b2be0f-c1da-1eef-a490-a458663cb7ac",
-            *elevators[elevator_idx_t{2}].id_str_);
+            elevators[elevator_idx_t{2}].id_);
   EXPECT_EQ("diid:02b2be0f-c1da-1eef-a490-9efb1b6717ac",
-            *elevators[elevator_idx_t{3}].id_str_);
+            elevators[elevator_idx_t{3}].id_);
   EXPECT_EQ("diid:02b2be0f-c1da-1eef-a490-9d577a00b7ac",
-            *elevators[elevator_idx_t{4}].id_str_);
+            elevators[elevator_idx_t{4}].id_);
   EXPECT_EQ("diid:02b2be0f-c1da-1eef-a490-b4967b7cf7ae",
-            *elevators[elevator_idx_t{5}].id_str_);
+            elevators[elevator_idx_t{5}].id_);
   EXPECT_EQ("diid:02b2be0f-c1da-1eef-a490-db549df337ae",
-            *elevators[elevator_idx_t{6}].id_str_);
+            elevators[elevator_idx_t{6}].id_);
 
   EXPECT_FALSE(elevators[elevator_idx_t{0}].status_);
   EXPECT_TRUE(elevators[elevator_idx_t{1}].status_);
@@ -105,7 +98,6 @@ TEST(motis, parse_siri_fm) {
   EXPECT_FALSE(elevators[elevator_idx_t{6}].status_);
 
   for (auto const& e : elevators) {
-    EXPECT_TRUE(e.id_str_.has_value());
     EXPECT_TRUE(e.out_of_service_.empty());
     EXPECT_EQ(1, e.state_changes_.size());
     EXPECT_EQ(e.status_, e.state_changes_.front().state_);

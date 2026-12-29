@@ -162,11 +162,13 @@ geocoding: true
 street_routing: true    # Alternative notion the enable street routing
 osr_footpath: true
 elevators:
-  #  init: fasta.json   # Can be used for debugging, remove `url` key in this case
-  url: https://apis.deutschebahn.com/db-api-marketplace/apis/fasta/v2/facilities
-  headers:
-    DB-Client-ID: b5d28136ffedb73474cc7c97536554df!
-    DB-Api-Key: ef27b9ad8149cddb6b5e8ebb559ce245!
+  feeds:
+    fasta:
+      #  init: fasta.json   # Can be used for debugging, remove `url` key in this case
+      url: https://apis.deutschebahn.com/db-api-marketplace/apis/fasta/v2/facilities
+      headers:
+        DB-Client-ID: b5d28136ffedb73474cc7c97536554df!
+        DB-Api-Key: ef27b9ad8149cddb6b5e8ebb559ce245!
 osm: germany-latest.osm.pbf
 timetable:
   extend_missing_footpaths: true

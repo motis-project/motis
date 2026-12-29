@@ -19,7 +19,7 @@ namespace motis::ep {
 
 json::value update_elevator::operator()(json::value const& query) const {
   auto const& q = query.as_object();
-  auto const id = q.at("id").to_number<std::int64_t>();
+  auto const id = std::string_view{q.at("id").as_string()};
   auto const new_status = q.at("status").as_string() != "INACTIVE";
   auto const new_out_of_service = parse_out_of_service(q);
 

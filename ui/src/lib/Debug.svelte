@@ -55,7 +55,7 @@
 	type ElevatorStatus = 'ACTIVE' | 'INACTIVE';
 
 	type Elevator = {
-		id: number;
+		id: string;
 		status: ElevatorStatus;
 		desc: string;
 		outOfService: [Date, Date][];
@@ -87,7 +87,7 @@
 		return await post('/api/elevators', bounds.toArray().flat());
 	};
 
-	const updateElevator = async (e: { id: number; status: ElevatorStatus }) => {
+	const updateElevator = async (e: { id: string; status: ElevatorStatus }) => {
 		console.log(JSON.stringify(e));
 		return await post('/api/update_elevator', e);
 	};

@@ -171,7 +171,7 @@ api::Itinerary street_routing(osr::ways const& w,
           : std::optional<osr::routing_time_t>{};
   auto const from = get_location(from_place);
   auto const to = get_location(to_place);
-  auto const s = e ? get_states_at(w, l, *e, bound_time, from.pos_)
+  auto const s = e ? get_states_at(l, *e, bound_time, from.pos_)
                    : std::optional{std::pair<nodes_t, states_t>{}};
   auto const cache_key = street_routing_cache_key_t{
       from,
