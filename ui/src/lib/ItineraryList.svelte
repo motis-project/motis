@@ -17,6 +17,7 @@
 	import { isRealtime } from '$lib/utils';
 	import { LoaderCircle } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
+	import { formatSums, hasLegsWithoutFares, hasUnpricedFareLegs } from '$lib/fares';
 	import DirectConnection from '$lib/DirectConnection.svelte';
 
 	let {
@@ -45,6 +46,15 @@
 		() => routingResponses,
 		(r: PlanResponse) => r.itineraries
 	);
+
+	const formatDefaultFare = (it: Itinerary): string | undefined => {
+		const defaultProfiles = (it.feedFares ?? []).map((feedFares) => feedFares.profiles[0]);
+		const sum = defaultProfiles.some((p) => p.totalAmount === undefined)
+			? undefined
+			: formatSums(defaultProfiles.map((p) => ({ amount: p.totalAmount, currency: p.currency })));
+		const isPartial = defaultProfiles.some(hasUnpricedFareLegs) || hasLegsWithoutFares(it);
+		return sum === undefined || !isPartial ? sum : `${sum} · ${t.partialPrice}`;
+	};
 </script>
 
 {#snippet legSummary(l: Leg)}
@@ -113,6 +123,7 @@
 							</div>
 						{/if}
 						{#each r.itineraries as it, i (i)}
+							{@const defaultFare = formatDefaultFare(it)}
 							<DaySeparator
 								previous={pages.previous(r, rI, i)?.startTime ??
 									baseQuery?.query.time ??
@@ -178,6 +189,11 @@
 										{#each it.legs.filter((l, i) => (i == 0 && l.duration > 1) || (i == it.legs.length - 1 && l.duration > 1) || l.displayName || l.mode != 'WALK') as l, i (i)}
 											{@render legSummary(l)}
 										{/each}
+										{#if defaultFare}
+											<div class="ml-auto self-center text-sm font-semibold tabular-nums">
+												{defaultFare}
+											</div>
+										{/if}
 									</div>
 								</Card>
 							</button>

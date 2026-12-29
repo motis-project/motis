@@ -37,7 +37,7 @@
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=5400c7032a66a548069fb9794438dcf08b96ff63
+  commit=88b04ac07874c48f1aaf507079a4a93197aa0ccc
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
@@ -49,7 +49,7 @@
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=master
-  commit=52fa6ed54293a8f5613087e6eb6bcf6bb3e7e529
+  commit=77c8f0ed25528fd47c60e348c092a4b53acb122d
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master

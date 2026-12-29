@@ -188,7 +188,6 @@ export const refreshItineraryDefaults = {
 	"requireDisplayNameMatch": true,
 	"joinInterlinedLegs": true,
 	"detailedLegs": true,
-	"withFares": false,
 	"withScheduledSkippedStops": false,
 	"numLegAlternatives": 0,
 	"transitModes": [

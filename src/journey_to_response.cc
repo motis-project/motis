@@ -12,6 +12,7 @@
 #include "fmt/chrono.h"
 
 #include "utl/enumerate.h"
+#include "utl/get_or_create.h"
 #include "utl/helpers/algorithm.h"
 #include "utl/lookup.h"
 #include "utl/verify.h"
@@ -23,6 +24,7 @@
 
 #include "nigiri/loader/gtfs/stop_seq_number_encoding.h"
 #include "nigiri/common/split_duration.h"
+#include "nigiri/fares.h"
 #include "nigiri/routing/journey.h"
 #include "nigiri/routing/leg_alternatives.h"
 #include "nigiri/rt/frun.h"
@@ -64,30 +66,134 @@ void cleanup_intermodal(api::Itinerary& i) {
 }
 
 struct fare_indices {
-  std::int64_t transfer_idx_;
+  std::int64_t feed_fares_idx_;
   std::int64_t effective_fare_leg_idx_;
 };
 
 std::optional<fare_indices> get_fare_indices(
-    std::optional<std::vector<n::fare_transfer>> const& fares,
+    std::vector<n::feed_fares> const& feed_fares,
     n::routing::journey::leg const& l) {
-  if (!fares.has_value()) {
-    return std::nullopt;
-  }
-
-  for (auto const [transfer_idx, transfer] : utl::enumerate(*fares)) {
-    for (auto const [eff_fare_leg_idx, eff_fare_leg] :
-         utl::enumerate(transfer.legs_)) {
-      for (auto const* x : eff_fare_leg.joined_leg_) {
-        if (x == &l) {
-          return fare_indices{static_cast<std::int64_t>(transfer_idx),
-                              static_cast<std::int64_t>(eff_fare_leg_idx)};
-        }
+  for (auto const [feed_fares_idx, s] : utl::enumerate(feed_fares)) {
+    for (auto i = n::effective_fare_leg_idx_t{0U}; i != s.legs_.size(); ++i) {
+      if (utl::any_of(s.legs_[i], [&](auto const& x) { return &x == &l; })) {
+        return fare_indices{
+            .feed_fares_idx_ = static_cast<std::int64_t>(feed_fares_idx),
+            .effective_fare_leg_idx_ = static_cast<std::int64_t>(to_idx(i))};
       }
     }
   }
 
   return std::nullopt;
+}
+
+struct fares_response {
+  std::vector<n::feed_fares> feed_fares_;
+  std::vector<api::FeedFares> api_feed_fares_;
+};
+
+fares_response get_fares(n::timetable const& tt,
+                         n::rt_timetable const* rtt,
+                         n::routing::journey const& j) {
+  auto const to_fare_media_type =
+      [](n::fares::fare_media::fare_media_type const t) {
+        using fare_media_type = n::fares::fare_media::fare_media_type;
+        switch (t) {
+          case fare_media_type::kNone: return api::FareMediaTypeEnum::NONE;
+          case fare_media_type::kPaper:
+            return api::FareMediaTypeEnum::PAPER_TICKET;
+          case fare_media_type::kCard:
+            return api::FareMediaTypeEnum::TRANSIT_CARD;
+          case fare_media_type::kContactless:
+            return api::FareMediaTypeEnum::CONTACTLESS_EMV;
+          case fare_media_type::kApp: return api::FareMediaTypeEnum::MOBILE_APP;
+        }
+        std::unreachable();
+      };
+  auto const to_media = [&](n::fares::fare_media const& m) -> api::FareMedia {
+    return {.name_ = m.name_ == n::string_idx_t::invalid()
+                         ? std::nullopt
+                         : std::optional{std::string{tt.strings_.get(m.name_)}},
+            .type_ = to_fare_media_type(m.type_)};
+  };
+  auto const to_rider_category =
+      [&](n::fares::rider_category const& r) -> api::RiderCategory {
+    return {.name_ = std::string{tt.strings_.get(r.name_)},
+            .isDefault_ = r.is_default_fare_category_,
+            .eligibilityUrl_ = tt.strings_.try_get(r.eligibility_url_)
+                                   .transform([](std::string_view s) {
+                                     return std::string{s};
+                                   })};
+  };
+  auto const to_optional_rider_category = [&](n::fares const& f,
+                                              n::rider_category_idx_t const x) {
+    return x == n::rider_category_idx_t::invalid()
+               ? std::nullopt
+               : std::optional{to_rider_category(f.rider_categories_[x])};
+  };
+  auto const to_optional_media = [&](n::fares const& f,
+                                     n::fare_media_idx_t const x) {
+    return x == n::fare_media_idx_t::invalid()
+               ? std::nullopt
+               : std::optional{to_media(f.fare_media_[x])};
+  };
+  auto const to_amount = [](n::cost_t const x) {
+    return static_cast<double>(x) / 1000.0;
+  };
+  auto const to_product =
+      [&](n::fares const& f, n::fare_product_idx_t const x,
+          n::fares::fare_product const& p) -> api::FareProduct {
+    return {.id_ = std::string{tt.strings_.get(f.fare_product_id_[x])},
+            .name_ = std::string{tt.strings_.get(p.name_)},
+            .amount_ = to_amount(p.price_.amount_),
+            .currency_ = std::string{tt.strings_.get(p.price_.currency_)},
+            .riderCategory_ = to_optional_rider_category(f, p.rider_category_),
+            .media_ = to_optional_media(f, p.media_)};
+  };
+  auto const to_feed_fares = [&](n::feed_fares const& s) -> api::FeedFares {
+    auto const& f = tt.fares_[s.src_];
+    auto products = std::vector<api::FareProduct>{};
+    auto product_indices =
+        hash_map<n::fares::fare_product const*, std::int64_t>{};
+    auto const to_product_idx = [&](n::fare_product_idx_t const x,
+                                    n::fares::fare_product const& p) {
+      return utl::get_or_create(product_indices, &p, [&]() {
+        products.push_back(to_product(f, x, p));
+        return static_cast<std::int64_t>(products.size() - 1U);
+      });
+    };
+    auto const to_product_ref_idx = [&](n::fare_product_ref const& x) {
+      return to_product_idx(x.product_idx_, *x.product_);
+    };
+    auto const to_fare_leg_products =
+        [&](n::fare_leg_products const& x) -> api::FareLegProducts {
+      return {.picked_ = utl::to_vec(x.picked_, to_product_ref_idx),
+              .alternatives_ = utl::to_vec(x.alternatives_, to_product_ref_idx),
+              .unpriced_ = x.unpriced_};
+    };
+    auto const to_fare_profile =
+        [&](n::fare_profile const& p) -> api::FareProfile {
+      return {
+          .riderCategory_ = to_optional_rider_category(f, p.rider_category_),
+          .media_ = to_optional_media(f, p.media_),
+          .totalAmount_ = p.total_.transform(
+              [&](n::price const& x) { return to_amount(x.amount_); }),
+          .currency_ = p.total_
+                           .and_then([&](n::price const& x) {
+                             return tt.strings_.try_get(x.currency_);
+                           })
+                           .transform([](std::string_view currency) {
+                             return std::string{currency};
+                           }),
+          .fareLegProducts_ =
+              utl::to_vec(p.fare_leg_products_, to_fare_leg_products)};
+    };
+    auto profiles = utl::to_vec(s.profiles_, to_fare_profile);
+    return {.profiles_ = std::move(profiles), .products_ = std::move(products)};
+  };
+
+  auto feed_fares = n::get_feed_fares(tt, rtt, j);
+  auto api_feed_fares = utl::to_vec(feed_fares, to_feed_fares);
+  return {std::move(feed_fares), std::move(api_feed_fares)};
 }
 
 std::optional<std::vector<api::Alert>> get_alerts(
@@ -333,80 +439,15 @@ api::Itinerary journey_to_response(
   }
   utl::verify(!j_in.legs_.empty(), "journey without legs");
 
-  auto fares = std::optional<std::vector<n::fare_transfer>>{};
+  auto fares = std::optional<fares_response>{};
   if (with_fares) {
     auto const fares_start = std::chrono::steady_clock::now();
-    fares = n::get_fares(tt, rtt, j);
+    fares = get_fares(tt, rtt, j);
     if (fares_time != nullptr) {
       *fares_time += std::chrono::duration_cast<std::chrono::nanoseconds>(
           std::chrono::steady_clock::now() - fares_start);
     }
   }
-  auto const to_fare_media_type =
-      [](n::fares::fare_media::fare_media_type const t) {
-        using fare_media_type = n::fares::fare_media::fare_media_type;
-        switch (t) {
-          case fare_media_type::kNone: return api::FareMediaTypeEnum::NONE;
-          case fare_media_type::kPaper:
-            return api::FareMediaTypeEnum::PAPER_TICKET;
-          case fare_media_type::kCard:
-            return api::FareMediaTypeEnum::TRANSIT_CARD;
-          case fare_media_type::kContactless:
-            return api::FareMediaTypeEnum::CONTACTLESS_EMV;
-          case fare_media_type::kApp: return api::FareMediaTypeEnum::MOBILE_APP;
-        }
-        std::unreachable();
-      };
-  auto const to_media = [&](n::fares::fare_media const& m) -> api::FareMedia {
-    return {.fareMediaName_ =
-                m.name_ == n::string_idx_t::invalid()
-                    ? std::nullopt
-                    : std::optional{std::string{tt.strings_.get(m.name_)}},
-            .fareMediaType_ = to_fare_media_type(m.type_)};
-  };
-  auto const to_rider_category =
-      [&](n::fares::rider_category const& r) -> api::RiderCategory {
-    return {.riderCategoryName_ = std::string{tt.strings_.get(r.name_)},
-            .isDefaultFareCategory_ = r.is_default_fare_category_,
-            .eligibilityUrl_ = tt.strings_.try_get(r.eligibility_url_)
-                                   .transform([](std::string_view s) {
-                                     return std::string{s};
-                                   })};
-  };
-  auto const to_products =
-      [&](n::fares const& f,
-          n::fare_product_idx_t const x) -> std::vector<api::FareProduct> {
-    if (x == n::fare_product_idx_t::invalid()) {
-      return {};
-    }
-    return utl::to_vec(
-        f.fare_products_[x],
-        [&](n::fares::fare_product const& p) -> api::FareProduct {
-          return {
-              .name_ = std::string{tt.strings_.get(p.name_)},
-              .amount_ = p.amount_,
-              .currency_ = std::string{tt.strings_.get(p.currency_code_)},
-              .riderCategory_ =
-                  p.rider_category_ == n::rider_category_idx_t::invalid()
-                      ? std::nullopt
-                      : std::optional{to_rider_category(
-                            f.rider_categories_[p.rider_category_])},
-              .media_ = p.media_ == n::fare_media_idx_t::invalid()
-                            ? std::nullopt
-                            : std::optional{to_media(f.fare_media_[p.media_])}};
-        });
-  };
-  auto const to_rule = [](n::fares::fare_transfer_rule const& x) {
-    switch (x.fare_transfer_type_) {
-      case nigiri::fares::fare_transfer_rule::fare_transfer_type::kAB:
-        return api::FareTransferRuleEnum::AB;
-      case nigiri::fares::fare_transfer_rule::fare_transfer_type::kAPlusAB:
-        return api::FareTransferRuleEnum::A_AB;
-      case nigiri::fares::fare_transfer_rule::fare_transfer_type::kAPlusABPlusB:
-        return api::FareTransferRuleEnum::A_AB_B;
-    }
-    std::unreachable();
-  };
 
   auto itinerary = api::Itinerary{
       .duration_ = to_seconds(itinerary_end_time - itinerary_start_time),
@@ -424,28 +465,9 @@ api::Itinerary journey_to_response(
                        odm::is_odm_leg(leg, kRideSharingTransportMode);
               }) -
               1),
-      .fareTransfers_ =
-          fares.transform([&](std::vector<n::fare_transfer> const& transfers) {
-            return utl::to_vec(
-                transfers, [&](n::fare_transfer const& t) -> api::FareTransfer {
-                  return {.rule_ = t.rule_.transform(
-                              [&](auto&& r) { return to_rule(r); }),
-                          .transferProducts_ = t.rule_.and_then([&](auto&& r) {
-                            return t.legs_.empty()
-                                       ? std::nullopt
-                                       : std::optional{to_products(
-                                             tt.fares_[t.legs_.front().src_],
-                                             r.fare_product_)};
-                          }),
-                          .effectiveFareLegProducts_ =
-                              utl::to_vec(t.legs_, [&](auto&& l) {
-                                return utl::to_vec(l.rule_, [&](auto&& r) {
-                                  return to_products(tt.fares_[l.src_],
-                                                     r.fare_product_);
-                                });
-                              })};
-                });
-          })};
+      .feedFares_ = fares.has_value()
+                        ? std::optional{std::move(fares->api_feed_fares_)}
+                        : std::nullopt};
 
   auto const append = [&](api::Itinerary&& x) {
     itinerary.legs_.insert(end(itinerary.legs_),
@@ -563,7 +585,10 @@ api::Itinerary journey_to_response(
             auto const exit_stop = fr[common_stops.to_ - 1U];
             auto const color = enter_stop.get_route_color(n::event_type::kDep);
             auto const& agency = enter_stop.get_provider(n::event_type::kDep);
-            auto const fare_indices = get_fare_indices(fares, j_leg);
+            auto const fare_indices =
+                fares.and_then([&](fares_response const& f) {
+                  return get_fare_indices(f.feed_fares_, j_leg);
+                });
 
             auto const check_flag_enter_exit = [&](n::route_flag const f) {
               return enter_stop.is_flag_set(f, nigiri::event_type::kDep) &&
@@ -657,8 +682,8 @@ api::Itinerary journey_to_response(
                     enter_stop.display_name(n::event_type::kDep, lang)}},
                 .cancelled_ = fr.is_cancelled(),
                 .source_ = fmt::to_string(fr.dbg()),
-                .fareTransferIndex_ = fare_indices.transform(
-                    [](auto&& x) { return x.transfer_idx_; }),
+                .feedFaresIndex_ = fare_indices.transform(
+                    [](auto&& x) { return x.feed_fares_idx_; }),
                 .effectiveFareLegIndex_ = fare_indices.transform(
                     [](auto&& x) { return x.effective_fare_leg_idx_; }),
                 .alerts_ = get_alerts(n::rt::frun{tt,

@@ -12,9 +12,16 @@ export type Translations = {
 		requestFailed: string;
 		retry: string;
 	};
-	ticket: string;
 	ticketOptions: string;
 	includedInTicket: string;
+	faresFor: string;
+	eligibility: string;
+	moreTickets: string;
+	oneMoreTicket: string;
+	showFewerTickets: string;
+	free: string;
+	partialPrice: string;
+	fareTotal: string;
 	journeyDetails: string;
 	refreshItinerary: string;
 	transfers: string;
