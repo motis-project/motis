@@ -1694,16 +1694,13 @@ export type FareProfile = {
  */
 export type FeedFares = {
     /**
-     * One entry per (rider category, fare media) profile, each with the cheapest products
-     * for this profile.
+     * One entry per (rider category, fare media) profile, each with the cheapest products for this profile.
      * The first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
      *
      */
     profiles: Array<FareProfile>;
     /**
-     * The fare products referenced by `profiles`, each product (one row of `fare_products.txt`:
-     * fare product, rider category and fare media) once.
-     * `FareLegProducts.picked` and `FareLegProducts.alternatives` contain indices into this array.
+     * The fare products referenced in `FareLegProducts.picked` and `FareLegProducts.alternatives` by their index, each product.
      *
      */
     products: Array<FareProduct>;

@@ -2097,8 +2097,7 @@ export const FeedFaresSchema = {
     required: ['profiles', 'products'],
     properties: {
         profiles: {
-            description: `One entry per (rider category, fare media) profile, each with the cheapest products
-for this profile.
+            description: `One entry per (rider category, fare media) profile, each with the cheapest products for this profile.
 The first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
 `,
             type: 'array',
@@ -2107,9 +2106,7 @@ The first profile is representing the default traveler from the feed (usually: a
             }
         },
         products: {
-            description: `The fare products referenced by \`profiles\`, each product (one row of \`fare_products.txt\`:
-fare product, rider category and fare media) once.
-\`FareLegProducts.picked\` and \`FareLegProducts.alternatives\` contain indices into this array.
+            description: `The fare products referenced in \`FareLegProducts.picked\` and \`FareLegProducts.alternatives\` by their index, each product.
 `,
             type: 'array',
             items: {
