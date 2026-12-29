@@ -12,19 +12,9 @@
 		hasLegsWithoutFares
 	} from '$lib/fares';
 	import type { FareSelection } from '$lib/fareSelection.svelte';
-	import { language, t } from '$lib/i18n/translation';
+	import { t } from '$lib/i18n/translation';
 
 	const { fareSelection }: { fareSelection: FareSelection } = $props();
-
-	const formatFeedFaresAgencies = (feedFaresIndex: number): string =>
-		new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(
-			deduplicate(
-				fareSelection.itinerary.legs
-					.filter((l) => l.feedFaresIndex === feedFaresIndex)
-					.map((l) => l.agencyName ?? l.routeShortName ?? '')
-					.filter((x) => x)
-			)
-		);
 
 	const getAdditionalMedia = (feedFares: FeedFares, profile: FareProfile): FareMedia[] => {
 		const profileMedia = profile.media;
@@ -77,7 +67,7 @@
 		{@const eligibilityUrl = riderCategories.find(
 			(c) => c.riderCategoryName === riderCategoryName
 		)?.eligibilityUrl}
-		<span class="flex min-w-0 items-center gap-1 text-sm">
+		<span class="ml-auto flex min-w-0 items-center gap-1 text-sm">
 			<span class="text-muted-foreground">{t.faresFor}</span>
 			<Select.Root
 				type="single"
@@ -121,15 +111,9 @@
 		<div class="flex flex-col gap-4">
 			{#each fareSelection.fareRows as feedFareRows, feedFaresIndex (feedFaresIndex)}
 				{#if feedFareRows.length > 0}
-					{@const agencies = formatFeedFaresAgencies(feedFaresIndex)}
 					<div class="flex flex-col gap-1">
 						{#if fareSelection.feedFares.length > 1}
-							<div class="flex items-center justify-between gap-4 px-1">
-								<span class="min-w-0 truncate text-sm font-medium">
-									{agencies}
-								</span>
-								{@render riderCategorySelect(feedFaresIndex)}
-							</div>
+							{@render riderCategorySelect(feedFaresIndex)}
 						{/if}
 						<div class="flex flex-col gap-1 rounded-xl bg-muted p-2">
 							{#each feedFareRows as fareRow, fareRowIndex (fareRowIndex)}
@@ -146,8 +130,6 @@
 									<span class="flex flex-wrap items-center gap-x-2">
 										{#if fareRow.profile.media}
 											<FareMediaLabel media={fareRow.profile.media} />
-										{:else}
-											{agencies}
 										{/if}
 										{#each getAdditionalMedia(fareSelection.feedFares[feedFaresIndex], fareRow.profile) as m (getMediaName(m))}
 											<span class="inline-flex items-center gap-2">
