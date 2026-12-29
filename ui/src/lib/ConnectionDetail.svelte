@@ -567,7 +567,5 @@
 			)}
 		</div>
 	</div>
-	{#if itinerary.feedFares}
-		<FareOptions {fareSelection} />
-	{/if}
+	<FareOptions {fareSelection} />
 </div>

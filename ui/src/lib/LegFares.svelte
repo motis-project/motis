@@ -17,7 +17,7 @@
 		}
 		const feedFares = fareSelection.feedFares[feedFaresIndex];
 		const profile = fareSelection.selectedFareRows[feedFaresIndex]?.profile;
-		if (feedFares === undefined || profile === undefined) {
+		if (profile === undefined) {
 			return undefined;
 		}
 		// This leg and the previous transit leg are the same effective fare leg

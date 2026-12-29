@@ -47,19 +47,12 @@ const getFareRows = (
 	return fareRows.sort((a, b) => Number(a.isPartial) - Number(b.isPartial) || a.amount - b.amount);
 };
 
-export type FareOptionsBlock = {
-	fareRows: FareRow[];
-	selected: number;
-	riderCategoryName: string | undefined;
-	riderCategories: RiderCategory[];
-};
-
 export class FareSelection {
 	readonly itinerary: Itinerary;
 	readonly feedFares: FeedFares[];
-	private readonly riderCategoryChoices: RiderCategoryChoices[];
-	private selectedFareRowIndices: number[];
-	private selectedRiderCategoryNames: (string | undefined)[];
+	readonly riderCategoryChoices: RiderCategoryChoices[];
+	selectedFareRowIndices: number[];
+	selectedRiderCategoryNames: (string | undefined)[];
 
 	constructor(itinerary: Itinerary) {
 		this.itinerary = itinerary;
@@ -69,27 +62,20 @@ export class FareSelection {
 		this.selectedRiderCategoryNames = $state(this.riderCategoryChoices.map((c) => c.initial));
 	}
 
-	blocks = $derived.by((): FareOptionsBlock[] =>
-		this.feedFares.map((feedFares, feedFaresIndex) => ({
-			fareRows: getFareRows(
+	fareRows = $derived.by(() =>
+		this.feedFares.map((feedFares, feedFaresIndex) =>
+			getFareRows(
 				feedFares,
 				this.selectedRiderCategoryNames[feedFaresIndex],
 				this.riderCategoryChoices[feedFaresIndex].initial
-			),
-			selected: this.selectedFareRowIndices[feedFaresIndex],
-			riderCategoryName: this.selectedRiderCategoryNames[feedFaresIndex],
-			riderCategories: this.riderCategoryChoices[feedFaresIndex].riderCategories
-		}))
+			)
+		)
 	);
 
-	selectedFareRows = $derived(this.blocks.map((b): FareRow | undefined => b.fareRows[b.selected]));
-
-	select = (feedFaresIndex: number, fareRowIndex: number) => {
-		this.selectedFareRowIndices[feedFaresIndex] = fareRowIndex;
-	};
-
-	setRiderCategoryName = (feedFaresIndex: number, name: string) => {
-		this.selectedRiderCategoryNames[feedFaresIndex] = name;
-		this.selectedFareRowIndices[feedFaresIndex] = 0;
-	};
+	selectedFareRows = $derived(
+		this.fareRows.map(
+			(feedFareRows, feedFaresIndex): FareRow | undefined =>
+				feedFareRows[this.selectedFareRowIndices[feedFaresIndex]]
+		)
+	);
 }

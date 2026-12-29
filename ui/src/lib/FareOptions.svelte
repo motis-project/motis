@@ -11,7 +11,7 @@
 		getProducts,
 		hasLegsWithoutFares
 	} from '$lib/fares';
-	import type { FareOptionsBlock, FareSelection } from '$lib/fareSelection.svelte';
+	import type { FareSelection } from '$lib/fareSelection.svelte';
 	import { language, t } from '$lib/i18n/translation';
 
 	const { fareSelection }: { fareSelection: FareSelection } = $props();
@@ -42,12 +42,15 @@
 		);
 	};
 
-	const blocks = $derived(fareSelection.blocks);
+	const setRiderCategoryName = (feedFaresIndex: number, riderCategoryName: string) => {
+		fareSelection.selectedRiderCategoryNames[feedFaresIndex] = riderCategoryName;
+		fareSelection.selectedFareRowIndices[feedFaresIndex] = 0;
+	};
 
 	const total = $derived.by((): { sum: string; isPartial: boolean } | undefined => {
 		const hasLegsWithoutFareData = hasLegsWithoutFares(fareSelection.itinerary);
 		const sum = formatSums(fareSelection.selectedFareRows.filter((r) => r !== undefined));
-		if (sum === undefined || (blocks.length < 2 && !hasLegsWithoutFareData)) {
+		if (sum === undefined || (fareSelection.feedFares.length < 2 && !hasLegsWithoutFareData)) {
 			return undefined;
 		}
 		return {
@@ -58,33 +61,35 @@
 	});
 </script>
 
-{#snippet price(amount: string, isBold: boolean, isPartial: boolean)}
+{#snippet price(amount: string, isPartial: boolean)}
 	<span class="shrink-0 tabular-nums">
-		<span class:font-bold={isBold}>{amount}</span>
+		<span class:font-bold={!isPartial}>{amount}</span>
 		{#if isPartial}
 			<span class="text-muted-foreground">· {t.partialPrice}</span>
 		{/if}
 	</span>
 {/snippet}
 
-{#snippet riderCategorySelect(block: FareOptionsBlock, blockIndex: number)}
-	{#if block.riderCategories.length > 1}
-		{@const eligibilityUrl = block.riderCategories.find(
-			(c) => c.riderCategoryName === block.riderCategoryName
+{#snippet riderCategorySelect(feedFaresIndex: number)}
+	{@const riderCategories = fareSelection.riderCategoryChoices[feedFaresIndex].riderCategories}
+	{@const riderCategoryName = fareSelection.selectedRiderCategoryNames[feedFaresIndex]}
+	{#if riderCategories.length > 1}
+		{@const eligibilityUrl = riderCategories.find(
+			(c) => c.riderCategoryName === riderCategoryName
 		)?.eligibilityUrl}
 		<span class="flex min-w-0 items-center gap-1 text-sm">
 			<span class="text-muted-foreground">{t.faresFor}</span>
 			<Select.Root
 				type="single"
-				value={block.riderCategoryName}
-				onValueChange={(v) => fareSelection.setRiderCategoryName(blockIndex, v)}
-				items={block.riderCategories.map(({ riderCategoryName: c }) => ({ value: c, label: c }))}
+				value={riderCategoryName}
+				onValueChange={(v) => setRiderCategoryName(feedFaresIndex, v)}
+				items={riderCategories.map(({ riderCategoryName: c }) => ({ value: c, label: c }))}
 			>
 				<Select.Trigger class="h-auto w-auto min-w-0 gap-1 border-0 px-1 py-0 shadow-none">
-					<span class="truncate">{block.riderCategoryName}</span>
+					<span class="truncate">{riderCategoryName}</span>
 				</Select.Trigger>
 				<Select.Content align="end">
-					{#each block.riderCategories as { riderCategoryName: c } (c)}
+					{#each riderCategories as { riderCategoryName: c } (c)}
 						<Select.Item value={c} label={c}>{c}</Select.Item>
 					{/each}
 				</Select.Content>
@@ -105,35 +110,38 @@
 	{/if}
 {/snippet}
 
-{#if blocks.some((block) => block.fareRows.length > 0)}
+{#if fareSelection.fareRows.some((feedFareRows) => feedFareRows.length > 0)}
 	<div class="mt-8 border-t pt-6">
 		<div class="mb-3 flex items-center justify-between gap-4">
 			<span class="shrink-0 whitespace-nowrap font-bold">{t.fareOptions}</span>
-			{#if blocks.length === 1}
-				{@render riderCategorySelect(blocks[0], 0)}
+			{#if fareSelection.feedFares.length === 1}
+				{@render riderCategorySelect(0)}
 			{/if}
 		</div>
 		<div class="flex flex-col gap-4">
-			{#each blocks as block, blockIndex (blockIndex)}
-				{#if block.fareRows.length > 0}
-					{@const agencies = formatFeedFaresAgencies(blockIndex)}
+			{#each fareSelection.fareRows as feedFareRows, feedFaresIndex (feedFaresIndex)}
+				{#if feedFareRows.length > 0}
+					{@const agencies = formatFeedFaresAgencies(feedFaresIndex)}
 					<div class="flex flex-col gap-1">
-						{#if blocks.length > 1}
+						{#if fareSelection.feedFares.length > 1}
 							<div class="flex items-center justify-between gap-4 px-1">
 								<span class="min-w-0 truncate text-sm font-medium">
 									{agencies}
 								</span>
-								{@render riderCategorySelect(block, blockIndex)}
+								{@render riderCategorySelect(feedFaresIndex)}
 							</div>
 						{/if}
 						<div class="flex flex-col gap-1 rounded-xl bg-muted p-2">
-							{#each block.fareRows as fareRow, fareRowIndex (fareRowIndex)}
+							{#each feedFareRows as fareRow, fareRowIndex (fareRowIndex)}
+								{@const isSelected =
+									fareRowIndex === fareSelection.selectedFareRowIndices[feedFaresIndex]}
 								<button
 									type="button"
 									class="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-left text-sm"
-									class:ring-2={fareRowIndex === block.selected}
-									class:ring-blue-600={fareRowIndex === block.selected}
-									onclick={() => fareSelection.select(blockIndex, fareRowIndex)}
+									class:ring-2={isSelected}
+									class:ring-blue-600={isSelected}
+									onclick={() =>
+										(fareSelection.selectedFareRowIndices[feedFaresIndex] = fareRowIndex)}
 								>
 									<span class="flex flex-wrap items-center gap-x-2">
 										{#if fareRow.profile.media}
@@ -141,17 +149,13 @@
 										{:else}
 											{agencies}
 										{/if}
-										{#each getAdditionalMedia(fareSelection.feedFares[blockIndex], fareRow.profile) as m (getMediaName(m))}
+										{#each getAdditionalMedia(fareSelection.feedFares[feedFaresIndex], fareRow.profile) as m (getMediaName(m))}
 											<span class="inline-flex items-center gap-2">
 												+ <FareMediaLabel media={m} />
 											</span>
 										{/each}
 									</span>
-									{@render price(
-										formatPrice(fareRow.amount, fareRow.currency),
-										!fareRow.isPartial,
-										fareRow.isPartial
-									)}
+									{@render price(formatPrice(fareRow.amount, fareRow.currency), fareRow.isPartial)}
 								</button>
 							{/each}
 						</div>
@@ -161,7 +165,7 @@
 			{#if total}
 				<div class="flex items-center justify-between gap-4 px-3 text-sm">
 					<span class="font-bold">{t.fareTotal}</span>
-					{@render price(total.sum, true, total.isPartial)}
+					{@render price(total.sum, total.isPartial)}
 				</div>
 			{/if}
 		</div>
