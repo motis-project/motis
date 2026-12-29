@@ -6,9 +6,16 @@ const translations: Translations = {
 		requestFailed: 'The request failed. Please try again.',
 		retry: 'Retry'
 	},
-	ticket: 'Билет',
 	ticketOptions: 'Опции за билет',
 	includedInTicket: 'Включено в билета',
+	faresFor: 'за',
+	eligibility: 'Условия за право',
+	moreTickets: 'Още {n} билета, от {min} до {max}',
+	oneMoreTicket: 'Още 1 билет, {min}',
+	showFewerTickets: 'Покажи по-малко билети',
+	free: 'Безплатно',
+	partialPrice: 'цена за част от маршрута',
+	fareTotal: 'Общо',
 	journeyDetails: 'Детайли за пътуването',
 	refreshItinerary: 'Обнови пътуването',
 	transfers: 'прекачвания',
@@ -164,7 +171,8 @@ const translations: Translations = {
 		title: 'Достъпен периметър',
 		styling: 'Стил',
 		noData: 'Няма данни',
-		requestFailed: 'Заявката е неуспешна'
+		requestFailed: 'Заявката е неуспешна',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Валидно от',

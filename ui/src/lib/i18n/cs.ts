@@ -6,9 +6,16 @@ const translations: Translations = {
 		requestFailed: 'The request failed. Please try again.',
 		retry: 'Retry'
 	},
-	ticket: 'Jízdenka',
 	ticketOptions: 'Možnosti jízdenky',
 	includedInTicket: 'Zahrnuté v jízdence',
+	faresFor: 'pro',
+	eligibility: 'Podmínky nároku',
+	moreTickets: 'Další jízdenky ({n}), {min} až {max}',
+	oneMoreTicket: '1 další jízdenka, {min}',
+	showFewerTickets: 'Zobrazit méně jízdenek',
+	free: 'Zdarma',
+	partialPrice: 'cena za část trasy',
+	fareTotal: 'Celkem',
 	journeyDetails: 'Detail cesty',
 	refreshItinerary: 'Obnovit cestu',
 	transfers: 'přestupy',
@@ -166,7 +173,8 @@ const translations: Translations = {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
 		noData: 'Žádné data',
-		requestFailed: 'Chyba žádosti'
+		requestFailed: 'Chyba žádosti',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Platí od',

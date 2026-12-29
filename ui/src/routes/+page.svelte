@@ -217,7 +217,6 @@
 						joinInterlinedLegs: false,
 						detailedLegs: true,
 						detailedTransfers: true,
-						withFares: true,
 						numLegAlternatives: 3,
 						language: [language],
 						...refreshLegAlternativeParams
@@ -252,7 +251,6 @@
 			joinInterlinedLegs: boolParam('joinInterlinedLegs'),
 			detailedTransfers: boolParam('detailedTransfers'),
 			detailedLegs: boolParam('detailedLegs'),
-			withFares: boolParam('withFares'),
 			withScheduledSkippedStops: boolParam('withScheduledSkippedStops'),
 			numLegAlternatives: parseIntOr(urlParams?.get('numLegAlternatives'), undefined),
 			language: getUrlArray('language', [language]),
@@ -803,7 +801,6 @@
 					joinInterlinedLegs: false,
 					detailedLegs: true,
 					detailedTransfers: true,
-					withFares: true,
 					numLegAlternatives: 3,
 					language: [language],
 					...refreshLegAlternativeParams
@@ -875,12 +872,13 @@
 				clearTimeout(isochronesQueryTimeout);
 				isochronesOptions.status = 'WORKING';
 				isochronesOptions.errorMessage = undefined;
+				isochronesOptions.errorCode = undefined;
 				isochronesQueryTimeout = setTimeout(async () => {
 					try {
 						const { data, error, response } = await oneToAll(isochronesQuery);
 						if (error) {
 							isochronesOptions.status = 'FAILED';
-							isochronesOptions.errorCode = response.status;
+							isochronesOptions.errorCode = response?.status;
 							isochronesOptions.errorMessage = error.error;
 							return;
 						}
@@ -896,9 +894,10 @@
 						isochronesData = [...all];
 						isochronesOptions.status = isochronesData.length == 0 ? 'EMPTY' : 'DONE';
 					} catch (e) {
+						console.error('Failed to load isochrones:', e);
 						isochronesOptions.status = 'FAILED';
 						isochronesOptions.errorMessage = String(e);
-						isochronesOptions.errorCode = 404;
+						isochronesOptions.errorCode = undefined;
 					}
 				}, searchDebounceMs);
 			}

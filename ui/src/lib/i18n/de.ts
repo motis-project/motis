@@ -6,9 +6,16 @@ const translations: Translations = {
 		requestFailed: 'Die Anfrage ist fehlgeschlagen. Bitte versuche es erneut.',
 		retry: 'Erneut versuchen'
 	},
-	ticket: 'Fahrschein',
 	ticketOptions: 'Fahrscheinoptionen',
 	includedInTicket: 'Im Fahrschein enthalten',
+	faresFor: 'für',
+	eligibility: 'Berechtigung',
+	moreTickets: '{n} weitere Fahrscheine, {min} bis {max}',
+	oneMoreTicket: '1 weiterer Fahrschein, {min}',
+	showFewerTickets: 'Weniger Fahrscheine anzeigen',
+	free: 'Kostenlos',
+	partialPrice: 'Teilstreckenpreis',
+	fareTotal: 'Gesamt',
 	journeyDetails: 'Verbindungsdetails',
 	refreshItinerary: 'Verbindung aktualisieren',
 	transfers: 'Umstiege',
@@ -161,7 +168,8 @@ const translations: Translations = {
 		title: 'Isochronen',
 		styling: 'Darstellung der Isochronen',
 		noData: 'Keine Daten',
-		requestFailed: 'Anfrage fehlgeschlagen'
+		requestFailed: 'Anfrage fehlgeschlagen',
+		networkError: 'Prüfe deine Verbindung und lade die Seite erneut.'
 	},
 	alerts: {
 		validFrom: 'Gültig von',

@@ -21,6 +21,12 @@
 		<ErrorMessage message={t.isochrones.noData} status={204} />
 	{/if}
 	{#if options.status == 'FAILED'}
-		<ErrorMessage message={options.errorMessage!} status={options.errorCode} />
+		<ErrorMessage
+			message={options.errorCode === undefined
+				? t.isochrones.networkError
+				: (options.errorMessage ?? t.isochrones.requestFailed)}
+			status={options.errorCode}
+			title={`${t.isochrones.title}: ${t.isochrones.requestFailed}`}
+		/>
 	{/if}
 </div>

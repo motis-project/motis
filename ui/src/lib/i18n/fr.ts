@@ -6,9 +6,16 @@ const translations: Translations = {
 		requestFailed: 'The request failed. Please try again.',
 		retry: 'Retry'
 	},
-	ticket: 'Billet',
 	ticketOptions: 'Options de billet',
 	includedInTicket: 'Inclus dans le billet',
+	faresFor: 'pour',
+	eligibility: "Conditions d'éligibilité",
+	moreTickets: '{n} billets de plus, de {min} à {max}',
+	oneMoreTicket: '1 billet de plus, {min}',
+	showFewerTickets: 'Afficher moins de billets',
+	free: 'Gratuit',
+	partialPrice: 'prix partiel',
+	fareTotal: 'Total',
 	journeyDetails: 'Détails du voyage',
 	refreshItinerary: 'Actualiser le voyage',
 	walk: 'À pied',
@@ -164,7 +171,8 @@ const translations: Translations = {
 		title: 'Isochrones',
 		styling: 'Style de l’isochrone',
 		noData: 'Pas de données',
-		requestFailed: 'La requête a échoué'
+		requestFailed: 'La requête a échoué',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Valable du',
