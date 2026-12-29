@@ -245,34 +245,28 @@ data::data(std::filesystem::path p, config const& c)
     if (c.has_elevators()) {
       street_routing.wait();
 
-      elevator_osm_mapping_ =
-          utl::visit(
-              config_.elevators_,
-              [](std::optional<config::elevators> const& x) { return x; })
-              .and_then([](auto const& x) { return x.osm_mapping_; })
-              .transform([](std::string const& x) {
-                return std::make_unique<elevator_id_osm_mapping_t>(
-                    x.starts_with("dhid,diid,osm_kind,osm_id")
-                        ? parse_elevator_id_osm_mapping(std::string_view{x})
-                        : parse_elevator_id_osm_mapping(fs::path{x}));
-              })
-              .value_or(nullptr);
+      auto osm_mappings = std::vector<std::string>{};
+      auto init_bodies = std::vector<std::string>{};
+      for (auto const& [name, feed] : c.get_elevators()->feeds_) {
+        if (feed.osm_mapping_.has_value()) {
+          osm_mappings.emplace_back(read_inline_or_file(*feed.osm_mapping_));
+        }
+        if (feed.init_.has_value()) {
+          init_bodies.emplace_back(read_inline_or_file(*feed.init_));
+        }
+      }
+
+      elevator_id_to_nodes_ = std::make_unique<elevator_id_to_nodes_t>(
+          get_elevator_id_to_nodes(*w_, *elevator_nodes_, osm_mappings));
       rt_->e_ = std::make_unique<motis::elevators>(
-          *w_, elevator_osm_mapping_.get(), *elevator_nodes_,
+          *w_, elevator_id_to_nodes_.get(), *elevator_nodes_,
           vector_map<elevator_idx_t, elevator>{});
 
-      if (c.get_elevators()->init_) {
+      if (!init_bodies.empty()) {
         tt.wait();
         auto new_rtt = std::make_unique<n::rt_timetable>(
             n::rt::create_rt_timetable(*tt_, rt_->rtt_->base_day_));
-        rt_->e_ = update_elevators(
-            c, *this,
-            c.get_elevators()->init_->starts_with("\n")
-                ? std::string_view{*c.get_elevators()->init_}
-                : cista::mmap{c.get_elevators()->init_->c_str(),
-                              cista::mmap::protection::READ}
-                      .view(),
-            *new_rtt);
+        rt_->e_ = update_elevators(c, *this, init_bodies, *new_rtt);
         metrics_->gpu_rt_timetable_.Set(
             finalize_rtt(config_, *tt_, *new_rtt) ? 1.0 : 0.0);
         rt_->rtt_ = std::move(new_rtt);

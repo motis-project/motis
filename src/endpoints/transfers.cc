@@ -11,7 +11,6 @@
 
 #include "motis/constants.h"
 #include "motis/elevators/elevators.h"
-#include "motis/elevators/match_elevator.h"
 #include "motis/get_loc.h"
 #include "motis/match_platforms.h"
 #include "motis/osr/parameters.h"

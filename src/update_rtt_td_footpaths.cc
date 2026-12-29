@@ -4,6 +4,7 @@
 #include <map>
 
 #include "utl/equal_ranges_linear.h"
+#include "utl/lookup.h"
 #include "utl/parallel_for.h"
 #include "utl/raii.h"
 #include "utl/to_vec.h"
@@ -27,8 +28,7 @@ namespace motis {
 using node_states_t =
     std::pair<nodes_t, std::vector<std::pair<n::unixtime_t, states_t>>>;
 
-node_states_t get_node_states(osr::ways const& w,
-                              osr::lookup const& l,
+node_states_t get_node_states(osr::lookup const& l,
                               elevators const& e,
                               geo::latlng const& pos) {
   auto e_nodes =
@@ -39,14 +39,13 @@ node_states_t get_node_states(osr::ways const& w,
               e_nodes,
               [&](osr::node_idx_t const n)
                   -> std::vector<state_change<n::unixtime_t>> {
-                auto const ne =
-                    match_elevator(e.elevators_rtree_, e.elevators_, w, n);
-                if (ne == elevator_idx_t::invalid()) {
+                auto const ne = utl::lookup(e.node_to_elevator_, n);
+                if (!ne.has_value()) {
                   return {
                       {.valid_from_ = n::unixtime_t{n::unixtime_t::duration{0}},
                        .state_ = true}};
                 }
-                return e.elevators_[ne].get_state_changes();
+                return e.elevators_[*ne].get_state_changes();
               }))
           .to_vec();
   return {std::move(e_nodes), std::move(e_state_changes)};
@@ -70,12 +69,11 @@ void reset_blocked(nodes_t const& e_nodes,
 }
 
 std::optional<std::pair<nodes_t, states_t>> get_states_at(
-    osr::ways const& w,
     osr::lookup const& l,
     elevators const& e,
     n::unixtime_t const t,
     geo::latlng const& pos) {
-  auto const [e_nodes, e_state_changes] = get_node_states(w, l, e, pos);
+  auto const [e_nodes, e_state_changes] = get_node_states(l, e, pos);
   if (e_nodes.empty()) {
     return std::pair{nodes_t{}, states_t{}};
   }
@@ -109,7 +107,7 @@ std::vector<n::td_footpath> get_td_footpaths(
   blocked_mem.resize(w.n_nodes());
   assert(blocked_mem.none());
 
-  auto const [e_nodes, e_state_changes] = get_node_states(w, l, e, start.pos_);
+  auto const [e_nodes, e_state_changes] = get_node_states(l, e, start.pos_);
   auto const reset =
       utl::finally{[&]() { reset_blocked(e_nodes, blocked_mem); }};
 

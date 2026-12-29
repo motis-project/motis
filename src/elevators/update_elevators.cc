@@ -1,5 +1,7 @@
 #include "motis/elevators/update_elevators.h"
 
+#include "cista/mmap.h"
+
 #include "utl/lookup.h"
 #include "utl/verify.h"
 
@@ -22,18 +24,33 @@ using elevator_map_t = hash_map<std::string, elevator_idx_t>;
 elevator_map_t to_map(vector_map<elevator_idx_t, elevator> const& elevators) {
   auto m = elevator_map_t{};
   for (auto const [i, e] : utl::enumerate(elevators)) {
-    m.emplace(e.id_str_.value_or(std::to_string(e.id_)), elevator_idx_t{i});
+    m.emplace(e.id_, elevator_idx_t{i});
   }
   return m;
 }
 
+std::string read_inline_or_file(std::string const& s) {
+  return s.contains('\n')
+             ? s
+             : std::string{cista::mmap{s.c_str(), cista::mmap::protection::READ}
+                               .view()};
+}
+
 ptr<elevators> update_elevators(config const& c,
                                 data const& d,
-                                std::string_view body,
+                                std::vector<std::string> const& feed_bodies,
                                 n::rt_timetable& new_rtt) {
-  auto new_e = std::make_unique<elevators>(
-      *d.w_, d.elevator_osm_mapping_.get(), *d.elevator_nodes_,
-      body.contains("<Siri") ? parse_siri_fm(body) : parse_fasta(body));
+  auto feed_elevators = vector_map<elevator_idx_t, elevator>{};
+  for (auto const& body : feed_bodies) {
+    for (auto& e :
+         body.contains("<Siri") ? parse_siri_fm(body) : parse_fasta(body)) {
+      feed_elevators.emplace_back(std::move(e));
+    }
+  }
+
+  auto new_e = std::make_unique<elevators>(*d.w_, d.elevator_id_to_nodes_.get(),
+                                           *d.elevator_nodes_,
+                                           std::move(feed_elevators));
   auto const& old_e = *d.rt_->e_;
   auto const old_map = to_map(old_e.elevators_);
   auto const new_map = to_map(new_e->elevators_);

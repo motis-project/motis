@@ -151,7 +151,7 @@ def elevator_data(data, fasta, work):
     with open(os.path.join(data, "config.yml")) as f:
         config = f.read()
     config = re.sub(r"^elevators:.*\n(?:[ \t]+.*\n)*", "", config, flags=re.M)
-    config += "elevators:\n  init: %s\n" % json.dumps(fasta)
+    config += "elevators:\n  feeds:\n    fasta:\n      init: %s\n" % json.dumps(fasta)
     with open(os.path.join(overlay, "config.yml"), "w") as f:
         f.write(config)
     return overlay

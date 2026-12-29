@@ -240,13 +240,18 @@ struct config {
   std::optional<prima> prima_{};
 
   struct elevators {
+    struct feed {
+      bool operator==(feed const&) const = default;
+      std::optional<std::string> url_{};
+      std::optional<std::string> init_{};
+      std::optional<std::string> osm_mapping_{};
+      unsigned http_timeout_{10};
+      unsigned max_stale_age_{3600};
+      std::optional<headers_t> headers_{};
+    };
+
     bool operator==(elevators const&) const = default;
-    std::optional<std::string> url_{};
-    std::optional<std::string> init_{};
-    std::optional<std::string> osm_mapping_{};
-    unsigned http_timeout_{10};
-    unsigned max_stale_age_{3600};
-    std::optional<headers_t> headers_{};
+    std::map<std::string, feed> feeds_{};
   };
 
   unsigned n_threads() const;

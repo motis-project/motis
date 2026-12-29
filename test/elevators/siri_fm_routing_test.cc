@@ -167,23 +167,26 @@ void check_siri_fm_routing(std::string_view const siri_fm,
   auto ec = std::error_code{};
   std::filesystem::remove_all("test/data", ec);
 
-  auto const c = config{
-      .server_ = {{.web_folder_ = "ui/build", .n_threads_ = 1U}},
-      .osm_ = {"test/resources/test_case.osm.pbf"},
-      .tiles_ = {{.profile_ = "deps/tiles/profile/full.lua",
-                  .db_size_ = 1024U * 1024U * 25U}},
-      .timetable_ =
-          config::timetable{
-              .first_day_ = "2019-05-01",
-              .num_days_ = 2,
-              .preprocess_max_matching_distance_ = 0.0,
-              .datasets_ = {{"test", {.path_ = std::string{kGTFS}}}}},
-      .elevators_ = config::elevators{.init_ = std::string{siri_fm},
-                                      .osm_mapping_ = std::move(osm_mapping)},
-      .street_routing_ = true,
-      .osr_footpath_ = true,
-      .geocoding_ = true,
-      .reverse_geocoding_ = true};
+  auto const c =
+      config{.server_ = {{.web_folder_ = "ui/build", .n_threads_ = 1U}},
+             .osm_ = {"test/resources/test_case.osm.pbf"},
+             .tiles_ = {{.profile_ = "deps/tiles/profile/full.lua",
+                         .db_size_ = 1024U * 1024U * 25U}},
+             .timetable_ =
+                 config::timetable{
+                     .first_day_ = "2019-05-01",
+                     .num_days_ = 2,
+                     .preprocess_max_matching_distance_ = 0.0,
+                     .datasets_ = {{"test", {.path_ = std::string{kGTFS}}}}},
+             .elevators_ =
+                 config::elevators{
+                     .feeds_ = {{"siri",
+                                 {.init_ = std::string{siri_fm},
+                                  .osm_mapping_ = std::move(osm_mapping)}}}},
+             .street_routing_ = true,
+             .osr_footpath_ = true,
+             .geocoding_ = true,
+             .reverse_geocoding_ = true};
   import(c, "test/data");
 
   auto d = data{"test/data", c};
@@ -237,4 +240,46 @@ TEST(motis, siri_fm_routing) {
 
 TEST(motis, siri_fm_routing_osm_diid) {
   check_siri_fm_routing(kSiriFmOsmDiid, std::nullopt);
+}
+
+// Two named status feeds at once:
+// - FaSta: the DA Hbf elevator Gleis 9+10 (OSM node 3878813176, 3.7 m from
+//   the FaSta coordinates, matched by coordinates) is out of service.
+// - SIRI-FM (kSiriFmOsmDiid): the FFM Hbf U-Bahn elevator (OSM node
+//   3945358489, matched by its ref:DIID tag) is out of service.
+// Both elevator nodes are blocked.
+constexpr auto const kFastaDaBlocked = R"__(
+[
+  {"description":"DA HBF Gleis 9/10","equipmentnumber":910,
+   "geocoordX":8.6293117,"geocoordY":49.8725263,"state":"INACTIVE",
+   "type":"ELEVATOR"}
+]
+)__";
+
+TEST(motis, elevator_feeds) {
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data", ec);
+
+  auto const c = config{
+      .osm_ = {"test/resources/test_case.osm.pbf"},
+      .timetable_ =
+          config::timetable{
+              .first_day_ = "2019-05-01",
+              .num_days_ = 2,
+              .preprocess_max_matching_distance_ = 0.0,
+              .datasets_ = {{"test", {.path_ = std::string{kGTFS}}}}},
+      .elevators_ =
+          config::elevators{
+              .feeds_ = {{"fasta", {.init_ = std::string{kFastaDaBlocked}}},
+                         {"siri", {.init_ = std::string{kSiriFmOsmDiid}}}}},
+      .street_routing_ = true,
+      .osr_footpath_ = true};
+  import(c, "test/data");
+  auto const d = data{"test/data", c};
+
+  for (auto const osm_node : {3878813176U, 3945358489U}) {
+    auto const n = d.w_->find_node_idx(osr::osm_node_idx_t{osm_node});
+    ASSERT_TRUE(n.has_value());
+    EXPECT_TRUE(d.rt_->e_->blocked_.test(*n));
+  }
 }
