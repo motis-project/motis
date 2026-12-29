@@ -36,7 +36,7 @@ export const hasUnpricedFareLegs = (profile: FareProfile): boolean =>
 export const getProducts = (feedFares: FeedFares, productIndices: number[]): FareProduct[] =>
 	productIndices.map((productIdx) => feedFares.products[productIdx]);
 
-export const getMediaName = (m: FareMedia): string => m.fareMediaName ?? m.fareMediaType;
+export const getMediaName = (m: FareMedia): string => m.name ?? m.type;
 
 export const deduplicate = <T>(xs: T[], key: (x: T) => unknown = (x) => x): T[] =>
 	xs.filter((x, i) => xs.findIndex((y) => key(y) === key(x)) === i);

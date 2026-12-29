@@ -1560,11 +1560,11 @@ export type RiderCategory = {
     /**
      * Rider category name as displayed to the rider.
      */
-    riderCategoryName: string;
+    name: string;
     /**
      * Specifies if this category should be considered the default (i.e. the main category displayed to riders).
      */
-    isDefaultFareCategory: boolean;
+    isDefault: boolean;
     /**
      * URL to a web page providing detailed information about the rider category and/or its eligibility criteria.
      */
@@ -1585,11 +1585,11 @@ export type FareMedia = {
     /**
      * Name of the fare media. Required for transit cards and mobile apps.
      */
-    fareMediaName?: string;
+    name?: string;
     /**
      * The type of fare media.
      */
-    fareMediaType: FareMediaType;
+    type: FareMediaType;
 };
 
 /**

@@ -6,8 +6,8 @@ const translations: Translations = {
 		requestFailed: 'The request failed. Please try again.',
 		retry: 'Retry'
 	},
+	ticketOptions: 'Options de billet',
 	includedInTicket: 'Inclus dans le billet',
-	fareOptions: 'Options tarifaires',
 	faresFor: 'pour',
 	eligibility: "Conditions d'éligibilité",
 	moreTickets: '{n} billets de plus, de {min} à {max}',

@@ -5,12 +5,10 @@ type RiderCategoryChoices = { riderCategories: RiderCategory[]; initial: string 
 
 const getRiderCategoryChoices = (feedFares: FeedFares): RiderCategoryChoices => {
 	const riderCategories = deduplicate(
-		feedFares.profiles.flatMap((x) => x.riderCategory ?? []),
-		(c) => c.riderCategoryName
+		feedFares.profiles.flatMap((profile) => profile.riderCategory ?? []),
+		(c) => c.name
 	);
-	const initial =
-		riderCategories.find((c) => c.isDefaultFareCategory)?.riderCategoryName ??
-		riderCategories[0]?.riderCategoryName;
+	const initial = riderCategories.find((c) => c.isDefault)?.name ?? riderCategories[0]?.name;
 	return { riderCategories, initial };
 };
 
@@ -27,7 +25,7 @@ const getFareRows = (
 	defaultRiderCategoryName: string | undefined
 ): FareRow[] => {
 	const profiles = feedFares.profiles.filter(
-		(p) => (p.riderCategory?.riderCategoryName ?? defaultRiderCategoryName) === riderCategoryName
+		(p) => (p.riderCategory?.name ?? defaultRiderCategoryName) === riderCategoryName
 	);
 	const fareRows = profiles
 		.filter((p) => p !== feedFares.profiles[0] || profiles.length === 1)

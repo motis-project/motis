@@ -39,14 +39,17 @@
 
 	const total = $derived.by((): { sum: string; isPartial: boolean } | undefined => {
 		const hasLegsWithoutFareData = hasLegsWithoutFares(fareSelection.itinerary);
-		const sum = formatSums(fareSelection.selectedFareRows.filter((r) => r !== undefined));
+		const sum = formatSums(
+			fareSelection.selectedFareRows.filter((fareRow) => fareRow !== undefined)
+		);
 		if (sum === undefined || (fareSelection.feedFares.length < 2 && !hasLegsWithoutFareData)) {
 			return undefined;
 		}
 		return {
 			sum,
 			isPartial:
-				hasLegsWithoutFareData || fareSelection.selectedFareRows.some((r) => r?.isPartial ?? true)
+				hasLegsWithoutFareData ||
+				fareSelection.selectedFareRows.some((fareRow) => fareRow === undefined || fareRow.isPartial)
 		};
 	});
 </script>
@@ -65,7 +68,7 @@
 	{@const riderCategoryName = fareSelection.selectedRiderCategoryNames[feedFaresIndex]}
 	{#if riderCategories.length > 1}
 		{@const eligibilityUrl = riderCategories.find(
-			(c) => c.riderCategoryName === riderCategoryName
+			(c) => c.name === riderCategoryName
 		)?.eligibilityUrl}
 		<span class="ml-auto flex min-w-0 items-center gap-1 text-sm">
 			<span class="text-muted-foreground">{t.faresFor}</span>
@@ -73,13 +76,13 @@
 				type="single"
 				value={riderCategoryName}
 				onValueChange={(v) => setRiderCategoryName(feedFaresIndex, v)}
-				items={riderCategories.map(({ riderCategoryName: c }) => ({ value: c, label: c }))}
+				items={riderCategories.map(({ name: c }) => ({ value: c, label: c }))}
 			>
 				<Select.Trigger class="h-auto w-auto min-w-0 gap-1 border-0 px-1 py-0 shadow-none">
 					<span class="truncate">{riderCategoryName}</span>
 				</Select.Trigger>
 				<Select.Content align="end">
-					{#each riderCategories as { riderCategoryName: c } (c)}
+					{#each riderCategories as { name: c } (c)}
 						<Select.Item value={c} label={c}>{c}</Select.Item>
 					{/each}
 				</Select.Content>
@@ -103,7 +106,7 @@
 {#if fareSelection.fareRows.some((feedFareRows) => feedFareRows.length > 0)}
 	<div class="mt-8 border-t pt-6">
 		<div class="mb-3 flex items-center justify-between gap-4">
-			<span class="shrink-0 whitespace-nowrap font-bold">{t.fareOptions}</span>
+			<span class="shrink-0 whitespace-nowrap font-bold">{t.ticketOptions}</span>
 			{#if fareSelection.feedFares.length === 1}
 				{@render riderCategorySelect(0)}
 			{/if}

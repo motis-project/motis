@@ -1931,13 +1931,13 @@ followed by an egress footpath.
 
 export const RiderCategorySchema = {
     type: 'object',
-    required: ['riderCategoryName', 'isDefaultFareCategory'],
+    required: ['name', 'isDefault'],
     properties: {
-        riderCategoryName: {
+        name: {
             description: 'Rider category name as displayed to the rider.',
             type: 'string'
         },
-        isDefaultFareCategory: {
+        isDefault: {
             description: 'Specifies if this category should be considered the default (i.e. the main category displayed to riders).',
             type: 'boolean'
         },
@@ -1961,13 +1961,13 @@ export const FareMediaTypeSchema = {
 
 export const FareMediaSchema = {
     type: 'object',
-    required: ['fareMediaType'],
+    required: ['type'],
     properties: {
-        fareMediaName: {
+        name: {
             description: 'Name of the fare media. Required for transit cards and mobile apps.',
             type: 'string'
         },
-        fareMediaType: {
+        type: {
             description: 'The type of fare media.',
             '$ref': '#/components/schemas/FareMediaType'
         }

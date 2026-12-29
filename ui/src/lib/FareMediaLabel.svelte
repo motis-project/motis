@@ -4,7 +4,7 @@
 	import { getMediaName } from '$lib/fares';
 
 	const getMediaIcon = (m: FareMedia) => {
-		switch (m.fareMediaType) {
+		switch (m.type) {
 			case 'TRANSIT_CARD':
 				return CreditCard;
 			case 'CONTACTLESS_EMV':

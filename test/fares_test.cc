@@ -154,7 +154,7 @@ TEST(motis, routing_fares) {
   ASSERT_EQ(3U, profiles.size());
   auto const media_name = [](api::FareProfile const& p) {
     return p.media_.transform(
-        [](api::FareMedia const& m) { return m.fareMediaName_.value_or(""); });
+        [](api::FareMedia const& m) { return m.name_.value_or(""); });
   };
   auto const& default_traveler = profiles[0];
   EXPECT_EQ(std::nullopt, media_name(default_traveler));
@@ -215,13 +215,13 @@ TEST(motis, routing_fares) {
   EXPECT_FALSE(charlie_card.riderCategory_.has_value());
   ASSERT_TRUE(charlie_card.media_.has_value());
   EXPECT_EQ(std::optional<std::string>{"CharlieCard"},
-            charlie_card.media_->fareMediaName_);
+            charlie_card.media_->name_);
 
   // Cash travelers pay both legs separately (2.40 + 1.70 = 4.10).
   // They have no alternatives: the card products need the CharlieCard, which
   // is no fare media of type 0 (unlike cash, usable by everyone).
   ASSERT_TRUE(cash.media_.has_value());
-  EXPECT_EQ(std::optional<std::string>{"Cash"}, cash.media_->fareMediaName_);
+  EXPECT_EQ(std::optional<std::string>{"Cash"}, cash.media_->name_);
   EXPECT_EQ((std::vector<std::vector<std::string>>{{}, {}}),
             alternative_names(feed_fares, cash));
   EXPECT_EQ(std::optional{4.1}, cash.totalAmount_);
@@ -255,8 +255,7 @@ TEST(motis, routing_fares) {
     for (auto const& fare_leg : p.fareLegProducts_) {
       for (auto const product_idx : fare_leg.picked_) {
         auto const& media = product(feed_fares, product_idx).media_;
-        names.push_back(media.has_value() ? media->fareMediaName_.value_or("")
-                                          : "");
+        names.push_back(media.has_value() ? media->name_.value_or("") : "");
       }
     }
     return names;
@@ -398,7 +397,7 @@ TEST(motis, routing_fares_two_feeds) {
     auto out = std::vector<profile_t>{};
     for (auto const& p : s.profiles_) {
       out.emplace_back(p.media_.transform([](api::FareMedia const& m) {
-        return m.fareMediaName_.value_or("");
+        return m.name_.value_or("");
       }),
                        p.totalAmount_);
     }
@@ -516,7 +515,7 @@ TEST(motis, routing_fares_two_currencies) {
     auto out = std::vector<profile_t>{};
     for (auto const& p : s.profiles_) {
       out.emplace_back(p.media_.transform([](api::FareMedia const& m) {
-        return m.fareMediaName_.value_or("");
+        return m.name_.value_or("");
       }),
                        p.totalAmount_, p.currency_);
     }

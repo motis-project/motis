@@ -110,16 +110,15 @@ fares_response get_fares(n::timetable const& tt,
         std::unreachable();
       };
   auto const to_media = [&](n::fares::fare_media const& m) -> api::FareMedia {
-    return {.fareMediaName_ =
-                m.name_ == n::string_idx_t::invalid()
-                    ? std::nullopt
-                    : std::optional{std::string{tt.strings_.get(m.name_)}},
-            .fareMediaType_ = to_fare_media_type(m.type_)};
+    return {.name_ = m.name_ == n::string_idx_t::invalid()
+                         ? std::nullopt
+                         : std::optional{std::string{tt.strings_.get(m.name_)}},
+            .type_ = to_fare_media_type(m.type_)};
   };
   auto const to_rider_category =
       [&](n::fares::rider_category const& r) -> api::RiderCategory {
-    return {.riderCategoryName_ = std::string{tt.strings_.get(r.name_)},
-            .isDefaultFareCategory_ = r.is_default_fare_category_,
+    return {.name_ = std::string{tt.strings_.get(r.name_)},
+            .isDefault_ = r.is_default_fare_category_,
             .eligibilityUrl_ = tt.strings_.try_get(r.eligibility_url_)
                                    .transform([](std::string_view s) {
                                      return std::string{s};

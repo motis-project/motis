@@ -6,8 +6,8 @@ const translations: Translations = {
 		requestFailed: 'Die Anfrage ist fehlgeschlagen. Bitte versuche es erneut.',
 		retry: 'Erneut versuchen'
 	},
+	ticketOptions: 'Fahrscheinoptionen',
 	includedInTicket: 'Im Fahrschein enthalten',
-	fareOptions: 'Tarifoptionen',
 	faresFor: 'für',
 	eligibility: 'Berechtigung',
 	moreTickets: '{n} weitere Fahrscheine, {min} bis {max}',

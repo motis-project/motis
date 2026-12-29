@@ -6,8 +6,8 @@ const translations: Translations = {
 		requestFailed: 'The request failed. Please try again.',
 		retry: 'Retry'
 	},
+	ticketOptions: 'Možnosti jízdenky',
 	includedInTicket: 'Zahrnuté v jízdence',
-	fareOptions: 'Možnosti jízdného',
 	faresFor: 'pro',
 	eligibility: 'Podmínky nároku',
 	moreTickets: 'Další jízdenky ({n}), {min} až {max}',
