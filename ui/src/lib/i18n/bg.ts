@@ -14,7 +14,7 @@ const translations: Translations = {
 	oneMoreTicket: 'Още 1 билет, {min}',
 	showFewerTickets: 'Покажи по-малко билети',
 	free: 'Безплатно',
-	andMore: 'и още {n}',
+	partialPrice: 'цена за част от маршрута',
 	fareTotal: 'Общо',
 	journeyDetails: 'Детайли за пътуването',
 	refreshItinerary: 'Обнови пътуването',

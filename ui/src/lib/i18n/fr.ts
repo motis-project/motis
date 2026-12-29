@@ -14,7 +14,7 @@ const translations: Translations = {
 	oneMoreTicket: '1 billet de plus, {min}',
 	showFewerTickets: 'Afficher moins de billets',
 	free: 'Gratuit',
-	andMore: 'et {n} autres',
+	partialPrice: 'prix partiel',
 	fareTotal: 'Total',
 	journeyDetails: 'Détails du voyage',
 	refreshItinerary: 'Actualiser le voyage',

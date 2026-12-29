@@ -17,13 +17,7 @@
 	import { isRealtime } from '$lib/utils';
 	import { LoaderCircle } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
-	import {
-		deduplicate,
-		formatSums,
-		formatUnpricedAgencies,
-		getAgenciesWithoutFares,
-		getFareLegAgencies
-	} from '$lib/fares';
+	import { formatSums, hasLegsWithoutFares, hasUnpricedFareLegs } from '$lib/fares';
 	import DirectConnection from '$lib/DirectConnection.svelte';
 
 	let {
@@ -58,23 +52,8 @@
 		const sum = defaultProfiles.some((p) => p.totalAmount === undefined)
 			? undefined
 			: formatSums(defaultProfiles.map((p) => ({ amount: p.totalAmount, currency: p.currency })));
-		if (sum === undefined) {
-			return undefined;
-		}
-		const unpricedAgencies = deduplicate(
-			[
-				...defaultProfiles.flatMap((profile, feedFaresIndex) => {
-					const agencies = getFareLegAgencies(it, feedFaresIndex);
-					return profile.fareLegProducts.flatMap((fareLeg, effectiveFareLegIndex) =>
-						fareLeg.unpriced ? [agencies[effectiveFareLegIndex]] : []
-					);
-				}),
-				...getAgenciesWithoutFares(it)
-			].filter((x) => x)
-		);
-		return unpricedAgencies.length === 0
-			? sum
-			: `${sum} + ${formatUnpricedAgencies(unpricedAgencies)}`;
+		const isPartial = defaultProfiles.some(hasUnpricedFareLegs) || hasLegsWithoutFares(it);
+		return sum === undefined || !isPartial ? sum : `${sum} · ${t.partialPrice}`;
 	};
 </script>
 

@@ -2,7 +2,7 @@
 	import { ExternalLink } from '@lucide/svelte';
 	import * as Select from '$lib/components/ui/select';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
-	import { formatList, formatPrice, formatUnpricedAgencies, getMediaName } from '$lib/fares';
+	import { formatList, formatPrice, getMediaName } from '$lib/fares';
 	import type { FareOptionsBlock, FareSelection } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
 
@@ -12,13 +12,11 @@
 	const total = $derived(fareSelection.total);
 </script>
 
-{#snippet price(amount: string, isBold: boolean, unpricedAgencies: string[])}
+{#snippet price(amount: string, isBold: boolean, isPartial: boolean)}
 	<span class="shrink-0 tabular-nums">
 		<span class:font-bold={isBold}>{amount}</span>
-		{#if unpricedAgencies.length > 0}
-			<span class="text-muted-foreground">
-				+ {formatUnpricedAgencies(unpricedAgencies)}
-			</span>
+		{#if isPartial}
+			<span class="text-muted-foreground">· {t.partialPrice}</span>
 		{/if}
 	</span>
 {/snippet}
@@ -72,7 +70,9 @@
 					<div class="flex flex-col gap-1">
 						{#if blocks.length > 1}
 							<div class="flex items-center justify-between gap-4 px-1">
-								<span class="min-w-0 truncate text-sm font-medium">{block.title}</span>
+								<span class="min-w-0 truncate text-sm font-medium">
+									{formatList(block.agencies)}
+								</span>
 								{@render riderCategorySelect(block, blockIndex)}
 							</div>
 						{/if}
@@ -86,13 +86,11 @@
 									onclick={() => fareSelection.select(blockIndex, fareRowIndex)}
 								>
 									<span class="flex flex-wrap items-center gap-x-2">
-										<span class="flex flex-wrap gap-x-6">
-											{#each fareRow.media as m (getMediaName(m))}
-												<FareMediaLabel media={m} />
-											{:else}
-												{formatList(fareRow.pricedAgencies)}
-											{/each}
-										</span>
+										{#if fareRow.profile.media}
+											<FareMediaLabel media={fareRow.profile.media} />
+										{:else}
+											{formatList(block.agencies)}
+										{/if}
 										{#each fareRow.additionalMedia as m (getMediaName(m))}
 											<span class="inline-flex items-center gap-2">
 												+ <FareMediaLabel media={m} />
@@ -101,8 +99,8 @@
 									</span>
 									{@render price(
 										formatPrice(fareRow.amount, fareRow.currency),
-										fareRow.unpricedAgencies.length === 0,
-										fareRow.unpricedAgencies
+										!fareRow.isPartial,
+										fareRow.isPartial
 									)}
 								</button>
 							{/each}
@@ -113,7 +111,7 @@
 			{#if total}
 				<div class="flex items-center justify-between gap-4 px-3 text-sm">
 					<span class="font-bold">{t.fareTotal}</span>
-					{@render price(total.sum, true, total.unpricedAgencies)}
+					{@render price(total.sum, true, total.isPartial)}
 				</div>
 			{/if}
 		</div>

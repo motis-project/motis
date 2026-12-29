@@ -20,7 +20,7 @@
 	import Route from '$lib/Route.svelte';
 	import Alerts from '$lib/Alerts.svelte';
 	import FareOptions from '$lib/FareOptions.svelte';
-	import LegTicketInfo from '$lib/LegTicketInfo.svelte';
+	import LegFares from '$lib/LegFares.svelte';
 	import { FareSelection } from '$lib/fareSelection.svelte';
 	import { getModeName } from '$lib/getModeName';
 	import { language, t } from '$lib/i18n/translation';
@@ -454,7 +454,7 @@
 						<span class="ml-1">{t.unscheduledTrip}</span>
 					</div>
 				{/if}
-				<LegTicketInfo {fareSelection} leg={l} />
+				<LegFares {fareSelection} leg={l} />
 				{#if l.intermediateStops?.length === 0}
 					<div class="py-10 pl-4 md:pl-4 flex items-center text-muted-foreground">
 						{t.tripIntermediateStops(0)} ({formatDurationSec(l.duration)})

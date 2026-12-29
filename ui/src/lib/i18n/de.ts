@@ -14,7 +14,7 @@ const translations: Translations = {
 	oneMoreTicket: '1 weiterer Fahrschein, {min}',
 	showFewerTickets: 'Weniger Fahrscheine anzeigen',
 	free: 'Kostenlos',
-	andMore: 'und {n} weitere',
+	partialPrice: 'Teilstreckenpreis',
 	fareTotal: 'Gesamt',
 	journeyDetails: 'Verbindungsdetails',
 	refreshItinerary: 'Verbindung aktualisieren',

@@ -1,6 +1,7 @@
 import type {
 	FareMedia,
 	FareProduct,
+	FareProfile,
 	FeedFares,
 	Itinerary,
 	Leg
@@ -30,20 +31,13 @@ export const formatSums = (
 export const formatList = (items: string[]): string =>
 	new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(items);
 
-export const formatUnpricedAgencies = (unpricedAgencies: string[]): string =>
-	unpricedAgencies.length > 1
-		? `${unpricedAgencies[0]} ${t.andMore.replace('{n}', String(unpricedAgencies.length - 1))}`
-		: unpricedAgencies[0];
-
 const getLegAgency = (l: Leg): string => l.agencyName ?? l.routeShortName ?? '';
 
-export const getAgenciesWithoutFares = (it: Itinerary): string[] =>
-	deduplicate(
-		it.legs
-			.filter((l) => l.tripId !== undefined && l.feedFaresIndex === undefined)
-			.map(getLegAgency)
-			.filter((x) => x)
-	);
+export const hasLegsWithoutFares = (it: Itinerary): boolean =>
+	it.legs.some((l) => l.tripId !== undefined && l.feedFaresIndex === undefined);
+
+export const hasUnpricedFareLegs = (profile: FareProfile): boolean =>
+	profile.fareLegProducts.some((fareLeg) => fareLeg.unpriced);
 
 export const getProducts = (feedFares: FeedFares, productIndices: number[]): FareProduct[] =>
 	productIndices.map((productIdx) => feedFares.products[productIdx]);
@@ -53,12 +47,10 @@ export const getMediaName = (m: FareMedia): string => m.fareMediaName ?? m.fareM
 export const deduplicate = <T>(xs: T[], key: (x: T) => unknown = (x) => x): T[] =>
 	xs.filter((x, i) => xs.findIndex((y) => key(y) === key(x)) === i);
 
-export const getFareLegAgencies = (it: Itinerary, feedFaresIndex: number): string[] => {
-	const agencies: string[] = [];
-	for (const leg of it.legs) {
-		if (leg.feedFaresIndex === feedFaresIndex && leg.effectiveFareLegIndex !== undefined) {
-			agencies[leg.effectiveFareLegIndex] ||= getLegAgency(leg);
-		}
-	}
-	return agencies;
-};
+export const getFeedFaresAgencies = (it: Itinerary, feedFaresIndex: number): string[] =>
+	deduplicate(
+		it.legs
+			.filter((l) => l.feedFaresIndex === feedFaresIndex)
+			.map(getLegAgency)
+			.filter((x) => x)
+	);
