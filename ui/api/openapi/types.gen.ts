@@ -1495,7 +1495,7 @@ export type Leg = {
     /**
      * Position of the effective fare leg this itinerary leg belongs to within its feed fares:
      * index into `fareLegProducts` of each `FareProfile` of the feed fares.
-     * Consecutive itinerary legs joined by a fare leg join rule or interlined with each other
+     * Consecutive itinerary legs that are priced as one (e.g. interlined legs)
      * belong to the same effective fare leg.
      *
      */
@@ -1593,14 +1593,14 @@ export type FareMedia = {
 };
 
 /**
- * One record of GTFS `fare_products.txt`: the fare product `id` for one rider category
+ * A product that can be bought (e.g. a single ticket or a pass) for one rider category
  * and fare media, with its price.
  *
  */
 export type FareProduct = {
     /**
-     * The GTFS `fare_product_id`. Products with the same id are records of the same
-     * GTFS fare product for different rider categories or fare media.
+     * Identifier of the product in the source data (e.g. GTFS `fare_product_id`).
+     * Products with the same id are the same product for different rider categories or fare media.
      *
      */
     id: string;
@@ -1625,9 +1625,9 @@ export type FareProduct = {
  */
 export type FareLegProducts = {
     /**
-     * The products bought at this effective fare leg, as indices into `FeedFares.products`:
-     * the transfer product (for an AB transfer, `fare_transfer_type=2`, at the first leg of the
-     * fare transfer, otherwise at the leg the change leads into), then the leg's own product.
+     * The products bought at this effective fare leg, as indices into `FeedFares.products`.
+     * A product that also covers following effective fare legs (e.g. a transfer product)
+     * is listed only at the leg where it is bought.
      * Empty if nothing is bought here: the leg is covered by products bought at previous legs
      * or has no product for this profile (see `unpriced`).
      *
@@ -1663,8 +1663,7 @@ export type FareProfile = {
      */
     media?: FareMedia;
     /**
-     * Price of the cheapest products for this profile, with its cheapest split into fare transfers
-     * (legs of the option's feed only).
+     * Sum of the `picked` products of all effective fare legs of these feed fares.
      * Not set if the products use different currencies.
      *
      */
@@ -1677,8 +1676,11 @@ export type FareProfile = {
      */
     currency?: string;
     /**
-     * The products included in `totalAmount`, one entry per effective fare leg of the feed fares
-     * (index: `Leg.effectiveFareLegIndex`).
+     * One entry per effective fare leg of the feed fares (index: `Leg.effectiveFareLegIndex`):
+     * the products applicable to this leg for this profile, split into `picked`
+     * (included in `totalAmount`) and `alternatives` (not included).
+     * A product that covers several effective fare legs is listed only at the leg where it is bought;
+     * the legs it covers have empty lists.
      *
      */
     fareLegProducts: Array<FareLegProducts>;
@@ -1692,8 +1694,8 @@ export type FareProfile = {
  */
 export type FeedFares = {
     /**
-     * One entry per (rider category, fare media) profile, each with its price and products
-     * for its cheapest split of the journey into fare transfers.
+     * One entry per (rider category, fare media) profile, each with the cheapest products
+     * for this profile.
      * The first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
      *
      */
@@ -1872,7 +1874,7 @@ export type Itinerary = {
     legs: Array<Leg>;
     /**
      * Experimental (format might change). Fare information, one entry per run of consecutive
-     * transit legs from the same GTFS feed with fare data, in the order of the legs.
+     * transit legs from the same feed with fare data, in the order of the legs.
      *
      */
     feedFares?: Array<FeedFares>;
