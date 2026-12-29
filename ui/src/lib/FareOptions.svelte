@@ -1,15 +1,61 @@
 <script lang="ts">
 	import { ExternalLink } from '@lucide/svelte';
+	import type { FareMedia, FareProfile, FeedFares } from '@motis-project/motis-client';
 	import * as Select from '$lib/components/ui/select';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
-	import { formatList, formatPrice, getMediaName } from '$lib/fares';
+	import {
+		deduplicate,
+		formatPrice,
+		formatSums,
+		getMediaName,
+		getProducts,
+		hasLegsWithoutFares
+	} from '$lib/fares';
 	import type { FareOptionsBlock, FareSelection } from '$lib/fareSelection.svelte';
-	import { t } from '$lib/i18n/translation';
+	import { language, t } from '$lib/i18n/translation';
 
 	const { fareSelection }: { fareSelection: FareSelection } = $props();
 
+	const formatFeedFaresAgencies = (feedFaresIndex: number): string =>
+		new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(
+			deduplicate(
+				fareSelection.itinerary.legs
+					.filter((l) => l.feedFaresIndex === feedFaresIndex)
+					.map((l) => l.agencyName ?? l.routeShortName ?? '')
+					.filter((x) => x)
+			)
+		);
+
+	const getAdditionalMedia = (feedFares: FeedFares, profile: FareProfile): FareMedia[] => {
+		const profileMedia = profile.media;
+		if (!profileMedia) {
+			return [];
+		}
+		return deduplicate(
+			getProducts(
+				feedFares,
+				profile.fareLegProducts.flatMap((fareLeg) => fareLeg.picked)
+			)
+				.flatMap((p) => (p.media ? [p.media] : []))
+				.filter((m) => getMediaName(m) !== getMediaName(profileMedia)),
+			getMediaName
+		);
+	};
+
 	const blocks = $derived(fareSelection.blocks);
-	const total = $derived(fareSelection.total);
+
+	const total = $derived.by((): { sum: string; isPartial: boolean } | undefined => {
+		const hasLegsWithoutFareData = hasLegsWithoutFares(fareSelection.itinerary);
+		const sum = formatSums(fareSelection.selectedFareRows.filter((r) => r !== undefined));
+		if (sum === undefined || (blocks.length < 2 && !hasLegsWithoutFareData)) {
+			return undefined;
+		}
+		return {
+			sum,
+			isPartial:
+				hasLegsWithoutFareData || fareSelection.selectedFareRows.some((r) => r?.isPartial ?? true)
+		};
+	});
 </script>
 
 {#snippet price(amount: string, isBold: boolean, isPartial: boolean)}
@@ -22,27 +68,30 @@
 {/snippet}
 
 {#snippet riderCategorySelect(block: FareOptionsBlock, blockIndex: number)}
-	{#if block.riderCategoryNames.length > 1}
+	{#if block.riderCategories.length > 1}
+		{@const eligibilityUrl = block.riderCategories.find(
+			(c) => c.riderCategoryName === block.riderCategoryName
+		)?.eligibilityUrl}
 		<span class="flex min-w-0 items-center gap-1 text-sm">
 			<span class="text-muted-foreground">{t.faresFor}</span>
 			<Select.Root
 				type="single"
 				value={block.riderCategoryName}
 				onValueChange={(v) => fareSelection.setRiderCategoryName(blockIndex, v)}
-				items={block.riderCategoryNames.map((c) => ({ value: c, label: c }))}
+				items={block.riderCategories.map(({ riderCategoryName: c }) => ({ value: c, label: c }))}
 			>
 				<Select.Trigger class="h-auto w-auto min-w-0 gap-1 border-0 px-1 py-0 shadow-none">
 					<span class="truncate">{block.riderCategoryName}</span>
 				</Select.Trigger>
 				<Select.Content align="end">
-					{#each block.riderCategoryNames as c (c)}
+					{#each block.riderCategories as { riderCategoryName: c } (c)}
 						<Select.Item value={c} label={c}>{c}</Select.Item>
 					{/each}
 				</Select.Content>
 			</Select.Root>
-			{#if block.eligibilityUrl}
+			{#if eligibilityUrl}
 				<a
-					href={block.eligibilityUrl}
+					href={eligibilityUrl}
 					target="_blank"
 					rel="noopener noreferrer"
 					class="shrink-0 text-muted-foreground"
@@ -67,11 +116,12 @@
 		<div class="flex flex-col gap-4">
 			{#each blocks as block, blockIndex (blockIndex)}
 				{#if block.fareRows.length > 0}
+					{@const agencies = formatFeedFaresAgencies(blockIndex)}
 					<div class="flex flex-col gap-1">
 						{#if blocks.length > 1}
 							<div class="flex items-center justify-between gap-4 px-1">
 								<span class="min-w-0 truncate text-sm font-medium">
-									{formatList(block.agencies)}
+									{agencies}
 								</span>
 								{@render riderCategorySelect(block, blockIndex)}
 							</div>
@@ -89,9 +139,9 @@
 										{#if fareRow.profile.media}
 											<FareMediaLabel media={fareRow.profile.media} />
 										{:else}
-											{formatList(block.agencies)}
+											{agencies}
 										{/if}
-										{#each fareRow.additionalMedia as m (getMediaName(m))}
+										{#each getAdditionalMedia(fareSelection.feedFares[blockIndex], fareRow.profile) as m (getMediaName(m))}
 											<span class="inline-flex items-center gap-2">
 												+ <FareMediaLabel media={m} />
 											</span>

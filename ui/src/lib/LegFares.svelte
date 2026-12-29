@@ -2,7 +2,7 @@
 	import { ChevronDown, ChevronUp } from '@lucide/svelte';
 	import type { FareMedia, FareProduct, Leg } from '@motis-project/motis-client';
 	import FareMediaLabel from '$lib/FareMediaLabel.svelte';
-	import { formatAmount, formatPrice } from '$lib/fares';
+	import { formatAmount, formatPrice, getProducts } from '$lib/fares';
 	import type { FareSelection } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
 
@@ -10,7 +10,30 @@
 
 	let expanded = $state(false);
 
-	const tickets = $derived(fareSelection.getLegTickets(leg));
+	const tickets = $derived.by(() => {
+		const { feedFaresIndex, effectiveFareLegIndex } = leg;
+		if (feedFaresIndex === undefined || effectiveFareLegIndex === undefined) {
+			return undefined;
+		}
+		const feedFares = fareSelection.feedFares[feedFaresIndex];
+		const profile = fareSelection.selectedFareRows[feedFaresIndex]?.profile;
+		if (feedFares === undefined || profile === undefined) {
+			return undefined;
+		}
+		// This leg and the previous transit leg are the same effective fare leg
+		// (joined by a leg join rule, or interlined with the previous leg).
+		const firstLegOfFareLeg = fareSelection.itinerary.legs.find(
+			(l) =>
+				l.feedFaresIndex === feedFaresIndex && l.effectiveFareLegIndex === effectiveFareLegIndex
+		);
+		const { picked, alternatives, unpriced } = profile.fareLegProducts[effectiveFareLegIndex];
+		const isJoinedWithPreviousLeg = firstLegOfFareLeg !== leg;
+		return {
+			products: isJoinedWithPreviousLeg ? [] : getProducts(feedFares, picked),
+			alternativeProducts: isJoinedWithPreviousLeg ? [] : getProducts(feedFares, alternatives),
+			isIncludedInTicket: !unpriced && (isJoinedWithPreviousLeg || picked.length === 0)
+		};
+	});
 
 	const getMoreLabel = (alternativeProducts: FareProduct[]) => {
 		const cheapest = alternativeProducts[0];
