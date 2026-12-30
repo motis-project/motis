@@ -4,8 +4,8 @@
   commit=64e0e045390a458baa02e4478facc41f2f8a5980
 [boost]
   url=git@github.com:motis-project/boost.git
-  branch=boost-1.89.0
-  commit=b050b3988ba25ea7757462d26a38d225bfe20f75
+  branch=boost-1.93.0
+  commit=61a9d3fa34bf9bd1144c3dcf1bba934faab22d4f
 [cista]
   url=git@github.com:felixguendling/cista.git
   branch=master
@@ -33,7 +33,7 @@
 [net]
   url=git@github.com:motis-project/net.git
   branch=master
-  commit=8991c8e9ddf85b9165bbb2016de069beff833c63
+  commit=4f3191242acb92fd0cdbb96975f4428c8bf4b3ce
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master

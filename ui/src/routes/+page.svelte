@@ -45,6 +45,7 @@
 	import * as maplibregl from 'maplibre-gl';
 	import { browser } from '$app/environment';
 	import { getUrlArray, onClickStop, onClickTrip, pushStateWithQueryString } from '$lib/utils';
+	import { safeUrl } from '$lib/safeUrl';
 	import Debug from '$lib/Debug.svelte';
 	import Marker from '$lib/map/Marker.svelte';
 	import Popup from '$lib/map/Popup.svelte';
@@ -1428,7 +1429,7 @@
 						| <a href="https://mapterhorn.com/attribution" target="_blank">Mapterhorn</a>
 					{/if}
 					{#if dataAttributionLink}
-						| <a href={dataAttributionLink} target="_blank">{t.timetableSources}</a>
+						| <a href={safeUrl(dataAttributionLink)} target="_blank">{t.timetableSources}</a>
 					{/if}
 				</div>
 			</div>

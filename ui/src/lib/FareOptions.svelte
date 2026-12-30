@@ -13,6 +13,7 @@
 	} from '$lib/fares';
 	import type { FareSelection } from '$lib/fareSelection.svelte';
 	import { t } from '$lib/i18n/translation';
+	import { safeUrl } from '$lib/safeUrl';
 
 	const { fareSelection }: { fareSelection: FareSelection } = $props();
 
@@ -89,7 +90,7 @@
 			</Select.Root>
 			{#if eligibilityUrl}
 				<a
-					href={eligibilityUrl}
+					href={safeUrl(eligibilityUrl)}
 					target="_blank"
 					rel="noopener noreferrer"
 					class="shrink-0 text-muted-foreground"

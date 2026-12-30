@@ -264,6 +264,7 @@ data::data(std::filesystem::path p, config const& c)
 
       if (!init_bodies.empty()) {
         tt.wait();
+        matches.wait();
         auto new_rtt = std::make_unique<n::rt_timetable>(
             n::rt::create_rt_timetable(*tt_, rt_->rtt_->base_day_));
         rt_->e_ = update_elevators(c, *this, init_bodies, *new_rtt);

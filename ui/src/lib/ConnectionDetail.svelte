@@ -26,6 +26,7 @@
 	import { language, t } from '$lib/i18n/translation';
 	import { isRealtime, onClickStop, onClickTrip } from '$lib/utils';
 	import { normalizedContains } from '$lib/normalizedContains';
+	import { safeUrl } from '$lib/safeUrl';
 	import { formatDate, formatTime } from './toDateTime';
 	import { getModeLabel } from './map/getModeLabel';
 	import { pushState } from '$app/navigation';
@@ -228,7 +229,9 @@
 		{#if l.rental && l.rental.systemName}
 			<span class="ml-6">
 				{t.sharingProvider}:
-				<a href={l.rental.url} target="_blank" class="hover:underline">{l.rental.systemName}</a>
+				<a href={safeUrl(l.rental.url)} target="_blank" class="hover:underline">
+					{l.rental.systemName}
+				</a>
 			</span>
 		{/if}
 		{#if l.rental?.returnConstraint == 'ROUNDTRIP_STATION'}
@@ -238,7 +241,12 @@
 		{/if}
 		{#if l.rental?.rentalUriWeb}
 			<span class="ml-6">
-				<Button class="font-bold" variant="outline" href={l.rental.rentalUriWeb} target="_blank">
+				<Button
+					class="font-bold"
+					variant="outline"
+					href={safeUrl(l.rental.rentalUriWeb)}
+					target="_blank"
+				>
 					{t.rent}
 				</Button>
 			</span>
@@ -404,7 +412,7 @@
 						{#if l.routeUrl}
 							<Button
 								variant="secondary"
-								href={l.routeUrl}
+								href={safeUrl(l.routeUrl)}
 								target="_blank"
 								class="overflow-hidden text-ellipsis whitespace-nowrap px-4 inline-block"
 							>
@@ -415,7 +423,7 @@
 						{#if (l.ticketUrls && l.ticketUrls.web) || l.agencyFareUrl}
 							<Button
 								variant="secondary"
-								href={(l.ticketUrls && l.ticketUrls.web) || l.agencyFareUrl}
+								href={safeUrl((l.ticketUrls && l.ticketUrls.web) || l.agencyFareUrl)}
 								target="_blank"
 								class="overflow-hidden text-ellipsis whitespace-nowrap px-4 inline-block"
 							>
@@ -426,7 +434,7 @@
 						{#if l.agencyUrl && l.agencyName}
 							<Button
 								variant="secondary"
-								href={l.agencyUrl}
+								href={safeUrl(l.agencyUrl)}
 								target="_blank"
 								class="overflow-hidden text-ellipsis whitespace-nowrap px-4 inline-block"
 							>

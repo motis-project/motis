@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Copy } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
+	import { safeUrl } from '$lib/safeUrl';
 	import { formFactorAssets, propulsionTypes, returnConstraints } from './assets';
 
 	let {
@@ -57,7 +58,7 @@
 		{t.sharingProvider}:
 		{#if provider.url}
 			<a
-				href={provider.url}
+				href={safeUrl(provider.url)}
 				target="_blank"
 				class="text-blue-600 dark:text-blue-300 hover:underline"
 			>
@@ -81,7 +82,12 @@
 		</div>
 	{/if}
 	{#if showActions && vehicle.rentalUriWeb}
-		<Button class="font-bold" variant="outline" href={vehicle.rentalUriWeb} target="_blank">
+		<Button
+			class="font-bold"
+			variant="outline"
+			href={safeUrl(vehicle.rentalUriWeb)}
+			target="_blank"
+		>
 			{t.rent}
 		</Button>
 	{/if}

@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Copy } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
+	import { safeUrl } from '$lib/safeUrl';
 	import type { RentalZoneFeature } from './zone-types';
 
 	let {
@@ -78,7 +79,7 @@
 		<div>
 			{t.sharingProvider}: {#if provider.url}
 				<a
-					href={provider.url}
+					href={safeUrl(provider.url)}
 					target="_blank"
 					class="text-blue-600 dark:text-blue-300 hover:underline"
 				>

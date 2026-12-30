@@ -8,6 +8,7 @@
 	import { Copy, type Icon as IconType } from '@lucide/svelte';
 	import { formFactorAssets, propulsionTypes, returnConstraints } from '$lib/map/rentals/assets';
 	import { t } from '$lib/i18n/translation';
+	import { safeUrl } from '$lib/safeUrl';
 
 	let {
 		provider,
@@ -85,7 +86,7 @@
 		<div>
 			{t.sharingProvider}: {#if provider.url}
 				<a
-					href={provider.url}
+					href={safeUrl(provider.url)}
 					target="_blank"
 					class="text-blue-600 dark:text-blue-300 hover:underline"
 				>
@@ -149,7 +150,12 @@
 		</table>
 	{/if}
 	{#if showActions && station.rentalUriWeb}
-		<Button class="font-bold" variant="outline" href={station.rentalUriWeb} target="_blank">
+		<Button
+			class="font-bold"
+			variant="outline"
+			href={safeUrl(station.rentalUriWeb)}
+			target="_blank"
+		>
 			{t.rent}
 		</Button>
 	{/if}
