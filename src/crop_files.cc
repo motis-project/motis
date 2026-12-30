@@ -78,13 +78,9 @@ void emit_crop_metadata_and_geocoding(
       index->build_ngram_index();
     }
   }
-  auto const emit_serialized = [&](char const* name, auto const& value) {
-    auto const bytes = serialize_extract(value);
-    emit(name, {reinterpret_cast<char const*>(bytes.data()), bytes.size()});
-  };
   emit("meta/tt.json", to_str(meta_t{n_version()}));
-  emit_serialized("adr/t_ext.bin", *index);
-  emit_serialized("adr/location_extra_place.bin", mapping);
+  emit_serialized("adr/t_ext.bin", *index, emit);
+  emit_serialized("adr/location_extra_place.bin", mapping, emit);
   emit("meta/adr.json", to_str(meta_t{adr_version()}));
   emit("meta/adr_extend.json",
        to_str(meta_t{adr_version(), adr_ext_version()}));

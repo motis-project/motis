@@ -1,10 +1,11 @@
 # Regional timetable extracts
 
-This page explains how to crop an imported timetable to one or more regions, i.e. to provide a timetable for offline routing.
+MOTIS can crop an imported timetable to one or more regions for offline routing.
 
 An extract contains static timetable and forward geocoding data. It does not include street routing, tiles, reverse geocoding, trip shapes, or real-time data.
 
-**Important**: The output can only be read by the **exact same MOTIS build** that created it. `tt.bin` is not a stable interchange format.
+> [!IMPORTANT]
+> Use the same MOTIS build to create and read the extract. The `tt.bin` format is not stable and can change between builds.
 
 ## Command line
 
@@ -22,10 +23,10 @@ The output directory contains `tt.bin`, `tags.bin`, forward geocoding data, and 
 
 ## HTTP API
 
-Running an API server provides the same extract at `GET /api/v1/extract`:
+Use `GET /api/v1/extract` to download a regional timetable from a MOTIS API server.
 
 ```sh
-curl -o regional.zip 'http://localhost:8080/api/v1/extract?min=43.45,-80.13&max=43.65,-80.35'
+curl -o regional.zip 'http://localhost:8080/api/v1/extract?min=43.45,-80.13&max=43.65,-80.35&format=zip'
 ```
 
 See the `extract` operation in the [OpenAPI specification](../openapi.yaml) for all parameters and response formats.
@@ -44,10 +45,9 @@ timetable:
 geocoding: true  # only if the extract includes geocoding data
 ```
 
-MOTIS requires at least one named entry under `timetable.datasets`. Here,
-`regional` is the dataset name. Leave `path` empty: it points to the source
-feed during import, but the server loads `tt.bin` directly from the extract
-directory.
+MOTIS requires at least one entry under `timetable.datasets`. You can leave
+`path` empty because the server loads the timetable directly from `tt.bin`
+in the extract directory. In this example, `regional` is the dataset name.
 
 Start the server with the extract as its data directory:
 
@@ -58,4 +58,4 @@ Start the server with the extract as its data directory:
 ## Crop behaviour and limitations
 
 - Trips keep all stops between their first and last stop in the boxes, even if an intermediate stop is outside the boxes.
-- GTFS Flex areas and fare leg join rules are dropped, even if they are present in the source timetable (the dev who implements this could be you!).
+- The extract omits GTFS Flex areas and fare leg join rules, even if they exist in the source timetable (the dev who implements this could be you!).

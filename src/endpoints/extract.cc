@@ -94,9 +94,7 @@ std::string make_zip(nigiri::timetable const& tt,
                 "cannot add {} to extract ZIP", name);
   };
   add("tt.bin", tt_bytes);
-  auto const tag_bytes = serialize_extract(crop_tags(tags, tt));
-  add("tags.bin",
-      {reinterpret_cast<char const*>(tag_bytes.data()), tag_bytes.size()});
+  emit_serialized("tags.bin", crop_tags(tags, tt), add);
   emit_crop_metadata_and_geocoding(tt, std::nullopt, add);
   auto* raw = static_cast<void*>(nullptr);
   auto size = std::size_t{0};
