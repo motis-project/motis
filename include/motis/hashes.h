@@ -17,16 +17,16 @@ meta_t join_meta(auto&&... maps) {
 }
 
 constexpr auto const osr_version = []() {
-  return meta_entry_t{"osr_bin_ver", 44U};
+  return meta_entry_t{"osr_bin_ver", 45U};
 };
 constexpr auto const adr_version = []() {
-  return meta_entry_t{"adr_bin_ver", 17U};
+  return meta_entry_t{"adr_bin_ver", 18U};
 };
 constexpr auto const adr_ext_version = []() {
   return meta_entry_t{"adr_ext_bin_ver", 7U};
 };
 constexpr auto const n_version = []() {
-  return meta_entry_t{"nigiri_bin_ver", 44U};
+  return meta_entry_t{"nigiri_bin_ver", 45U};
 };
 constexpr auto const matches_version = []() {
   return meta_entry_t{"matches_bin_ver", 7U};
@@ -38,7 +38,7 @@ constexpr auto const osr_footpath_version = []() {
   return meta_entry_t{"osr_footpath_bin_ver", 6U};
 };
 constexpr auto const routed_shapes_version = []() {
-  return meta_entry_t{"routed_shapes_ver", 11U};
+  return meta_entry_t{"routed_shapes_ver", 12U};
 };
 
 std::string to_str(meta_t const&);
