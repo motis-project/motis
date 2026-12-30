@@ -47,6 +47,7 @@
 		arriveBy,
 		mode: modes,
 		exactRadius: exactRadius ? true : undefined,
+		radius: exactRadius ? 1 : undefined,
 		n: 10,
 		language: [language]
 	});
