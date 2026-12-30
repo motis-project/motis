@@ -220,7 +220,7 @@ std::optional<std::vector<api::Alert>> get_alerts(
 }
 
 struct parent_name_hash {
-  bool operator()(n::location_idx_t const l) const {
+  cista::hash_t operator()(n::location_idx_t const l) const {
     return cista::hash(tt_->get_default_name(tt_->locations_.get_root_idx(l)));
   }
   n::timetable const* tt_{nullptr};
