@@ -1,23 +1,23 @@
 [adr]
   url=git@github.com:triptix-tech/adr.git
   branch=master
-  commit=2c89c3ac6e3f58d31449932867b5854d5c2b5280
+  commit=64e0e045390a458baa02e4478facc41f2f8a5980
 [boost]
   url=git@github.com:motis-project/boost.git
-  branch=boost-1.89.0
-  commit=b050b3988ba25ea7757462d26a38d225bfe20f75
+  branch=boost-1.93.0
+  commit=61a9d3fa34bf9bd1144c3dcf1bba934faab22d4f
 [cista]
   url=git@github.com:felixguendling/cista.git
   branch=master
-  commit=9f68d847d8f36f0b88c37b63b1976c1588db2f1d
+  commit=b42da7b39f1a1afdaf2beb584691ec2d4a45b951
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
-  commit=bd0617a60da58ed0637b8845fb0db0c150d2003b
+  commit=cd55f34f934be1c68b13ae24e02155c10f059bc9
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
-  commit=22410d4b1a73d7b1841837264c9632ddcbe5dbf6
+  commit=c8f445ae5ef43bf638d419c6a96c76320a596226
 [googletest]
   url=git@github.com:motis-project/googletest.git
   branch=master
@@ -33,15 +33,15 @@
 [net]
   url=git@github.com:motis-project/net.git
   branch=master
-  commit=081d58301463e2a144146d5c9364574a2d32054c
+  commit=4f3191242acb92fd0cdbb96975f4428c8bf4b3ce
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=4e9650d6b149cd857a981c23518759ad10e89d4a
+  commit=cd5113036956897edc7142d76bd78bfa0bc0d167
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
-  commit=3c162a21ccb37f167574750a6be7d7c339c93afe
+  commit=005b47c01804c3b53bf31f35db6232e7c814fdf0
 [opentelemetry-cpp]
   url=git@github.com:motis-project/opentelemetry-cpp.git
   branch=main
@@ -49,7 +49,7 @@
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=master
-  commit=4bc8b62e8cdc816c15010058674d4ec239475919
+  commit=d0ddc0889465f6bd6506f7596d25da96eb4a1f17
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master
@@ -61,11 +61,11 @@
 [tg]
   url=git@github.com:triptix-tech/tg.git
   branch=main
-  commit=20c0f298b8ce58de29a790290f44dca7c4ecc364
+  commit=bb7f74e8a0f4c1545f37f11e7c198f32f8d0126a
 [tiles]
   url=git@github.com:motis-project/tiles.git
   branch=master
-  commit=89852ee034599e3b679773c2dd86300319f97b75
+  commit=4559d0247334d44b48e0d615202e7c1a4e91107a
 [unordered_dense]
   url=git@github.com:motis-project/unordered_dense.git
   branch=main
@@ -73,4 +73,8 @@
 [utl]
   url=git@github.com:motis-project/utl.git
   branch=master
-  commit=d61ed1258dd43f4b81bf8608ef267b626a405f55
+  commit=5a4b48a2ebc07088cd7874cc574648a034945ed3
+[glaze]
+  url=git@github.com:motis-project/glaze.git
+  branch=main
+  commit=76e1c728ebc679a006aecd2a2a9dcf304fe40bb7

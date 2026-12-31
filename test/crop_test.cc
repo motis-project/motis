@@ -94,6 +94,9 @@ overnight,24:20:00,24:20:00,D,40
 overnight,24:30:00,24:30:00,E,50
 outside,08:00:00,08:00:00,X,1
 outside,08:10:00,08:10:00,Y,2
+# fare_products.txt
+fare_product_id,fare_product_name,amount,currency
+single,Single ride,2.50,CAD
 )");
   return n::loader::load(feed, {2019_y / May / 1, 2019_y / May / 6});
 }
@@ -196,8 +199,8 @@ auto search_journeys(n::timetable const& tt,
                      std::vector<std::string_view> via_stops = {}) {
   auto q = nr::query{};
   q.start_time_ = n::interval{time, time + 2h};
-  q.start_.emplace_back(find(tt, from).value(), n::duration_t{0}, 0U);
-  q.destination_.emplace_back(find(tt, to).value(), n::duration_t{0}, 0U);
+  q.start_.add({find(tt, from).value(), n::duration_t{0}, 0U});
+  q.destination_.add({find(tt, to).value(), n::duration_t{0}, 0U});
   for (auto const via : via_stops) {
     q.via_stops_.emplace_back(find(tt, via).value(), n::duration_t{0});
   }
@@ -477,6 +480,10 @@ TEST(crop, drops_unreferenced_feed_metadata) {
     EXPECT_FALSE(text.contains(s)) << s;
   }
   EXPECT_EQ(tt.get_provider_idx("far", src), n::provider_idx_t::invalid());
+  auto const& products = tt.fares_.at(src).fare_products_;
+  ASSERT_EQ(products.size(), 1U);
+  ASSERT_EQ(products.front().size(), 1U);
+  EXPECT_EQ(tt.strings_.get(products.front().front().price_.currency_), "CAD");
   EXPECT_EQ(tt.route_ids_[src].ids_.size(), 1U);
   ASSERT_FALSE(tt.trip_id_to_idx_.empty());
   for (auto const t : tt.trip_id_to_idx_) {

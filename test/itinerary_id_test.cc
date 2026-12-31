@@ -105,8 +105,9 @@ api::RefreshItineraryPostBody make_refresh_itinerary_post_body(
       .mode_ = leg.mode_,
       .scheduled_ = leg.scheduled_,
   });
-  return boost::json::value_to<api::RefreshItineraryPostBody>(
-      boost::json::value_from(body));
+  auto x = api::RefreshItineraryPostBody{};
+  from_json(to_json(body), x);
+  return x;
 }
 
 constexpr auto kSimpleGtfsTemplate = R"(
@@ -1351,7 +1352,7 @@ api::Itinerary refresh_id(data& d, std::string const& id) {
 
 // The refreshed leg is exactly what the id encodes (not re-routed / dummy).
 void expect_as_encoded(motis::LegId const& expected, api::Leg const& l) {
-  EXPECT_EQ(expected.mode(), boost::json::value_from(l.mode_).as_string());
+  EXPECT_EQ(expected.mode(), to_str(l.mode_));
   EXPECT_FALSE(l.cancelled_.value_or(false));
   EXPECT_FALSE(l.alerts_.has_value());
   EXPECT_FALSE(l.tripId_.has_value());
@@ -2528,7 +2529,7 @@ TEST(motis, itinerary_id_refresh_offset_waits_for_elevator) {
 
   auto new_rtt = std::make_unique<nigiri::rt_timetable>(
       nigiri::rt_timetable{*d.rt_->rtt_});
-  d.rt_->e_ = update_elevators(d.config_, d, kElevatorsBlocked, *new_rtt);
+  d.rt_->e_ = update_elevators(d.config_, d, {kElevatorsBlocked}, *new_rtt);
   finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
@@ -2590,7 +2591,7 @@ TEST(motis, itinerary_id_refresh_transfer_blocked_by_elevator) {
   // Block the FFM-HBF Gleis 101/102 elevator.
   auto new_rtt = std::make_unique<nigiri::rt_timetable>(
       nigiri::rt_timetable{*d.rt_->rtt_});
-  d.rt_->e_ = update_elevators(d.config_, d, kElevatorsBlocked, *new_rtt);
+  d.rt_->e_ = update_elevators(d.config_, d, {kElevatorsBlocked}, *new_rtt);
   finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
@@ -2640,12 +2641,12 @@ TEST(motis, itinerary_id_refresh_access_before_elevator_outage) {
 
   auto new_rtt = std::make_unique<nigiri::rt_timetable>(
       nigiri::rt_timetable{*d.rt_->rtt_});
-  d.rt_->e_ = update_elevators(d.config_, d, R"__([
+  d.rt_->e_ = update_elevators(d.config_, d, {R"__([
   {"description":"DA HBF Gleis 9/10","equipmentnumber":910,
    "geocoordX":8.6293117,"geocoordY":49.8725263,"state":"INACTIVE",
    "type":"ELEVATOR",
    "outOfService":[["2019-04-30T22:20:00Z","2019-04-30T22:33:00Z"]]}
-])__",
+])__"},
                                *new_rtt);
   finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
@@ -2709,7 +2710,7 @@ TEST(motis, itinerary_id_refresh_transfer_after_elevator_outage) {
   auto new_rtt = std::make_unique<nigiri::rt_timetable>(
       nigiri::rt_timetable{*d.rt_->rtt_});
   d.rt_->e_ =
-      update_elevators(d.config_, d, kElevatorsFfmShortOutage, *new_rtt);
+      update_elevators(d.config_, d, {kElevatorsFfmShortOutage}, *new_rtt);
   finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 
@@ -3153,7 +3154,8 @@ TEST(motis, itinerary_id_refresh_first_mile_td_anchor) {
   // cancelled.
   auto new_rtt = std::make_unique<nigiri::rt_timetable>(
       nigiri::rt_timetable{*d.rt_->rtt_});
-  d.rt_->e_ = update_elevators(d.config_, d, kElevatorsDaShortOutage, *new_rtt);
+  d.rt_->e_ =
+      update_elevators(d.config_, d, {kElevatorsDaShortOutage}, *new_rtt);
   finalize_rtt(d.config_, *d.tt_, *new_rtt);
   d.rt_->rtt_ = std::move(new_rtt);
 

@@ -120,6 +120,7 @@ See its [README](https://github.com/motis-project/pkg/blob/master/README.md) for
 
 - [Advanced Setups](docs/setup.md)
 - [Regional Timetable Extracts](docs/regional-extracts.md)
+- [Running MOTIS with Docker](docs/docker.md)
 
 ## Contributing
 

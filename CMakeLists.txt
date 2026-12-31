@@ -155,6 +155,7 @@ target_link_libraries(motislib PUBLIC
     reflectcpp
     web-server
     tiles
+    tiles-import-library
     ssl
     crypto
     tg
@@ -163,7 +164,6 @@ target_link_libraries(motislib PUBLIC
     web-server
     prometheus-cpp::core
     opentelemetry_trace
-    opentelemetry_exporter_otlp_http
     lmdb
     Boost::stacktrace
     "$<${_MOTIS_STACKTRACE_ON}:Boost::stacktrace_from_exception>"
@@ -186,7 +186,6 @@ set_source_files_properties(exe/main.cc PROPERTIES COMPILE_DEFINITIONS MOTIS_VER
 target_link_libraries(motis
     motislib
     ianatzdb-res
-    tiles_server_res-res
     address_formatting_res-res
 )
 
@@ -213,9 +212,6 @@ target_link_libraries(motis-test
 target_compile_options(motis-test PRIVATE ${motis-compile-options})
 
 # --- TILES ---
-set_property(
-    TARGET motis tiles tiles-import-library
-    APPEND PROPERTY COMPILE_DEFINITIONS TILES_GLOBAL_PROGRESS_TRACKER=1)
 file (CREATE_LINK ${CMAKE_SOURCE_DIR}/deps/tiles/profile ${CMAKE_BINARY_DIR}/tiles-profiles SYMBOLIC)
 
 # --- MIMALLOC ---

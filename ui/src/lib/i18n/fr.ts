@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Billet',
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticketOptions: 'Options de billet',
 	includedInTicket: 'Inclus dans le billet',
+	faresFor: 'pour',
+	eligibility: "Conditions d'éligibilité",
+	moreTickets: '{n} billets de plus, de {min} à {max}',
+	oneMoreTicket: '1 billet de plus, {min}',
+	showFewerTickets: 'Afficher moins de billets',
+	free: 'Gratuit',
+	partialPrice: 'prix partiel',
+	fareTotal: 'Total',
 	journeyDetails: 'Détails du voyage',
 	refreshItinerary: 'Actualiser le voyage',
 	walk: 'À pied',
@@ -149,10 +161,9 @@ const translations: Translations = {
 		HIGH: 'Grands détours'
 	},
 	minimize: {
-		title: 'Minimiser',
-		nonTransitTime: 'Trajets par vos propres moyens',
-		modeSwitches: 'Changements de mode',
-		useOf: 'Utilisation de',
+		nonTransitTime: 'Minimiser la marche, le vélo, etc.',
+		modeSwitches: 'Minimiser les changements de mode',
+		avoidModes: 'Éviter si possible',
 		noModes: 'aucun mode'
 	},
 	isochronesOpacity: 'Opacité des isochrones',
@@ -160,7 +171,8 @@ const translations: Translations = {
 		title: 'Isochrones',
 		styling: 'Style de l’isochrone',
 		noData: 'Pas de données',
-		requestFailed: 'La requête a échoué'
+		requestFailed: 'La requête a échoué',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Valable du',

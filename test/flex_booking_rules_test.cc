@@ -252,7 +252,8 @@ TEST(motis, flex_booking_rules_dst) {
   auto const routing = utl::init_from<ep::routing>(d).value();
 
   // Deadline: 17:00 local time on the day before the day of travel.
-  // CEST = UTC+2 until 2019-10-27 03:00, then CET = UTC+1.
+  // CEST = UTC+2 until 2019-10-27 03:00, then CET = UTC+1. Travel at 08:00
+  // UTC (10:00 CEST / 09:00 CET) lies inside the 08:30-18:00 window.
   for (auto const& [travel, deadline] :
        {std::pair{sys_days{2019_y / October / 26},
                   sys_days{2019_y / October / 25} + 15h},
@@ -262,7 +263,7 @@ TEST(motis, flex_booking_rules_dst) {
                   sys_days{2019_y / October / 27} + 16h},
         std::pair{sys_days{2019_y / October / 29},
                   sys_days{2019_y / October / 28} + 16h}}) {
-    auto const res = route_a_to_b(routing, travel + 7h);
+    auto const res = route_a_to_b(routing, travel + 8h);
     auto const* leg = get_flex_leg(res, "lg_1");
     ASSERT_NE(nullptr, leg) << travel;
     ASSERT_TRUE(leg->from_.pickupBookingRule_.has_value()) << travel;

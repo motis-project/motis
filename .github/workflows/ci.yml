@@ -38,7 +38,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 10
+          version: 12
 
       - name: Install Dependencies
         working-directory: ui
@@ -61,6 +61,14 @@ jobs:
       - name: Svelte Check
         working-directory: ui
         run: pnpm run check
+
+      - name: Install Playwright browsers
+        working-directory: ui
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Integration Tests
+        working-directory: ui
+        run: pnpm exec playwright test
 
   formatting:
     runs-on: ubuntu-latest
@@ -105,7 +113,7 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v6
         with:
-          version: 10
+          version: 12
           dest: "~/setup-pnpm-${{ matrix.config.mode }}"
       - uses: ilammy/msvc-dev-cmd@v1
 
@@ -131,7 +139,7 @@ jobs:
           .\build\buildcache\bin\buildcache.exe -z
           cmake --build build --target motis motis-test motis-web-ui
           $CompilerExitCode = $LastExitCode
-          Copy-Item ${env:VCToolsRedistDir}x64\Microsoft.VC143.CRT\*.dll .\build\
+          Copy-Item ${env:VCToolsRedistDir}x64\Microsoft.VC*.CRT\*.dll .\build\
           .\build\buildcache\bin\buildcache.exe -s
           exit $CompilerExitCode
 
@@ -190,7 +198,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 10
+          version: 12
 
       - name: Install ninja
         run: brew install ninja
@@ -303,7 +311,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 10
+          version: 12
 
       - name: Get deps
         run: ln -s /deps deps
@@ -443,7 +451,7 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v6
         with:
-          version: 10
+          version: 12
       # for OIDC-based publishing to npm
       - name: setup npm v11
         run: npm install -g npm@11

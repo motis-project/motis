@@ -1,13 +1,12 @@
-import type {
-	Itinerary,
-	Leg,
-	Place,
-	PlanResponse,
-	Error as ApiError
+import {
+	plan,
+	type Itinerary,
+	type Leg,
+	type Place,
+	type PlanResponse
 } from '@motis-project/motis-client';
 import type { Location } from '$lib/Location';
 import polyline from '@mapbox/polyline';
-import type { RequestResult } from '@hey-api/client-fetch';
 
 export const joinInterlinedLegs = (legs: Leg[]): Leg[] => {
 	const joinedLegs: Leg[] = [];
@@ -66,9 +65,12 @@ export const updateItinerary = (it: Itinerary, from: Location, to: Location) => 
 };
 
 export const preprocessItinerary = (from: Location, to: Location) => {
-	return (r: Awaited<RequestResult<PlanResponse, ApiError, false>>): PlanResponse => {
-		if (r.error) {
-			throw { error: r.error.error, status: r.response?.status };
+	return (r: Awaited<ReturnType<typeof plan>>): PlanResponse => {
+		if ('error' in r && r.error) {
+			throw { error: r.error.error, status: r.response?.status ?? 0 };
+		}
+		if (!r.data) {
+			throw { error: 'Missing response data', status: 500 };
 		}
 		r.data.itineraries.forEach((it) => updateItinerary(it, from, to));
 		r.data.direct.forEach((it) => updateItinerary(it, from, to));

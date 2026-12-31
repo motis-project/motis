@@ -42,7 +42,7 @@ struct config {
     struct gpu {
       bool operator==(gpu const&) const = default;
       unsigned states_{2U};
-      unsigned mc_states_{0U};
+      unsigned mc_states_{2U};
     };
     bool operator==(server const&) const = default;
     std::string host_{"0.0.0.0"};
@@ -241,13 +241,18 @@ struct config {
   std::optional<prima> prima_{};
 
   struct elevators {
+    struct feed {
+      bool operator==(feed const&) const = default;
+      std::optional<std::string> url_{};
+      std::optional<std::string> init_{};
+      std::optional<std::string> osm_mapping_{};
+      unsigned http_timeout_{10};
+      unsigned max_stale_age_{3600};
+      std::optional<headers_t> headers_{};
+    };
+
     bool operator==(elevators const&) const = default;
-    std::optional<std::string> url_{};
-    std::optional<std::string> init_{};
-    std::optional<std::string> osm_mapping_{};
-    unsigned http_timeout_{10};
-    unsigned max_stale_age_{3600};
-    std::optional<headers_t> headers_{};
+    std::map<std::string, feed> feeds_{};
   };
 
   unsigned n_threads() const;
@@ -271,8 +276,14 @@ struct config {
     unsigned extract_max_concurrent_{1U};
     std::uint64_t extract_max_retained_stop_times_{50'000'000U};
     unsigned geocode_max_suggestions_{512U};
+    std::optional<unsigned> gpu_mc_bag_pool_blocks_{};
+    std::optional<unsigned> gpu_mc_breadcrumbs_{};
+    std::optional<unsigned> gpu_rt_locations_{};
+    std::optional<unsigned> gpu_rt_transports_{};
+    unsigned gpu_timeout_ms_{2'000U};
     unsigned gtfsrt_expose_max_trip_updates_{100U};
     unsigned levels_max_box_diagonal_meters_{20000U};
+    unsigned map_max_results_{20000U};
     double max_max_matching_distance_{250.0};
     unsigned onetoall_max_results_{65535U};
     unsigned onetoall_max_travel_minutes_{90U};

@@ -19,7 +19,7 @@
 #include "nigiri/loader/compress_stop_times.h"
 #include "nigiri/loader/import_context.h"
 #include "nigiri/loader/register.h"
-#include "nigiri/common/sparse_vecvec.h"
+#include "nigiri/common/dedup_vecvec.h"
 #include "nigiri/footpath.h"
 #include "nigiri/special_stations.h"
 #include "nigiri/stop.h"

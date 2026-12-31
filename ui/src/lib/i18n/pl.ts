@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Bilet',
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticketOptions: 'Opcje biletu',
 	includedInTicket: 'Zawarte w ramach biletu',
+	faresFor: 'dla',
+	eligibility: 'Uprawnienia',
+	moreTickets: 'Jeszcze {n} bilety, od {min} do {max}',
+	oneMoreTicket: 'Jeszcze 1 bilet, {min}',
+	showFewerTickets: 'Pokaż mniej biletów',
+	free: 'Bezpłatnie',
+	partialPrice: 'cena za część trasy',
+	fareTotal: 'Razem',
 	journeyDetails: 'Szczegóły podróży',
 	refreshItinerary: 'Odśwież podróż',
 	transfers: 'przesiadki',
@@ -151,10 +163,9 @@ const translations: Translations = {
 		HIGH: 'Duże odchylenia od trasy'
 	},
 	minimize: {
-		title: 'Minimalizuj',
-		nonTransitTime: 'Dojścia do przystanków i przy przesiadkach',
-		modeSwitches: 'Zmiany środka transportu',
-		useOf: 'Użycie',
+		nonTransitTime: 'Minimalizuj chodzenie, jazdę rowerem itp.',
+		modeSwitches: 'Minimalizuj zmiany środka transportu',
+		avoidModes: 'W miarę możliwości unikaj',
 		noModes: 'żadnych środków transportu'
 	},
 	isochronesOpacity: 'Krycie izochron',
@@ -162,7 +173,8 @@ const translations: Translations = {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
 		noData: 'Brak danych',
-		requestFailed: 'Błąd zapytania'
+		requestFailed: 'Błąd zapytania',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Ważne od',

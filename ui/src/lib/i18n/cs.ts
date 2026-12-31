@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Jízdenka',
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticketOptions: 'Možnosti jízdenky',
 	includedInTicket: 'Zahrnuté v jízdence',
+	faresFor: 'pro',
+	eligibility: 'Podmínky nároku',
+	moreTickets: 'Další jízdenky ({n}), {min} až {max}',
+	oneMoreTicket: '1 další jízdenka, {min}',
+	showFewerTickets: 'Zobrazit méně jízdenek',
+	free: 'Zdarma',
+	partialPrice: 'cena za část trasy',
+	fareTotal: 'Celkem',
 	journeyDetails: 'Detail cesty',
 	refreshItinerary: 'Obnovit cestu',
 	transfers: 'přestupy',
@@ -151,18 +163,18 @@ const translations: Translations = {
 		HIGH: 'Velké odklony'
 	},
 	minimize: {
-		title: 'Minimalizovat',
-		nonTransitTime: 'Cesty k zastávkám a při přestupech',
-		modeSwitches: 'Změny dopravního prostředku',
-		useOf: 'Použití',
-		noModes: 'žádných dopravních prostředků'
+		nonTransitTime: 'Minimalizovat chůzi, jízdu na kole atd.',
+		modeSwitches: 'Minimalizovat změny dopravního prostředku',
+		avoidModes: 'Pokud možno se vyhnout',
+		noModes: 'žádným dopravním prostředkům'
 	},
 	isochronesOpacity: 'Krytí izochron',
 	isochrones: {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
 		noData: 'Žádné data',
-		requestFailed: 'Chyba žádosti'
+		requestFailed: 'Chyba žádosti',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Platí od',

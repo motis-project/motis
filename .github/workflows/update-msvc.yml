@@ -1,0 +1,44 @@
+name: Update MSVC
+
+on:
+  workflow_dispatch:
+
+jobs:
+  update-msvc:
+    runs-on: [ self-hosted, windows, x64 ]
+    timeout-minutes: 90
+    steps:
+      - name: Visual Studio installations (before)
+        run: |
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+            -all -products * -format json | ConvertFrom-Json |
+            Format-Table displayName, installationVersion, installationPath -AutoSize
+
+      - name: Install Visual Studio 2026 Build Tools (C++)
+        run: |
+          $bootstrapper = "$env:RUNNER_TEMP\vs_buildtools.exe"
+          Invoke-WebRequest -Uri https://aka.ms/vs/stable/vs_buildtools.exe -OutFile $bootstrapper
+          $p = Start-Process -FilePath $bootstrapper -Wait -PassThru -ArgumentList @(
+            '--quiet', '--wait', '--norestart', '--nocache',
+            '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended')
+          switch ($p.ExitCode) {
+            0 { 'installed' }
+            3010 { '::warning::installed, a reboot is required before use' }
+            740 { '::error::elevation required: the runner needs administrator rights'; exit 1 }
+            default { "::error::installer exit code $($p.ExitCode)"; exit 1 }
+          }
+          exit 0
+
+      - name: Visual Studio installations (after)
+        run: |
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+            -all -products * -format json | ConvertFrom-Json |
+            Format-Table displayName, installationVersion, installationPath -AutoSize
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Compiler and CRT used by the msvc jobs
+        run: |
+          "MSVC $env:VCToolsVersion"
+          Get-ChildItem "${env:VCToolsRedistDir}x64" -Directory -Filter 'Microsoft.VC*.CRT' |
+            Select-Object -ExpandProperty Name

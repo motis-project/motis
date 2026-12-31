@@ -5,9 +5,8 @@
 	import { createTripIcon } from '$lib/map/createTripIcon';
 	import * as maplibregl from 'maplibre-gl';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { formatTime } from './toDateTime';
+	import { createTripPopupContent } from './tripPopup';
 	import { onClickTrip } from './utils';
-	import { getDelayColor, rgbToHex } from './Color';
 	import type { MetaData } from './types';
 	import Control from './map/Control.svelte';
 	import { client } from '@motis-project/motis-client';
@@ -91,17 +90,7 @@
 		if (!trip || !map) return;
 
 		map.getCanvas().style.cursor = 'pointer';
-		const content = trip.realtime
-			? `<strong>${trip.displayName}</strong><br>
-			   <span style="color: ${rgbToHex(getDelayColor(trip.departureDelay, true))}">${formatTime(new Date(trip.departure), trip.tz)}</span>
-			   <span ${trip.departureDelay != 0 ? 'class="line-through"' : ''}>${formatTime(new Date(trip.scheduledDeparture), trip.tz)}</span> ${trip.from}<br>
-			   <span style="color: ${rgbToHex(getDelayColor(trip.arrivalDelay, true))}">${formatTime(new Date(trip.arrival), trip.tz)}</span>
-			   <span ${trip.arrivalDelay != 0 ? 'class="line-through"' : ''}>${formatTime(new Date(trip.scheduledArrival), trip.tz)}</span> ${trip.to}`
-			: `<strong>${trip.displayName}</strong><br>
-			   ${formatTime(new Date(trip.departure), trip.tz)} ${trip.from}<br>
-			   ${formatTime(new Date(trip.arrival), trip.tz)} ${trip.to}`;
-
-		popup.setLngLat(hoverCoordinate).setHTML(content).addTo(map);
+		popup.setLngLat(hoverCoordinate).setDOMContent(createTripPopupContent(trip)).addTo(map);
 	};
 
 	//ANIMATION

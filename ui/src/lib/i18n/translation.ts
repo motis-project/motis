@@ -7,9 +7,21 @@ import pl from './pl';
 import cs from './cs';
 
 export type Translations = {
-	ticket: string;
+	initialRequestError: {
+		title: string;
+		requestFailed: string;
+		retry: string;
+	};
 	ticketOptions: string;
 	includedInTicket: string;
+	faresFor: string;
+	eligibility: string;
+	moreTickets: string;
+	oneMoreTicket: string;
+	showFewerTickets: string;
+	free: string;
+	partialPrice: string;
+	fareTotal: string;
 	journeyDetails: string;
 	refreshItinerary: string;
 	transfers: string;
@@ -146,10 +158,9 @@ export type Translations = {
 		HIGH: string;
 	};
 	minimize: {
-		title: string;
 		nonTransitTime: string;
 		modeSwitches: string;
-		useOf: string;
+		avoidModes: string;
 		noModes: string;
 	};
 	isochronesOpacity: string;
@@ -158,6 +169,7 @@ export type Translations = {
 		styling: string;
 		noData: string;
 		requestFailed: string;
+		networkError: string;
 	};
 	alerts: {
 		validFrom: string;
@@ -243,3 +255,4 @@ const translationsKey = (
 
 export const language = urlLanguage ?? translationsKey;
 export const t = translationsKey ? translations.get(translationsKey)! : en;
+export const initialRequestError = t.initialRequestError;

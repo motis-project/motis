@@ -1,5 +1,7 @@
 #include "motis/endpoints/elevators.h"
 
+#include "utl/lookup.h"
+
 #include "net/too_many_exception.h"
 
 #include "osr/geojson.h"
@@ -10,7 +12,7 @@
 #include "fmt/format.h"
 
 #include "motis/data.h"
-#include "motis/elevators/match_elevator.h"
+#include "motis/elevators/elevators.h"
 
 namespace json = boost::json;
 namespace n = nigiri;
@@ -91,11 +93,10 @@ json::value elevators::operator()(json::value const& query) const {
   });
 
   for (auto const n : l_.find_elevators({min, max})) {
-    auto const match =
-        match_elevator(e->elevators_rtree_, e->elevators_, w_, n);
+    auto const match = utl::lookup(e->node_to_elevator_, n);
     auto const pos = w_.get_node_pos(n);
-    if (match != elevator_idx_t::invalid()) {
-      auto const& x = e->elevators_[match];
+    if (match.has_value()) {
+      auto const& x = e->elevators_[*match];
 
       utl::verify<net::too_many_exception>(matches.size() < kLimit,
                                            "too many elevators");

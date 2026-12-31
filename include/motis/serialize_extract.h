@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -69,11 +70,30 @@ struct writer
   }
 };
 
+// Cista normally copies scalars with their enclosing object. Our writer
+// starts with zeroed storage, so each scalar must be written explicitly.
 template <typename T>
-  requires((std::is_arithmetic_v<T> && !std::is_integral_v<T>) ||
-           std::is_enum_v<T>)
+  requires(std::is_arithmetic_v<T> || std::is_enum_v<T>)
 void serialize(writer& out, T const* value, cista::offset_t pos) {
   out.write(pos, *value);
+}
+
+template <typename Rep, typename Period>
+  requires(
+      !std::is_same_v<std::chrono::duration<Rep, Period>, nigiri::duration_t>)
+void serialize(writer& out,
+               std::chrono::duration<Rep, Period> const* value,
+               cista::offset_t pos) {
+  static_assert(sizeof(*value) == sizeof(Rep));
+  out.write(pos, value->count());
+}
+
+template <typename Clock, typename Duration>
+void serialize(writer& out,
+               std::chrono::time_point<Clock, Duration> const* value,
+               cista::offset_t pos) {
+  static_assert(sizeof(*value) == sizeof(typename Duration::rep));
+  out.write(pos, value->time_since_epoch().count());
 }
 
 template <typename T>
@@ -119,23 +139,6 @@ void serialize(writer& out,
   } else {
     cista::serialize(out, value, pos);
   }
-}
-
-template <typename T>
-void serialize(writer& out,
-               cista::optional<T> const* value,
-               cista::offset_t pos) {
-  out.write(pos + cista::offset_between(value, &value->valid_),
-            value->has_value());
-  cista::serialize(out, value, pos);
-}
-
-template <typename Vec, typename Key>
-void serialize(writer& out,
-               cista::basic_bitvec<Vec, Key> const* value,
-               cista::offset_t pos) {
-  out.write(pos + cista::offset_between(value, &value->size_), value->size());
-  cista::serialize(out, value, pos);
 }
 
 template <typename T,

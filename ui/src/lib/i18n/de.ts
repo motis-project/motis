@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Fahrschein',
+	initialRequestError: {
+		title: 'Startposition der Karte und Servereinstellungen konnten nicht geladen werden',
+		requestFailed: 'Die Anfrage ist fehlgeschlagen. Bitte versuche es erneut.',
+		retry: 'Erneut versuchen'
+	},
 	ticketOptions: 'Fahrscheinoptionen',
 	includedInTicket: 'Im Fahrschein enthalten',
+	faresFor: 'für',
+	eligibility: 'Berechtigung',
+	moreTickets: '{n} weitere Fahrscheine, {min} bis {max}',
+	oneMoreTicket: '1 weiterer Fahrschein, {min}',
+	showFewerTickets: 'Weniger Fahrscheine anzeigen',
+	free: 'Kostenlos',
+	partialPrice: 'Teilstreckenpreis',
+	fareTotal: 'Gesamt',
 	journeyDetails: 'Verbindungsdetails',
 	refreshItinerary: 'Verbindung aktualisieren',
 	transfers: 'Umstiege',
@@ -146,18 +158,18 @@ const translations: Translations = {
 	},
 	elevationCosts: { NONE: 'Keine Umwege', LOW: 'Kleine Umwege', HIGH: 'Große Umwege' },
 	minimize: {
-		title: 'Minimieren',
-		nonTransitTime: 'Wege zu Haltestellen und beim Umsteigen',
-		modeSwitches: 'Verkehrsmittelwechsel',
-		useOf: 'Nutzung von',
-		noModes: 'keinen Verkehrsmitteln'
+		nonTransitTime: 'Fußwege, Radfahren etc. minimieren',
+		modeSwitches: 'Verkehrsmittelwechsel minimieren',
+		avoidModes: 'Möglichst vermeiden',
+		noModes: 'keine Verkehrsmittel'
 	},
 	isochronesOpacity: 'Deckkraft der Isochronen',
 	isochrones: {
 		title: 'Isochronen',
 		styling: 'Darstellung der Isochronen',
 		noData: 'Keine Daten',
-		requestFailed: 'Anfrage fehlgeschlagen'
+		requestFailed: 'Anfrage fehlgeschlagen',
+		networkError: 'Prüfe deine Verbindung und lade die Seite erneut.'
 	},
 	alerts: {
 		validFrom: 'Gültig von',

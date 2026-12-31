@@ -36,7 +36,8 @@ api::trips_response get_trains(tag_lookup const&,
                                railviz_static_index::impl const&,
                                railviz_rt_index::impl const&,
                                api::trips_params const&,
-                               unsigned api_version);
+                               unsigned api_version,
+                               unsigned max_results);
 
 api::routes_response get_routes(tag_lookup const&,
                                 nigiri::timetable const&,
@@ -50,7 +51,8 @@ api::routes_response get_routes(tag_lookup const&,
                                 railviz_static_index::impl const&,
                                 railviz_rt_index::impl const&,
                                 api::routes_params const&,
-                                unsigned api_version);
+                                unsigned api_version,
+                                unsigned max_results);
 
 api::routeDetails_response get_route_details(tag_lookup const&,
                                              nigiri::timetable const&,

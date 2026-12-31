@@ -139,11 +139,9 @@
 	const possiblePrePostDurations = $derived(
 		generateTimes(serverConfig?.maxPrePostTransitTimeLimit ?? 60 * 60)
 	);
-	const hasBikeMode = $derived(
-		preTransitModes.includes('BIKE') ||
-			postTransitModes.includes('BIKE') ||
-			directModes?.includes('BIKE')
-	);
+
+	// multi-criteria search does not support vias
+	const hasVia = $derived(!!via?.length);
 
 	function setModes(mode: PrePostDirectMode) {
 		return function (checked: boolean) {
@@ -253,29 +251,20 @@
 		</div>
 		<ViaStopOptions bind:via bind:viaMinimumStay bind:viaLabels />
 
-		{#if minimizeNonTransit !== undefined && !via?.length}
-			<div class="space-y-2">
-				<div class="text-sm font-medium">{t.minimize.title}</div>
-				<div class="grid grid-cols-2 items-center">
-					<Switch
-						bind:checked={minimizeNonTransit}
-						label={t.minimize.nonTransitTime}
-						id="minimizeNonTransit"
-					/>
-					<Switch
-						bind:checked={minimizeModeSwitches}
-						label={t.minimize.modeSwitches}
-						id="minimizeModeSwitches"
-					/>
-				</div>
-				<div class="grid grid-cols-[auto_1fr] items-center gap-x-4">
-					<div class="text-sm">{t.minimize.useOf}</div>
-					<TransitModeSelect
-						bind:transitModes={avoidModes}
-						ariaLabel={t.minimize.useOf}
-						emptyLabel={t.minimize.noModes}
-					/>
-				</div>
+		{#if minimizeNonTransit !== undefined}
+			<div class="grid grid-cols-2 items-center">
+				<Switch
+					bind:checked={minimizeNonTransit}
+					disabled={hasVia}
+					label={t.minimize.nonTransitTime}
+					id="minimizeNonTransit"
+				/>
+				<Switch
+					bind:checked={minimizeModeSwitches}
+					disabled={hasVia}
+					label={t.minimize.modeSwitches}
+					id="minimizeModeSwitches"
+				/>
 			</div>
 		{/if}
 
@@ -283,6 +272,17 @@
 			class="grid grid-cols-4
 				items-center gap-x-4 gap-y-2"
 		>
+			{#if minimizeNonTransit !== undefined}
+				<div class="text-sm">{t.minimize.avoidModes}</div>
+				<div class="col-span-3">
+					<TransitModeSelect
+						bind:transitModes={avoidModes}
+						disabled={hasVia}
+						ariaLabel={t.minimize.avoidModes}
+						emptyLabel={t.minimize.noModes}
+					/>
+				</div>
+			{/if}
 			<div class="text-sm">
 				{t.routingSegments.maxTransfers}
 			</div>
@@ -469,7 +469,7 @@
 			/>
 			<div>{((pedestrianSpeed ?? profilePedestrianSpeed) * 3.6).toFixed(1)} km/h</div>
 			<span>{t.routingSegments.cyclingSpeed}</span>
-			<Slider min={2.7} max={7} step={0.1} disabled={!hasBikeMode} bind:value={cyclingSpeed} />
+			<Slider min={2.7} max={7} step={0.1} bind:value={cyclingSpeed} />
 			<div>{(cyclingSpeed * 3.6).toFixed(1)} km/h</div>
 		</div>
 	</div>

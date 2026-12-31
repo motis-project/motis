@@ -18,7 +18,6 @@ int main(int argc, char** argv) {
   std::clog.rdbuf(std::cout.rdbuf());
 
   auto const progress_tracker = utl::activate_progress_tracker("test");
-  auto const silencer = utl::global_progress_bars{true};
   fs::current_path(MOTIS_TEST_EXECUTION_DIR);
   motis::ep::routing::use_gpu_cpu_comparison_ = true;
 

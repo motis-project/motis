@@ -49,8 +49,7 @@ struct elevator {
     return state_changes_;
   }
 
-  std::int64_t id_;
-  std::optional<std::string> id_str_;
+  std::string id_;
   geo::latlng pos_;
   bool status_;
   std::string desc_;

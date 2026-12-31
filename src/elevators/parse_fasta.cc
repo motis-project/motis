@@ -59,11 +59,11 @@ std::optional<elevator> parse_elevator(json::value const& e) {
       return std::nullopt;
     }
 
-    auto const id = o.contains("equipmentnumber")
-                        ? e.at("equipmentnumber").to_number<std::int64_t>()
-                        : 0U;
+    auto const id =
+        o.contains("equipmentnumber")
+            ? std::to_string(e.at("equipmentnumber").to_number<std::int64_t>())
+            : std::string{};
     return elevator{id,
-                    std::nullopt,
                     geo::latlng{e.at("geocoordY").to_number<double>(),
                                 e.at("geocoordX").to_number<double>()},
                     e.at("state").as_string() != "INACTIVE",
@@ -85,13 +85,6 @@ vector_map<elevator_idx_t, elevator> parse_fasta(std::string_view s) {
     }
   }
   return ret;
-}
-
-vector_map<elevator_idx_t, elevator> parse_fasta(
-    std::filesystem::path const& p) {
-  return parse_fasta(
-      cista::mmap{p.generic_string().c_str(), cista::mmap::protection::READ}
-          .view());
 }
 
 }  // namespace motis

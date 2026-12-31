@@ -8,7 +8,11 @@ export const defaultQuery = {
 export const defaultPedestrianSpeed = (profile: PedestrianProfile) =>
 	profile === 'WHEELCHAIR' ? 0.8 : 1.2;
 
-const specDefaults: Record<string, unknown> = Object.assign({}, ...Object.values(defaultsByPath));
+const specDefaults: Record<string, unknown> = Object.assign({}, ...Object.values(defaultsByPath), {
+	// on by default in the UI, not in the API
+	minimizeNonTransit: true,
+	minimizeModeSwitches: true
+});
 
 export const isSpecDefault = (key: string, value: unknown) =>
 	key in specDefaults && JSON.stringify(value) === JSON.stringify(specDefaults[key]);

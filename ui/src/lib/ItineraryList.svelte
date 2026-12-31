@@ -9,9 +9,7 @@
 		type Itinerary,
 		type Leg,
 		type PlanData,
-		type PlanError,
-		type PlanResponse,
-		type Error as ApiError
+		type PlanResponse
 	} from '@motis-project/motis-client';
 	import Time from '$lib/Time.svelte';
 	import DaySeparator from '$lib/DaySeparator.svelte';
@@ -19,8 +17,8 @@
 	import { isRealtime } from '$lib/utils';
 	import { LoaderCircle } from '@lucide/svelte';
 	import { t } from '$lib/i18n/translation';
+	import { formatSums, hasLegsWithoutFares, hasUnpricedFareLegs } from '$lib/fares';
 	import DirectConnection from '$lib/DirectConnection.svelte';
-	import type { RequestResult } from '@hey-api/client-fetch';
 
 	let {
 		routingResponses,
@@ -33,13 +31,13 @@
 		baseResponse: Promise<PlanResponse> | undefined;
 		baseQuery: PlanData | undefined;
 		selectItinerary: (it: Itinerary) => void;
-		updateStartDest: (r: Awaited<RequestResult<PlanResponse, ApiError, false>>) => PlanResponse;
+		updateStartDest: (r: Awaited<ReturnType<typeof plan>>) => PlanResponse;
 	} = $props();
 
-	const throwOnError = (promise: RequestResult<PlanResponse, PlanError, false>) =>
+	const throwOnError = (promise: ReturnType<typeof plan>) =>
 		promise.then((res) => {
-			if (res.error) {
-				throw { error: res.error.error, status: res.response.status };
+			if ('error' in res && res.error) {
+				throw { error: res.error.error, status: res.response?.status ?? 0 };
 			}
 			return res;
 		});
@@ -48,6 +46,15 @@
 		() => routingResponses,
 		(r: PlanResponse) => r.itineraries
 	);
+
+	const formatDefaultFare = (it: Itinerary): string | undefined => {
+		const defaultProfiles = (it.feedFares ?? []).map((feedFares) => feedFares.profiles[0]);
+		const sum = defaultProfiles.some((p) => p.totalAmount === undefined)
+			? undefined
+			: formatSums(defaultProfiles.map((p) => ({ amount: p.totalAmount, currency: p.currency })));
+		const isPartial = defaultProfiles.some(hasUnpricedFareLegs) || hasLegsWithoutFares(it);
+		return sum === undefined || !isPartial ? sum : `${sum} · ${t.partialPrice}`;
+	};
 </script>
 
 {#snippet legSummary(l: Leg)}
@@ -116,6 +123,7 @@
 							</div>
 						{/if}
 						{#each r.itineraries as it, i (i)}
+							{@const defaultFare = formatDefaultFare(it)}
 							<DaySeparator
 								previous={pages.previous(r, rI, i)?.startTime ??
 									baseQuery?.query.time ??
@@ -181,6 +189,11 @@
 										{#each it.legs.filter((l, i) => (i == 0 && l.duration > 1) || (i == it.legs.length - 1 && l.duration > 1) || l.displayName || l.mode != 'WALK') as l, i (i)}
 											{@render legSummary(l)}
 										{/each}
+										{#if defaultFare}
+											<div class="ml-auto self-center text-sm font-semibold tabular-nums">
+												{defaultFare}
+											</div>
+										{/if}
 									</div>
 								</Card>
 							</button>

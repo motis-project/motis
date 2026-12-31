@@ -287,7 +287,7 @@ void for_each_string(n::timetable& tt, Fn&& fn) {
     for (auto products : f.fare_products_) {
       for (auto& p : products) {
         fn(p.name_);
-        fn(p.currency_code_);
+        fn(p.price_.currency_);
       }
     }
     for (auto& s : f.fare_product_id_) {

@@ -16,8 +16,7 @@ std::optional<elevator> parse_facility_condition(pugi::xml_node const& fc) {
   }
 
   return elevator{
-      .id_ = 0U,
-      .id_str_ = std::string{id},
+      .id_ = std::string{id},
       .pos_ = geo::latlng{},
       .status_ = std::string_view{status} == "available",
       .desc_ = "",
@@ -41,13 +40,6 @@ vector_map<elevator_idx_t, elevator> parse_siri_fm(std::string_view s) {
     }
   }
   return ret;
-}
-
-vector_map<elevator_idx_t, elevator> parse_siri_fm(
-    std::filesystem::path const& p) {
-  return parse_siri_fm(
-      cista::mmap{p.generic_string().c_str(), cista::mmap::protection::READ}
-          .view());
 }
 
 }  // namespace motis

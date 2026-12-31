@@ -45,6 +45,7 @@
 	import * as maplibregl from 'maplibre-gl';
 	import { browser } from '$app/environment';
 	import { getUrlArray, onClickStop, onClickTrip, pushStateWithQueryString } from '$lib/utils';
+	import { safeUrl } from '$lib/safeUrl';
 	import Debug from '$lib/Debug.svelte';
 	import Marker from '$lib/map/Marker.svelte';
 	import Popup from '$lib/map/Popup.svelte';
@@ -54,7 +55,7 @@
 	import { client, oneToAllDefaults } from '@motis-project/motis-client';
 	import StopTimes from '$lib/StopTimes.svelte';
 	import { onMount, tick, untrack } from 'svelte';
-	import { language, t } from '$lib/i18n/translation';
+	import { initialRequestError, language, t } from '$lib/i18n/translation';
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { preprocessItinerary, updateItinerary } from '$lib/preprocessItinerary';
@@ -116,6 +117,7 @@
 	let lastPlanQuery: PlanData | undefined = undefined;
 	let serverConfig: ServerConfig | undefined = $state();
 	let dataLoaded: boolean = $state(false);
+	let initialRequest = $state<Promise<void>>();
 	$effect(() => {
 		if (!isSmallScreen.current) {
 			showMap = true;
@@ -173,21 +175,30 @@
 		geolocate.trigger();
 	};
 
-	onMount(async () => {
-		initial().then((d) => {
-			if (d.response.headers.has('Link')) {
-				dataAttributionLink = d.response.headers
-					.get('Link')!
-					.replace(/^<(.*)>; rel="license"$/, '$1');
-			}
-			const r = d.data;
-			if (r) {
-				center = [r.lon, r.lat];
-				zoom = r.zoom;
-				serverConfig = r.serverConfig;
-			}
-			dataLoaded = true;
+	const loadInitialData = async () => {
+		const { data, error, response } = await initial().catch((error) => {
+			console.error('Failed to load initial map data (/api/v1/map/initial):', error);
+			throw { message: initialRequestError.requestFailed, status: undefined };
 		});
+		if (error || !data) {
+			throw {
+				message:
+					(typeof error === 'string' ? error : error?.error) || initialRequestError.requestFailed,
+				status: response?.status
+			};
+		}
+		if (response?.headers.has('Link')) {
+			dataAttributionLink = response.headers.get('Link')!.replace(/^<(.*)>; rel="license"$/, '$1');
+		}
+		if (!dataLoaded) {
+			center = [data.lon, data.lat];
+			zoom = data.zoom;
+		}
+		serverConfig = data.serverConfig;
+	};
+
+	onMount(async () => {
+		initialRequest = loadInitialData().finally(() => (dataLoaded = true));
 		await tick();
 		applyPageStateFromURL();
 	});
@@ -207,7 +218,6 @@
 						joinInterlinedLegs: false,
 						detailedLegs: true,
 						detailedTransfers: true,
-						withFares: true,
 						numLegAlternatives: 3,
 						language: [language],
 						...refreshLegAlternativeParams
@@ -242,14 +252,12 @@
 			joinInterlinedLegs: boolParam('joinInterlinedLegs'),
 			detailedTransfers: boolParam('detailedTransfers'),
 			detailedLegs: boolParam('detailedLegs'),
-			withFares: boolParam('withFares'),
 			withScheduledSkippedStops: boolParam('withScheduledSkippedStops'),
 			numLegAlternatives: parseIntOr(urlParams?.get('numLegAlternatives'), undefined),
 			language: getUrlArray('language', [language]),
 			transitModes: transitModesUrl.length ? (transitModesUrl as Mode[]) : undefined,
 			pedestrianProfile: (urlParams?.get('pedestrianProfile') ?? undefined) as
-				| PedestrianProfile
-				| undefined,
+				PedestrianProfile | undefined,
 			useRoutedTransfers: boolParam('useRoutedTransfers'),
 			requireBikeTransport: boolParam('requireBikeTransport'),
 			requireCarTransport: boolParam('requireCarTransport'),
@@ -257,11 +265,9 @@
 			preTransitModes: arrParam('preTransitModes') as Mode[] | undefined,
 			postTransitModes: arrParam('postTransitModes') as Mode[] | undefined,
 			preTransitRentalFormFactors: arrParam('preTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			postTransitRentalFormFactors: arrParam('postTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			preTransitRentalProviderGroups: arrParam('preTransitRentalProviderGroups'),
 			postTransitRentalProviderGroups: arrParam('postTransitRentalProviderGroups'),
 			ignorePreTransitRentalReturnConstraints: boolParam('ignorePreTransitRentalReturnConstraints'),
@@ -408,9 +414,13 @@
 	);
 	let via = $state(
 		urlParams?.has('via')
-			? viaParam.map((str, i) => parseLocation(str, viaLabels[`viaLabel${i}`]))
+			? viaParam.map((str, i) =>
+					parseLocation(str, viaLabels[`viaLabel${i}`], urlParams?.get(`viaPos${i}`))
+				)
 			: undefined
 	);
+	// Old URLs carry no position for via stops -> no marker.
+	const hasPosition = (l: Location) => !!l.match && (l.match.lat !== 0 || l.match.lon !== 0);
 	let viaMinimumStay = $state(
 		urlParams?.has('via') ? getUrlArray('viaMinimumStay').map((s) => parseIntOr(s, 0)) : undefined
 	);
@@ -441,16 +451,15 @@
 			: defaultQuery.pedestrianProfile) as PedestrianProfile
 	);
 	let pedestrianSpeed = $state(parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined)) as
-		| PedestrianSpeed
-		| undefined;
+		PedestrianSpeed | undefined;
 	let cyclingSpeed = $state(
 		parseFloatOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
 	) as CyclingSpeed;
 	let requireBikeTransport = $state(urlParams?.get('requireBikeTransport') == 'true');
 	let requireCarTransport = $state(urlParams?.get('requireCarTransport') == 'true');
 	let noCompulsoryReservation = $state(urlParams?.get('noCompulsoryReservation') == 'true');
-	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') == 'true');
-	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') == 'true');
+	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') != 'false');
+	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') != 'false');
 	let avoidModes = $state<Mode[]>(getUrlArray('avoidModes') as Mode[]);
 	let transitModes = $state<Mode[]>(
 		getUrlArray('transitModes', defaultQuery.transitModes) as Mode[]
@@ -793,7 +802,6 @@
 					joinInterlinedLegs: false,
 					detailedLegs: true,
 					detailedTransfers: true,
-					withFares: true,
 					numLegAlternatives: 3,
 					language: [language],
 					...refreshLegAlternativeParams
@@ -832,7 +840,8 @@
 				...(q.toPlace == to.label ? {} : { toName: to.label }),
 				fromPos: toPosString(from),
 				toPos: toPosString(to),
-				...viaLabels
+				...viaLabels,
+				...Object.fromEntries((via ?? []).map((v, i) => [`viaPos${i}`, toPosString(v)]))
 			},
 			{ activeTab: 'connections' },
 			true
@@ -864,12 +873,13 @@
 				clearTimeout(isochronesQueryTimeout);
 				isochronesOptions.status = 'WORKING';
 				isochronesOptions.errorMessage = undefined;
+				isochronesOptions.errorCode = undefined;
 				isochronesQueryTimeout = setTimeout(async () => {
 					try {
 						const { data, error, response } = await oneToAll(isochronesQuery);
 						if (error) {
 							isochronesOptions.status = 'FAILED';
-							isochronesOptions.errorCode = response.status;
+							isochronesOptions.errorCode = response?.status;
 							isochronesOptions.errorMessage = error.error;
 							return;
 						}
@@ -885,9 +895,10 @@
 						isochronesData = [...all];
 						isochronesOptions.status = isochronesData.length == 0 ? 'EMPTY' : 'DONE';
 					} catch (e) {
+						console.error('Failed to load isochrones:', e);
 						isochronesOptions.status = 'FAILED';
 						isochronesOptions.errorMessage = String(e);
-						isochronesOptions.errorCode = 404;
+						isochronesOptions.errorCode = undefined;
 					}
 				}, searchDebounceMs);
 			}
@@ -1102,9 +1113,9 @@
 		>
 			<Tabs.List class="grid shrink-0 grid-cols-3">
 				<Tabs.Trigger value="connections">{t.connections}</Tabs.Trigger>
-				<Tabs.Trigger value="departures"
-					>{page.state.stopArriveBy ? t.arrivals : t.departures}</Tabs.Trigger
-				>
+				<Tabs.Trigger value="departures">
+					{page.state.stopArriveBy ? t.arrivals : t.departures}
+				</Tabs.Trigger>
 				<Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="connections" class="min-h-0 overflow-hidden">
@@ -1350,6 +1361,21 @@
 		</Control>
 	{/if}
 {/snippet}
+{#await initialRequest catch initialError}
+	<div
+		role="alert"
+		class="fixed bottom-8 right-2 z-50 w-[min(24rem,calc(100%-1rem))] rounded-md border border-destructive/20 bg-background p-4 shadow-lg"
+	>
+		<p class="font-semibold text-destructive">
+			{initialRequestError.title}{initialError.status ? ` (${initialError.status})` : ''}
+		</p>
+		<p class="my-2 break-words text-sm text-muted-foreground">{initialError.message}</p>
+		<Button variant="outline" onclick={() => (initialRequest = loadInitialData())}>
+			<RefreshCw />
+			{initialRequestError.retry}
+		</Button>
+	</div>
+{/await}
 {#if dataLoaded}
 	<Map
 		bind:map
@@ -1403,7 +1429,7 @@
 						| <a href="https://mapterhorn.com/attribution" target="_blank">Mapterhorn</a>
 					{/if}
 					{#if dataAttributionLink}
-						| <a href={dataAttributionLink} target="_blank">{t.timetableSources}</a>
+						| <a href={safeUrl(dataAttributionLink)} target="_blank">{t.timetableSources}</a>
 					{/if}
 				</div>
 			</div>
@@ -1518,6 +1544,14 @@
 
 			{#if to && activeTab == 'connections'}
 				<Marker color="red" draggable={true} {level} bind:location={to} bind:marker={toMarker} />
+			{/if}
+
+			{#if via && activeTab == 'connections'}
+				{#each via as v, i (`${i}-${v.match?.id}`)}
+					{#if hasPosition(v)}
+						<Marker color="#f59e0b" draggable={false} {level} location={v} title={v.label} />
+					{/if}
+				{/each}
 			{/if}
 
 			{#if one && activeTab == 'isochrones'}

@@ -27,10 +27,10 @@ namespace motis::ep {
 
 constexpr auto const kDefaultSuggestions = 10U;
 
-a::guess_context& get_guess_context(a::typeahead const& t, a::cache& cache) {
+a::guess_context& get_guess_context(a::typeahead const& t) {
   auto static ctx = boost::thread_specific_ptr<a::guess_context>{};
-  if (ctx.get() == nullptr || &ctx.get()->cache_ != &cache) {
-    ctx.reset(new a::guess_context{cache});
+  if (ctx.get() == nullptr) {
+    ctx.reset(new a::guess_context{});
   }
   ctx->resize(t);
   return *ctx;
@@ -50,7 +50,7 @@ api::geocode_response geocode::operator()(
         return to_clasz_mask(modes);
       });
 
-  auto& ctx = get_guess_context(t_, cache_);
+  auto& ctx = get_guess_context(t_);
 
   auto lang_indices = basic_string<a::language_idx_t>{{a::kDefaultLang}};
   if (params.language_.has_value()) {

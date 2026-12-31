@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Ticket',
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticketOptions: 'Ticket Options',
 	includedInTicket: 'Included in ticket',
+	faresFor: 'for',
+	eligibility: 'Eligibility',
+	moreTickets: '{n} more tickets, {min} to {max}',
+	oneMoreTicket: '1 more ticket, {min}',
+	showFewerTickets: 'Show fewer tickets',
+	free: 'Free',
+	partialPrice: 'partial price',
+	fareTotal: 'Total',
 	journeyDetails: 'Journey Details',
 	refreshItinerary: 'Refresh journey',
 	transfers: 'transfers',
@@ -159,10 +171,9 @@ const translations: Translations = {
 		HIGH: 'Large detours'
 	},
 	minimize: {
-		title: 'Minimize',
-		nonTransitTime: 'Getting to and between stops',
-		modeSwitches: 'Mode switches',
-		useOf: 'Use of',
+		nonTransitTime: 'Minimize walking, cycling, etc.',
+		modeSwitches: 'Minimize mode switches',
+		avoidModes: 'Avoid if possible',
 		noModes: 'no modes'
 	},
 	isochronesOpacity: 'Isochrones Opacity',
@@ -170,7 +181,8 @@ const translations: Translations = {
 		title: 'Isochrones',
 		styling: 'Isochrones styling',
 		noData: 'No data',
-		requestFailed: 'Request failed'
+		requestFailed: 'Request failed',
+		networkError: 'Check your connection and reload the page.'
 	},
 	alerts: {
 		validFrom: 'Valid from',

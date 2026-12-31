@@ -51,7 +51,7 @@ server:
   when_unhealthy_return_error: false # return HTTP 503 from all endpoints except /api/v1/health and /metrics until rt/gbfs feed(s) have completed their first update since startup
   gpus:                             # CUDA builds only: one entry per GPU, in CUDA device order
     - states: 2                     # total searches running in parallel on this GPU (default = 2)
-      mc_states: 2                  # how many of them can run multi-criteria queries (default: 0, at most: 2)
+      mc_states: 2                  # how many of them can run multi-criteria queries (default = 2, at most `states`), each needs additional GPU memory
     - states: 2
       mc_states: 2
 osm: netherlands-latest.osm.pbf     # required by tiles, street routing, geocoding and reverse-geocoding
@@ -126,8 +126,10 @@ limits:
   extract_max_concurrent: 1       # maximum number of /extract requests built at the same time, further requests get 429
   extract_max_retained_stop_times: 50000000 # maximum retained stop times (transports x stops) per /extract request, larger extracts get 422
   geocode_max_suggestions: 512    # maximum requestable results for /geocode
+  gpu_timeout_ms: 2000            # maximum time a search may occupy a GPU
   gtfsrt_expose_max_trip_updates: 100 # how many trip updates are allowed to be exposed via the gtfsrt endpoint
   levels_max_box_diagonal_meters: 20000 # maximum bounding box diagonal for /map/levels, larger boxes are rejected
+  map_max_results: 20000          # maximum number of trip segments returned by /map/trips and routes/polylines returned by /map/routes
   max_max_matching_distance: 250  # upper bound (meters) for the maxMatchingDistance API param, larger values are capped to this limit
   onetoall_max_results: 65535     # maximum number of one-to-all results that can be requested
   onetoall_max_travel_minutes: 90 # maximum travel duration for one-to-all query that can be requested
@@ -163,11 +165,13 @@ geocoding: true
 street_routing: true    # Alternative notion the enable street routing
 osr_footpath: true
 elevators:
-  #  init: fasta.json   # Can be used for debugging, remove `url` key in this case
-  url: https://apis.deutschebahn.com/db-api-marketplace/apis/fasta/v2/facilities
-  headers:
-    DB-Client-ID: b5d28136ffedb73474cc7c97536554df!
-    DB-Api-Key: ef27b9ad8149cddb6b5e8ebb559ce245!
+  feeds:
+    fasta:
+      #  init: fasta.json   # Can be used for debugging, remove `url` key in this case
+      url: https://apis.deutschebahn.com/db-api-marketplace/apis/fasta/v2/facilities
+      headers:
+        DB-Client-ID: b5d28136ffedb73474cc7c97536554df!
+        DB-Api-Key: ef27b9ad8149cddb6b5e8ebb559ce245!
 osm: germany-latest.osm.pbf
 timetable:
   extend_missing_footpaths: true

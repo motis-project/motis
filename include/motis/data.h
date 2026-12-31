@@ -17,7 +17,7 @@
 #include "motis-api/motis-api.h"
 #include "motis/adr_extend_tt.h"
 #include "motis/config.h"
-#include "motis/elevators/parse_elevator_id_osm_mapping.h"
+#include "motis/elevators/elevators.h"
 #include "motis/fwd.h"
 #include "motis/gbfs/data.h"
 #include "motis/match_platforms.h"
@@ -46,7 +46,8 @@ struct gpu_search_pool {
   };
 
   gpu_search_pool(nigiri::timetable const&,
-                  std::vector<config::server::gpu> const&);
+                  std::vector<config::server::gpu> const&,
+                  config::limits const&);
   ~gpu_search_pool();
 
   //  mc: waits for a free slot with a device McRAPTOR state.
@@ -103,9 +104,9 @@ struct data {
 
   auto cista_members() {
     // !!! Remember to add all new members !!!
-    return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, tc_,
-                    w_, pl_, l_, elevations_, tt_, tags_, location_rtree_,
-                    elevator_nodes_, elevator_osm_mapping_, shapes_,
+    return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, w_,
+                    pl_, l_, elevations_, tt_, tags_, location_rtree_,
+                    elevator_nodes_, elevator_id_to_nodes_, shapes_,
                     railviz_static_, matches_, way_matches_, rt_, gbfs_,
                     odm_bounds_, ride_sharing_bounds_, flex_areas_, metrics_,
                     auser_
@@ -125,7 +126,6 @@ struct data {
   ptr<adr::formatter> f_;
   ptr<vector_map<adr_extra_place_idx_t, date::time_zone const*>> tz_;
   ptr<adr::reverse> r_;
-  ptr<adr::cache> tc_;
   ptr<osr::ways> w_;
   ptr<osr::platforms> pl_;
   ptr<osr::lookup> l_;
@@ -134,7 +134,7 @@ struct data {
   cista::wrapped<tag_lookup> tags_;
   ptr<point_rtree<nigiri::location_idx_t>> location_rtree_;
   ptr<hash_set<osr::node_idx_t>> elevator_nodes_;
-  ptr<elevator_id_osm_mapping_t> elevator_osm_mapping_;
+  ptr<elevator_id_to_nodes_t> elevator_id_to_nodes_;
   ptr<nigiri::shapes_storage> shapes_;
   ptr<railviz_static_index> railviz_static_;
   cista::wrapped<vector_map<nigiri::location_idx_t, osr::platform_idx_t>>
