@@ -1,7 +1,7 @@
 [adr]
   url=git@github.com:triptix-tech/adr.git
   branch=master
-  commit=64e0e045390a458baa02e4478facc41f2f8a5980
+  commit=47a663df4972fdbd0a6a5d4085e7d0fcba5cf32f
 [boost]
   url=git@github.com:motis-project/boost.git
   branch=boost-1.93.0
@@ -13,7 +13,7 @@
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
-  commit=cd55f34f934be1c68b13ae24e02155c10f059bc9
+  commit=182505df4115074a3ea2d34fe7ce46887d7aa6b1
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
@@ -37,7 +37,7 @@
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=cd5113036956897edc7142d76bd78bfa0bc0d167
+  commit=41a00a62dd6ab5d874e2748cc783a3c78d5cd57d
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master

@@ -52,7 +52,7 @@ void run_in_operation(Fn&& fn) {
 }
 
 TEST(cancel, no_op_outside_of_operations) {
-  EXPECT_EQ(nullptr, ctx::this_cancel_conditions);
+  EXPECT_EQ(nullptr, ctx::get_cancel_conditions());
   ctx::set_timeout(0s);
   ctx::cancel_when([]() { return true; });
   auto const timeout = ctx::timeout{0s};
@@ -131,7 +131,7 @@ TEST(cancel, every_operation_starts_without_conditions) {
         boost::asio::post(sched.runner_.ios(), [&]() {
           sched.runner_.post_high_prio([&]() {
             conditions_set_between_operations =
-                ctx::this_cancel_conditions != nullptr;
+                ctx::get_cancel_conditions() != nullptr;
           });
           sched.post_void_io(
               ctx_data{}, [&]() { second = cancel_reason(); }, CTX_LOCATION);
