@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "utl/erase_duplicates.h"
 #include "utl/get_or_create.h"
 #include "utl/helpers/algorithm.h"
 #include "utl/parallel_for.h"
@@ -88,6 +89,30 @@ std::string normalize_name(std::string_view s) {
       },
       ' ', '-', ',', ';', '/', '(', ')', '.');
   return x;
+}
+
+bool contains_tokens(std::string const& norm, std::string const& tokens) {
+  return !tokens.empty() && (" " + norm).contains(" " + tokens);
+}
+
+std::string drop_area_names(std::string const& norm,
+                            std::vector<std::string> const& area_names,
+                            std::string const& other_norm) {
+  auto stripped = norm;
+  for (auto const& area_name : area_names) {
+    if (area_name.empty() || contains_tokens(other_norm, area_name)) {
+      continue;
+    }
+    auto pos = std::size_t{0U};
+    while ((pos = stripped.find(area_name, pos)) != std::string::npos) {
+      if (pos == 0U || stripped[pos - 1U] == ' ') {
+        stripped.erase(pos, area_name.size());
+      } else {
+        ++pos;
+      }
+    }
+  }
+  return stripped.empty() ? norm : stripped;
 }
 
 // str1, str2: normalize_name() applied
@@ -235,6 +260,63 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
                         tt.get_default_translation(tt.locations_.names_[x])));
     };
 
+    auto area_names = hash_map<a::area_idx_t, std::vector<std::string>>{};
+    auto const get_area_names =
+        [&](a::area_idx_t const area) -> std::vector<std::string> const& {
+      return utl::get_or_create(area_names, area, [&]() {
+        auto names =
+            utl::to_vec(t.area_names_[area], [&](a::string_idx_t const s) {
+              return normalize_name(t.strings_[s].view());
+            });
+        utl::erase_duplicates(names);
+        return names;
+      });
+    };
+
+    auto areas_buf = basic_string<a::area_idx_t>{};
+    auto name_areas =
+        vector_map<n::location_idx_t, std::optional<std::vector<std::string>>>(
+            tt.n_locations());
+    auto const get_name_areas =
+        [&](n::location_idx_t const x) -> std::vector<std::string> const& {
+      auto& in_name = name_areas[x];
+      if (in_name) {
+        return *in_name;
+      }
+      in_name.emplace();
+      if (area_db == nullptr) {
+        auto const name = tt.get_default_translation(tt.locations_.names_[x]);
+        if (auto const comma = name.find(',');
+            comma != std::string_view::npos) {
+          in_name->push_back(normalize_name(name.substr(0U, comma)));
+        }
+        return *in_name;
+      }
+      area_db->lookup(
+          t, a::coordinates::from_latlng(tt.locations_.coordinates_[x]),
+          areas_buf);
+      for (auto const area : areas_buf) {
+        if (t.area_admin_level_[area] == a::kPostalCodeAdminLevel) {
+          continue;
+        }
+        for (auto const& area_name : get_area_names(area)) {
+          if (contains_tokens(get_normalized(x), area_name)) {
+            in_name->push_back(area_name);
+          }
+        }
+      }
+      return *in_name;
+    };
+
+    auto const get_name_diff = [&](n::location_idx_t const x,
+                                   n::location_idx_t const y) {
+      auto const& x_norm = get_normalized(x);
+      auto const& y_norm = get_normalized(y);
+      return get_diff(drop_area_names(x_norm, get_name_areas(x), y_norm),
+                      drop_area_names(y_norm, get_name_areas(y), x_norm),
+                      sift4_dist);
+    };
+
     auto const rtree = create_location_rtree(tt);
 
     // Start with the biggest train stations.
@@ -290,11 +372,9 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
             auto const are_stations = n_train_routes[l] != 0U &&
                                       (n_train_routes[eq] != 0U ||
                                        get_normalized(eq).contains("hbf "));
-            auto const cutoff =
-                are_stations
-                    ? kTrainStationRadius
-                    : 150.F - 450.F * get_diff(get_normalized(l),
-                                               get_normalized(eq), sift4_dist);
+            auto const cutoff = are_stations
+                                    ? kTrainStationRadius
+                                    : 150.F - 450.F * get_name_diff(l, eq);
             auto const good = dist < cutoff;
 
             if (good) {
