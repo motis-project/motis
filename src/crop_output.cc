@@ -1,4 +1,4 @@
-#include "motis/crop_files.h"
+#include "motis/crop_output.h"
 
 #include "adr/adr.h"
 #include "adr/area_database.h"
@@ -48,10 +48,19 @@ tag_lookup crop_tags(tag_lookup const& tags, nigiri::timetable const& tt) {
   return cropped_tags;
 }
 
-void emit_crop_metadata_and_geocoding(
+void emit_crop_output(
     nigiri::timetable const& tt,
+    tag_lookup const& tags,
     std::optional<fs::path> const& base_geocoding_dir,
     std::function<void(char const*, std::string_view)> const& emit) {
+  auto const emit_serialized = [&](char const* name, auto const& value) {
+    auto const bytes = serialize_extract(value);
+    emit(name, std::string_view{reinterpret_cast<char const*>(bytes.data()),
+                                bytes.size()});
+  };
+  emit_serialized("tt.bin", tt);
+  emit_serialized("tags.bin", crop_tags(tags, tt));
+
   auto const has_base =
       base_geocoding_dir && fs::exists(*base_geocoding_dir / "t.bin");
   auto areas =
@@ -79,8 +88,8 @@ void emit_crop_metadata_and_geocoding(
     }
   }
   emit("meta/tt.json", to_str(meta_t{n_version()}));
-  emit_serialized("adr/t_ext.bin", *index, emit);
-  emit_serialized("adr/location_extra_place.bin", mapping, emit);
+  emit_serialized("adr/t_ext.bin", *index);
+  emit_serialized("adr/location_extra_place.bin", mapping);
   emit("meta/adr.json", to_str(meta_t{adr_version()}));
   emit("meta/adr_extend.json",
        to_str(meta_t{adr_version(), adr_ext_version()}));

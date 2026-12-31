@@ -3211,7 +3211,7 @@ paths:
       tags:
         - map
       operationId: extract
-      summary: Download a regional static transit timetable for offline routing.
+      summary: Download a subset of the static transit timetable.
       description: |
         The client must use the exact same MOTIS build as the server. Pair the
         first `min` with the first `max`, the second with the second, and so on.
@@ -3278,6 +3278,25 @@ paths:
                 format: binary
         '400':
           description: Invalid box, time window, or format.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The request exceeds the configured limit on bounding boxes or retained stop times.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: The server has reached its limit on concurrent extracts.
+          headers:
+            Retry-After:
+              description: Number of seconds to wait before retrying.
+              schema:
+                type: integer
+                minimum: 0
+              example: 5
           content:
             application/json:
               schema:

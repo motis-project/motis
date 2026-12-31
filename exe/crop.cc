@@ -14,9 +14,9 @@
 #include "nigiri/timetable.h"
 
 #include "motis/crop.h"
-#include "motis/crop_files.h"
+#include "motis/crop_output.h"
 #include "motis/hashes.h"
-#include "motis/serialize_extract.h"
+#include "motis/tag_lookup.h"
 
 #include "./flags.h"
 
@@ -40,10 +40,8 @@ void write_crop_files(fs::path const& data_path,
     file.close();
   };
 
-  emit_serialized("tt.bin", cropped_tt, write_file);
   auto const tags = tag_lookup::read(data_path / "tags.bin");
-  emit_serialized("tags.bin", crop_tags(*tags, cropped_tt), write_file);
-  emit_crop_metadata_and_geocoding(cropped_tt, data_path / "adr", write_file);
+  emit_crop_output(cropped_tt, *tags, data_path / "adr", write_file);
 }
 
 void print_crop_stats(nigiri::timetable const& source,

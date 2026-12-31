@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
-#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -265,13 +264,6 @@ cista::byte_buf serialize_extract(T const& value) {
   }
   out.write(checksum_pos, out.checksum(cista::data_start(writer::MODE)));
   return std::move(buffer.buf_);
-}
-
-template <typename T, typename Emit>
-void emit_serialized(char const* name, T const& value, Emit const& emit) {
-  auto const bytes = serialize_extract(value);
-  emit(name, std::string_view{reinterpret_cast<char const*>(bytes.data()),
-                              bytes.size()});
 }
 
 }  // namespace motis

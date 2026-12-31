@@ -1,11 +1,17 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
+
+#include "adr/typeahead.h"
 
 #include "cista/io.h"
 #include "cista/serialization.h"
@@ -20,9 +26,11 @@
 #include "nigiri/special_stations.h"
 #include "nigiri/timetable.h"
 
+#include "motis/adr_extend_tt.h"
 #include "motis/crop.h"
-#include "motis/crop_files.h"
+#include "motis/crop_output.h"
 #include "motis/endpoints/extract.h"
+#include "motis/hashes.h"
 #include "motis/serialize_extract.h"
 #include "motis/tag_lookup.h"
 
@@ -35,6 +43,8 @@ using namespace date;
 using namespace std::chrono_literals;
 
 auto const kBox = crop_box{43.09, -80.01, 43.31, -79.99};
+auto const kExtractQuery =
+    std::string{"/api/v1/extract?min=43.09,-79.99&max=43.31,-80.01"};
 auto const kQueryTime = n::unixtime_t{sys_days{2019_y / May / 2} + 7h};
 
 n::timetable load_crop_fixture() {
@@ -233,6 +243,23 @@ auto leg_details(n::timetable const& tt, nr::journey const& j) {
   return legs;
 }
 
+auto make_request(std::string_view url) {
+  auto req = net::request{};
+  req.target(url);
+  return net::route_request{std::move(req)};
+}
+
+ep::extract make_extract_endpoint(n::timetable const& tt,
+                                  tag_lookup const& tags) {
+  // Extracts must use the loaded tags without reading the data directory.
+  return {.tt_ = tt,
+          .tags_ = tags,
+          .data_path_ = "/nonexistent/motis-data",
+          .max_boxes_ = 16U,
+          .max_concurrent_ = 1U,
+          .max_retained_stop_times_ = 1'000U};
+}
+
 TEST(crop, parse_boxes_and_window) {
   auto const box = parse_crop_box("43.09,-79.99", "43.31,-80.01");
   EXPECT_EQ(box.min_lat_, kBox.min_lat_);
@@ -273,30 +300,23 @@ TEST(crop, extract_http_contract) {
     dbg = {source, 42U, 43U};
   }
   auto const tags = tag_lookup{};
-  auto const endpoint = ep::extract{.tt_ = tt,
-                                    .tags_ = tags,
-                                    .data_path_ = {},
-                                    .max_boxes_ = 16U,
-                                    .max_concurrent_ = 1U,
-                                    .max_retained_stop_times_ = 1'000U};
+  auto const endpoint = make_extract_endpoint(tt, tags);
   for (auto const url :
        {"/api/v1/extract", "/api/v1/extract?min=43,-79",
         "/api/v1/extract?min=43,-80&max=44,-79",
         "/api/v1/extract?min=bad&max=44,-80",
         "/api/v1/extract?min=43,-79&max=44,-80&startTime=2019-05-04T00:00:00Z",
+        "/api/v1/extract?min=43,-79&max=44,-80&format=",
+        "/api/v1/extract?min=43,-79&max=44,-80&format=json",
         "/api/v1/extract?min=43,-79&max=44,-80&buffer=1"}) {
-    auto req = net::request{};
-    req.target(url);
-    EXPECT_THROW(endpoint(net::route_request{std::move(req)}, false),
-                 net::bad_request_exception)
+    EXPECT_THROW(endpoint(make_request(url), false), net::bad_request_exception)
         << url;
   }
-  auto req = net::request{};
-  req.target(
+  auto const req = make_request(
       "/api/v1/extract?min=43.09,-79.99&min=43.99,-79.99"
       "&max=43.31,-80.01&max=44.11,-80.01&format=tt"
       "&startTime=2019-05-04T00:00:00Z&endTime=2019-05-05T00:00:00Z");
-  auto const response = endpoint(net::route_request{std::move(req)}, false);
+  auto const response = endpoint(req, false);
   auto const& raw = std::get<net::web_server::string_res_t>(response);
   EXPECT_EQ(raw.result(), boost::beast::http::status::ok);
   EXPECT_EQ(raw[boost::beast::http::field::content_type],
@@ -446,8 +466,9 @@ TEST(crop, drops_unreferenced_feed_metadata) {
   auto const outside = {"Far Away Transit", "https://far.example.com",
                         "Far Line", "far", "other"};
   auto const full = load_crop_fixture();
+  auto const full_text = text_of(full);
   for (auto const s : outside) {
-    ASSERT_TRUE(text_of(full).contains(s)) << s;
+    ASSERT_TRUE(full_text.contains(s)) << s;
   }
 
   auto const tt = crop(full, {{kBox}});
@@ -474,8 +495,9 @@ TEST(crop, drops_unreferenced_feed_metadata) {
   }
 
   auto const both = crop(full, {{kBox, {43.99, -80.01, 44.11, -79.99}}});
+  auto const both_text = text_of(both);
   for (auto const s : outside) {
-    EXPECT_TRUE(text_of(both).contains(s)) << s;
+    EXPECT_TRUE(both_text.contains(s)) << s;
   }
   EXPECT_NE(both.get_provider_idx("far", src), n::provider_idx_t::invalid());
 
@@ -499,50 +521,82 @@ TEST(crop, extract_limits) {
   opts.max_retained_stop_times_ = stats.stop_times_ - 1U;
   EXPECT_THROW(crop(full, opts), crop_budget_exceeded);
 
-  auto const request = [](std::string_view url) {
-    auto req = net::request{};
-    req.target(url);
-    return net::route_request{std::move(req)};
-  };
-  auto const box =
-      std::string{"/api/v1/extract?min=43.09,-79.99&max=43.31,-80.01"};
-  auto tags = tag_lookup{};
-  tags.add(n::source_idx_t{0U}, "kept");
-  auto endpoint = ep::extract{.tt_ = full,
-                              .tags_ = tags,
-                              .data_path_ = "/nonexistent/motis-data",
-                              .max_boxes_ = 1U,
-                              .max_concurrent_ = 1U,
-                              .max_retained_stop_times_ = stats.stop_times_};
-  EXPECT_THROW(
-      endpoint(request(box + "&min=43.99,-79.99&max=44.11,-80.01"), false),
-      net::too_many_exception);
+  auto const tags = tag_lookup{};
+  auto endpoint = make_extract_endpoint(full, tags);
+  endpoint.max_boxes_ = 1U;
+  EXPECT_THROW(endpoint(make_request(kExtractQuery +
+                                     "&min=43.99,-79.99&max=44.11,-80.01"),
+                        false),
+               net::too_many_exception);
 
   endpoint.max_retained_stop_times_ = stats.stop_times_ - 1U;
-  EXPECT_THROW(endpoint(request(box), false), net::too_many_exception);
+  EXPECT_THROW(endpoint(make_request(kExtractQuery), false),
+               net::too_many_exception);
   EXPECT_EQ(*endpoint.active_extracts_, 0U);
 
   endpoint.max_retained_stop_times_ = stats.stop_times_;
   *endpoint.active_extracts_ = 1U;
-  auto const busy = endpoint(request(box), false);
+  auto const busy = endpoint(make_request(kExtractQuery), false);
   auto const& rejected = std::get<net::web_server::string_res_t>(busy);
   EXPECT_EQ(rejected.result(), boost::beast::http::status::too_many_requests);
   EXPECT_EQ(rejected[boost::beast::http::field::retry_after], "5");
   EXPECT_EQ(*endpoint.active_extracts_, 1U);
 
   *endpoint.active_extracts_ = 0U;
-  auto const ok = endpoint(request(box + "&format=tt"), false);
+  auto const ok = endpoint(make_request(kExtractQuery + "&format=tt"), false);
   EXPECT_EQ(std::get<net::web_server::string_res_t>(ok).result(),
             boost::beast::http::status::ok);
   EXPECT_EQ(*endpoint.active_extracts_, 0U);
+}
 
-  // ZIP extracts use the loaded tags instead of reading the data directory.
-  auto const zip = endpoint(request(box + "&format=zip"), false);
+TEST(crop, extract_zip_contents) {
+  auto const full = load_crop_fixture();
+  auto tags = tag_lookup{};
+  tags.add(n::source_idx_t{0U}, "kept");
+  tags.add(n::source_idx_t{1U}, "dropped");
+  auto const endpoint = make_extract_endpoint(full, tags);
+  auto const tt = endpoint(make_request(kExtractQuery + "&format=tt"), false);
+  auto const& raw = std::get<net::web_server::string_res_t>(tt);
+  ASSERT_EQ(raw.result(), boost::beast::http::status::ok);
+  auto const zip = endpoint(make_request(kExtractQuery + "&format=zip"), false);
   auto const& zipped = std::get<net::web_server::string_res_t>(zip);
-  EXPECT_EQ(zipped.result(), boost::beast::http::status::ok);
-  EXPECT_TRUE(zipped.body().starts_with("PK"));
-  EXPECT_NE(zipped.body().find("tags.bin"), std::string::npos);
+  ASSERT_EQ(zipped.result(), boost::beast::http::status::ok);
+  EXPECT_EQ(zipped[boost::beast::http::field::content_type], "application/zip");
+  EXPECT_EQ(zipped[boost::beast::http::field::content_disposition],
+            "attachment; filename=\"motis-extract.zip\"");
   EXPECT_EQ(zipped.body().find("/nonexistent"), std::string::npos);
+
+  auto const archive = n::loader::zip_dir{
+      cista::byte_buf{begin(zipped.body()), end(zipped.body())}};
+  auto const files =
+      std::vector<std::filesystem::path>{"adr/location_extra_place.bin",
+                                         "adr/t_ext.bin",
+                                         "meta/adr.json",
+                                         "meta/adr_extend.json",
+                                         "meta/tt.json",
+                                         "tags.bin",
+                                         "tt.bin"};
+  ASSERT_EQ(archive.list_files("."), files);
+  EXPECT_EQ(archive.get_file("tt.bin").data(), raw.body());
+  EXPECT_EQ(archive.get_file("meta/tt.json").data(),
+            to_str(meta_t{n_version()}));
+  EXPECT_EQ(archive.get_file("meta/adr.json").data(),
+            to_str(meta_t{adr_version()}));
+  EXPECT_EQ(archive.get_file("meta/adr_extend.json").data(),
+            to_str(meta_t{adr_version(), adr_ext_version()}));
+
+  auto const read_binary = [&](char const* name) {
+    auto const file = archive.get_file(name);
+    return cista::byte_buf{begin(file.data()), end(file.data())};
+  };
+  auto const cropped = crop(full, {{kBox}});
+  auto index = adr::typeahead{};
+  auto const mapping = adr_extend_tt(cropped, nullptr, index);
+  EXPECT_EQ(read_binary("tags.bin"),
+            serialize_extract(crop_tags(tags, cropped)));
+  EXPECT_EQ(read_binary("adr/t_ext.bin"), serialize_extract(index));
+  EXPECT_EQ(read_binary("adr/location_extra_place.bin"),
+            serialize_extract(mapping));
 }
 
 TEST(crop, routing_matches_full_timetable) {

@@ -4028,6 +4028,35 @@ export type StoptimesResponse = ({
 
 export type StoptimesError = (Error);
 
+export type ExtractData = {
+    query: {
+        /**
+         * Optional end of the service-day filter (inclusive UTC day). Must be later than startTime.
+         */
+        endTime?: string;
+        /**
+         * Request a raw timetable (tt) or a bundle (zip). A ZIP indexes transit stops only.
+         */
+        format?: 'tt' | 'zip';
+        /**
+         * Repeatable latitude,longitude pair of the upper left corner.
+         */
+        max: Array<(string)>;
+        /**
+         * Repeatable latitude,longitude pair of the lower right corner.
+         */
+        min: Array<(string)>;
+        /**
+         * Optional start of the UTC service-day filter. Requires endTime. The preceding day is kept for overnight trips.
+         */
+        startTime?: string;
+    };
+};
+
+export type ExtractResponse = ((Blob | File));
+
+export type ExtractError = (Error);
+
 export type TripsData = {
     query: {
         /**

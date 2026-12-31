@@ -1,6 +1,8 @@
 #include "motis/endpoints/extract.h"
 
 #include <memory>
+#include <optional>
+#include <string>
 
 #include "boost/beast/http/field.hpp"
 #include "boost/url/url_view.hpp"
@@ -16,7 +18,7 @@
 #include "nigiri/timetable.h"
 
 #include "motis/crop.h"
-#include "motis/crop_files.h"
+#include "motis/crop_output.h"
 #include "motis/serialize_extract.h"
 #include "motis/tag_lookup.h"
 
@@ -24,6 +26,19 @@ namespace motis::ep {
 namespace {
 
 enum class extract_format { kAuto, kTimetable, kZip };
+
+extract_format parse_extract_format(std::optional<std::string> const& format) {
+  if (!format) {
+    return extract_format::kAuto;
+  }
+  if (*format == "tt") {
+    return extract_format::kTimetable;
+  }
+  if (*format == "zip") {
+    return extract_format::kZip;
+  }
+  throw net::bad_request_exception{"expected format=tt or format=zip"};
+}
 
 std::pair<crop_options, extract_format> parse_extract_request(
     boost::urls::url_view const& url, unsigned const max_boxes) {
@@ -63,12 +78,7 @@ std::pair<crop_options, extract_format> parse_extract_request(
       "too many extract boxes: {} > {}. Merge boxes or raise "
       "'extract_max_boxes' in config.yml",
       mins.size(), max_boxes);
-  auto const format = !format_param           ? extract_format::kAuto
-                      : *format_param == "tt" ? extract_format::kTimetable
-                      : *format_param == "zip"
-                          ? extract_format::kZip
-                          : throw net::bad_request_exception{
-                                "expected format=tt or format=zip"};
+  auto const format = parse_extract_format(format_param);
   auto opts = crop_options{};
   try {
     for (auto i = std::size_t{0}; i != mins.size(); ++i) {
@@ -81,9 +91,7 @@ std::pair<crop_options, extract_format> parse_extract_request(
   return {std::move(opts), format};
 }
 
-std::string make_zip(nigiri::timetable const& tt,
-                     tag_lookup const& tags,
-                     std::string_view tt_bytes) {
+std::string make_zip(nigiri::timetable const& tt, tag_lookup const& tags) {
   auto zip = mz_zip_archive{};
   utl::verify(mz_zip_writer_init_heap(&zip, 0, 0),
               "cannot initialize extract ZIP");
@@ -93,9 +101,7 @@ std::string make_zip(nigiri::timetable const& tt,
                                       MZ_NO_COMPRESSION),
                 "cannot add {} to extract ZIP", name);
   };
-  add("tt.bin", tt_bytes);
-  emit_serialized("tags.bin", crop_tags(tags, tt), add);
-  emit_crop_metadata_and_geocoding(tt, std::nullopt, add);
+  emit_crop_output(tt, tags, std::nullopt, add);
   auto* raw = static_cast<void*>(nullptr);
   auto size = std::size_t{0};
   utl::verify(mz_zip_writer_finalize_heap_archive(&zip, &raw, &size),
@@ -136,10 +142,6 @@ net::reply extract::operator()(net::route_request const& req, bool) const {
       throw net::too_many_exception{e.what()};
     }
   }();
-  auto const serialized_tt = serialize_extract(cropped_tt);
-  auto const tt_bytes =
-      std::string_view{reinterpret_cast<char const*>(serialized_tt.data()),
-                       serialized_tt.size()};
   auto res = net::web_server::string_res_t{http::status::ok, req.version()};
   res.set(http::field::content_type,
           zipped ? "application/zip" : "application/octet-stream");
@@ -147,8 +149,12 @@ net::reply extract::operator()(net::route_request const& req, bool) const {
           zipped ? "attachment; filename=\"motis-extract.zip\""
                  : "attachment; filename=\"tt.bin\"");
   res.keep_alive(req.keep_alive());
-  res.body() =
-      zipped ? make_zip(cropped_tt, tags_, tt_bytes) : std::string{tt_bytes};
+  if (zipped) {
+    res.body() = make_zip(cropped_tt, tags_);
+  } else {
+    auto const bytes = serialize_extract(cropped_tt);
+    res.body().assign(begin(bytes), end(bytes));
+  }
   res.prepare_payload();
   return res;
 }
