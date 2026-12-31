@@ -1,4 +1,4 @@
-FROM alpine:3.20
+FROM alpine:3.25
 ARG TARGETARCH
 ADD motis-linux-$TARGETARCH/motis-linux-$TARGETARCH.tar.bz2 /
 RUN addgroup -S motis && adduser -S motis -G motis && \
