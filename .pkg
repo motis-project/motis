@@ -37,7 +37,7 @@
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=05aa94fc8171c42e1d52ea86835c82f69ea9c95b
+  commit=cd5113036956897edc7142d76bd78bfa0bc0d167
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
