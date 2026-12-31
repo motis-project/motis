@@ -164,42 +164,44 @@ service_id,date,exception_type
 S1,20190501,1
 )";
 
-struct fixture {
-  config c_;
-  std::optional<data> d_{};
-};
-
-data& load(fixture& f, char const* dir) {
+config import_config(config const& c, char const* dir) {
   auto ec = std::error_code{};
   std::filesystem::remove_all(dir, ec);
-  import(f.c_, dir);
-  f.d_.emplace(dir, f.c_);
-  f.d_->init_rtt(date::sys_days{2019_y / May / 1});
-  return *f.d_;
+  import(c, dir);
+  return c;
 }
 
-data& plain() {
-  static auto f = fixture{
-      .c_ = config{.timetable_ = config::timetable{
-                       .first_day_ = "2019-05-01",
-                       .num_days_ = 2,
-                       .datasets_ = {{"test", {.path_ = kPlainGTFS}}}}}};
-  static auto& d = load(f, "test/data/virtual_locations_plain");
+data load(config const& c, char const* dir) {
+  auto d = data{dir, c};
+  d.init_rtt(date::sys_days{2019_y / May / 1});
   return d;
 }
 
-data& with_osm() {
-  static auto f = fixture{
-      .c_ = config{
+data plain() {
+  constexpr auto const kDir = "test/data/virtual_locations_plain";
+  static auto const c = import_config(
+      config{.timetable_ =
+                 config::timetable{
+                     .first_day_ = "2019-05-01",
+                     .num_days_ = 2,
+                     .datasets_ = {{"test", {.path_ = kPlainGTFS}}}}},
+      kDir);
+  return load(c, kDir);
+}
+
+data with_osm() {
+  constexpr auto const kDir = "test/data/virtual_locations_osm";
+  static auto const c = import_config(
+      config{
           .osm_ = {"test/resources/test_case.osm.pbf"},
           .timetable_ =
               config::timetable{.first_day_ = "2019-05-01",
                                 .num_days_ = 2,
                                 .datasets_ = {{"test", {.path_ = kOsmGTFS}}}},
           .street_routing_ = true,
-          .osr_footpath_ = true}};
-  static auto& d = load(f, "test/data/virtual_locations_osm");
-  return d;
+          .osr_footpath_ = true},
+      kDir);
+  return load(c, kDir);
 }
 
 // The trip-qualified transfers.txt row allows A -> B in less time than the
@@ -245,7 +247,7 @@ service_id,date,exception_type
 S1,20190501,1
 )";
 
-data& delay_a_at_s1(data& d) {
+void delay_a_at_s1(data& d) {
   test::gtfsrt_update(
       d,
       test::to_feed_msg(
@@ -257,17 +259,19 @@ data& delay_a_at_s1(data& d) {
                                                 .ev_type_ = n::event_type::kArr,
                                                 .delay_minutes_ = 5}}}},
           date::sys_days{2019_y / May / 1} + 7h));
-  return d;
 }
 
-data& station() {
-  static auto f = fixture{
-      .c_ = config{.timetable_ = config::timetable{
-                       .first_day_ = "2019-05-01",
-                       .num_days_ = 2,
-                       .datasets_ = {{"test", {.path_ = kStationGTFS}}}}}};
-  static auto& d =
-      delay_a_at_s1(load(f, "test/data/virtual_locations_station"));
+data station() {
+  constexpr auto const kDir = "test/data/virtual_locations_station";
+  static auto const c = import_config(
+      config{.timetable_ =
+                 config::timetable{
+                     .first_day_ = "2019-05-01",
+                     .num_days_ = 2,
+                     .datasets_ = {{"test", {.path_ = kStationGTFS}}}}},
+      kDir);
+  auto d = load(c, kDir);
+  delay_a_at_s1(d);
   return d;
 }
 
@@ -314,7 +318,7 @@ api::Itinerary plan(data& d,
 // ===========================================================================
 
 TEST(virtual_locations, itinerary_names_the_stops) {
-  auto& d = station();
+  auto d = station();
   ASSERT_NE(0U, test::n_virts(*d.tt_)) << "precondition";
   auto const it = plan(d, "X", "Y");
   for (auto const& l : it.legs_) {
@@ -339,7 +343,7 @@ TEST(virtual_locations, itinerary_names_the_stops) {
 }
 
 TEST(virtual_locations, stop_times_list_the_stops_of_the_station) {
-  auto& d = station();
+  auto d = station();
   auto const stop_times = utl::init_from<ep::stop_times>(d).value();
   auto const res = stop_times(
       "/api/v5/stoptimes?stopId=test_S1&time=2019-05-01T07:55:00Z&n=3");
@@ -357,7 +361,7 @@ TEST(virtual_locations, stop_times_list_the_stops_of_the_station) {
 
 // with the real-time update at the virtual location
 TEST(virtual_locations, itinerary_with_real_time_is_found_again) {
-  auto& d = station();
+  auto d = station();
   auto const routing = utl::init_from<ep::routing>(d).value();
   auto const stop_times = utl::init_from<ep::stop_times>(d).value();
   auto const original = plan(d, "X", "Y");
@@ -366,7 +370,7 @@ TEST(virtual_locations, itinerary_with_real_time_is_found_again) {
 }
 
 TEST(virtual_locations, stop_routes_include_trips_at_virtual_locations) {
-  auto& d = station();
+  auto d = station();
   auto const stop = utl::init_from<ep::stop>(d).value();
   auto const route_ids_at = [&](char const* stop_id) {
     auto ids = std::set<std::string>{};
@@ -382,7 +386,7 @@ TEST(virtual_locations, stop_routes_include_trips_at_virtual_locations) {
 
 // the GTFS-RT export names the stop, not the (id-less) virtual location
 TEST(virtual_locations, gtfsrt_export_names_the_stop) {
-  auto& d = station();
+  auto d = station();
   auto const gtfsrt = utl::init_from<ep::gtfsrt>(d).value();
   auto const reply =
       gtfsrt(net::route_request{net::web_server::http_req_t{}}, false);
@@ -404,7 +408,7 @@ TEST(virtual_locations, gtfsrt_export_names_the_stop) {
 // ===========================================================================
 
 TEST(virtual_locations, one_to_all_lists_each_stop_once) {
-  auto& d = plain();
+  auto d = plain();
   auto const one_to_all = utl::init_from<ep::one_to_all>(d).value();
   auto const res = one_to_all(
       "/api/v6/one-to-all?one=test_L&time=2019-05-01T07:55:00Z"
@@ -421,7 +425,7 @@ TEST(virtual_locations, one_to_all_lists_each_stop_once) {
 // 10:31 (U's 2 min to change), FA's arrival location only reaches it through
 // the 5 min rule walk.
 TEST(virtual_locations, one_to_all_arrive_by_keeps_the_fastest_location) {
-  auto& d = plain();
+  auto d = plain();
   auto const one_to_all = utl::init_from<ep::one_to_all>(d).value();
   auto const res = one_to_all(
       "/api/v6/one-to-all?one=test_L&time=2019-05-01T09:00:00Z"
@@ -435,7 +439,7 @@ TEST(virtual_locations, one_to_all_arrive_by_keeps_the_fastest_location) {
 }
 
 TEST(virtual_locations, map_stops_lists_each_stop_once) {
-  auto& d = plain();
+  auto d = plain();
   auto const stops = utl::init_from<ep::stops>(d).value();
   auto const res = stops("/api/v1/map/stops?min=54.9%2C12.9&max=55.3%2C13.1");
   expect_each_stop_once(
@@ -443,7 +447,7 @@ TEST(virtual_locations, map_stops_lists_each_stop_once) {
 }
 
 TEST(virtual_locations, map_routes_lists_each_stop_once) {
-  auto& d = plain();
+  auto d = plain();
   auto const routes = utl::init_from<ep::routes>(d).value();
   auto const res = routes(
       "/api/experimental/map/routes?max=55.3%2C13.1&min=54.9%2C12.9"
@@ -455,7 +459,7 @@ TEST(virtual_locations, map_routes_lists_each_stop_once) {
 // exactRadius: the stop itself, but that includes the trips a rule moved to
 // its virtual locations (TB2, TB3) - not only the ones left at Z (TB5, TB6).
 TEST(virtual_locations, stop_times_exact_radius_lists_moved_departures) {
-  auto& d = plain();
+  auto d = plain();
   ASSERT_TRUE(has_virts(d, "Z")) << "precondition";
   auto const stop_times = utl::init_from<ep::stop_times>(d).value();
   auto const res = stop_times(
@@ -469,7 +473,7 @@ TEST(virtual_locations, stop_times_exact_radius_lists_moved_departures) {
 // ===========================================================================
 
 TEST(virtual_locations, refresh_itinerary_through_virtual_location) {
-  auto& d = plain();
+  auto d = plain();
   ASSERT_TRUE(has_virts(d, "U")) << "precondition";
   auto const original = plan(d, "L", "M");
   ASSERT_FALSE(original.legs_.empty());
@@ -487,7 +491,7 @@ TEST(virtual_locations, refresh_itinerary_through_virtual_location) {
 }
 
 TEST(virtual_locations, leg_alternatives_after_trip_at_virtual_location) {
-  auto& d = plain();
+  auto d = plain();
   auto const it = plan(d, "L", "M", "&numLegAlternatives=3");
   auto const fb = utl::find_if(it.legs_, [](api::Leg const& l) {
     return l.tripId_.has_value() && l.tripId_->ends_with("_FB");
@@ -504,7 +508,7 @@ TEST(virtual_locations, leg_alternatives_after_trip_at_virtual_location) {
 // The debug transfers endpoint lists stops only: CA has virtual locations (the
 // CT1 -> CT9 rule), they are no transfer targets of their own.
 TEST(virtual_locations, debug_transfers_name_their_targets) {
-  auto& d = with_osm();
+  auto d = with_osm();
   auto const transfers = utl::init_from<ep::transfers>(d).value();
   auto const res = transfers("/api/debug/transfers?id=test_CA");
   ASSERT_TRUE(has_virts(d, "CA")) << "precondition";
@@ -519,7 +523,7 @@ TEST(virtual_locations, debug_transfers_name_their_targets) {
 // Both car-carrying trips at CA stop at virtual locations (a trip rule). CA is
 // still a stop cars use, so the car profile has to connect it to CB - like CA2.
 TEST(virtual_locations, car_profile_connects_stops_with_virtual_locations) {
-  auto& d = with_osm();
+  auto d = with_osm();
   auto const& tt = *d.tt_;
   ASSERT_TRUE(has_virts(d, "CA")) << "precondition";
   auto const ca = lidx(d, "CA");

@@ -68,26 +68,26 @@ T,10:00:00,10:00:00,A,1
 T,10:30:00,10:30:00,B,2
 )";
 
-data& timetable_only() {
-  static auto const c = config{.timetable_ = config::timetable{
-                                   .first_day_ = "2019-05-01",
-                                   .num_days_ = 2,
-                                   .datasets_ = {{"test", {.path_ = kGTFS}}}}};
-  static auto d = [&]() {
-    auto const path = std::filesystem::path{"test/data_timetable_only"};
+data timetable_only() {
+  static auto const path = std::filesystem::path{"test/data_timetable_only"};
+  static auto const c = []() {
+    auto const x = config{.timetable_ = config::timetable{
+                              .first_day_ = "2019-05-01",
+                              .num_days_ = 2,
+                              .datasets_ = {{"test", {.path_ = kGTFS}}}}};
     auto ec = std::error_code{};
     std::filesystem::remove_all(path, ec);
-    import(c, path);
-    return data{path, c};
+    import(x, path);
+    return x;
   }();
-  return d;
+  return data{path, c};
 }
 
 }  // namespace
 
 // Without OSM there is no street routing to start and end with.
 TEST(motis, one_to_many_intermodal_without_osm) {
-  auto& d = timetable_only();
+  auto d = timetable_only();
   auto const ep = utl::init_from<ep::one_to_many_intermodal_post>(d);
   ASSERT_TRUE(ep.has_value());
   EXPECT_THROW((*ep)(api::OneToManyIntermodalParams{
@@ -101,7 +101,7 @@ TEST(motis, one_to_many_intermodal_without_osm) {
 
 // The modes filter the stops, grouped or not.
 TEST(motis, map_stops_filter_modes) {
-  auto& d = timetable_only();
+  auto d = timetable_only();
   auto const stops = utl::init_from<ep::stops>(d).value();
   constexpr auto const kBox =
       "/api/v1/map/stops?min=54.9%2C12.9&max=55.2%2C13.1";
@@ -112,7 +112,7 @@ TEST(motis, map_stops_filter_modes) {
 
 // Negative transfer times are rejected.
 TEST(motis, plan_rejects_invalid_transfer_time_settings) {
-  auto& d = timetable_only();
+  auto d = timetable_only();
   auto const routing = utl::init_from<ep::routing>(d).value();
   constexpr auto const kPlan =
       "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z";
@@ -125,7 +125,7 @@ TEST(motis, plan_rejects_invalid_transfer_time_settings) {
 
 // A request deadline or a closed connection aborts the search.
 TEST(motis, plan_cancelled) {
-  auto& d = timetable_only();
+  auto d = timetable_only();
   auto const routing = utl::init_from<ep::routing>(d).value();
   constexpr auto const kPlan =
       "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z";
@@ -160,7 +160,7 @@ TEST(motis, plan_cancelled) {
 
 // PONG must not catch a cancellation and fall back to RAPTOR.
 TEST(motis, plan_pong_passes_cancellation_through) {
-  auto& d = timetable_only();
+  auto d = timetable_only();
   auto const routing = utl::init_from<ep::routing>(d).value();
   constexpr auto const kPlan =
       "?fromPlace=test_A&toPlace=test_B&time=2019-05-01T08:00Z";
@@ -200,7 +200,7 @@ TEST(motis, plan_pong_passes_cancellation_through) {
 }
 
 TEST(motis, transfer_time_factor_below_one_ignored_without_osm) {
-  auto& d = timetable_only();
+  auto d = timetable_only();
   auto const effective_factor = [&](double const factor) {
     auto query = api::OneToManyIntermodalParams{};
     query.transferTimeFactor_ = factor;

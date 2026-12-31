@@ -2482,28 +2482,29 @@ service_id,date,exception_type
 S1,20190501,1
 )";
 
-data& get_elevator_test_case() {
-  static auto c = config{
-      .osm_ = {"test/resources/test_case.osm.pbf"},
-      .timetable_ =
-          config::timetable{
-              .first_day_ = "2019-05-01",
-              .num_days_ = 2,
-              .extend_missing_footpaths_ = false,
-              .datasets_ = {{"test", {.path_ = std::string{kElevatorGTFS}}}}},
-      .street_routing_ = true,
-      .osr_footpath_ = true};
-  static auto d = []() {
+data get_elevator_test_case() {
+  static auto const path = fs::path{"test/data_itinerary_elevator"};
+  static auto const c = []() {
+    auto const x = config{
+        .osm_ = {"test/resources/test_case.osm.pbf"},
+        .timetable_ =
+            config::timetable{
+                .first_day_ = "2019-05-01",
+                .num_days_ = 2,
+                .extend_missing_footpaths_ = false,
+                .datasets_ = {{"test", {.path_ = std::string{kElevatorGTFS}}}}},
+        .street_routing_ = true,
+        .osr_footpath_ = true};
     auto ec = std::error_code{};
-    fs::remove_all("test/data_itinerary_elevator", ec);
-    import(c, "test/data_itinerary_elevator");
-    return data{"test/data_itinerary_elevator", c};
+    fs::remove_all(path, ec);
+    import(x, path);
+    return x;
   }();
-  return d;
+  return data{path, c};
 }
 
 TEST(motis, itinerary_id_refresh_offset_waits_for_elevator) {
-  auto& d = get_elevator_test_case();
+  auto d = get_elevator_test_case();
   d.init_rtt(date::sys_days{date::year{2019} / date::May / 1});
   d.rt_->e_ = std::make_unique<elevators>(
       *d.w_, nullptr, *d.elevator_nodes_,
@@ -2556,7 +2557,7 @@ TEST(motis, itinerary_id_refresh_offset_waits_for_elevator) {
 }
 
 TEST(motis, itinerary_id_refresh_transfer_blocked_by_elevator) {
-  auto& d = get_elevator_test_case();
+  auto d = get_elevator_test_case();
   d.rt_->e_ = std::make_unique<elevators>(
       *d.w_, nullptr, *d.elevator_nodes_,
       parse_fasta(std::string_view{kElevatorsActive}));
@@ -2614,7 +2615,7 @@ TEST(motis, itinerary_id_refresh_transfer_blocked_by_elevator) {
 }
 
 TEST(motis, itinerary_id_refresh_access_before_elevator_outage) {
-  auto& d = get_elevator_test_case();
+  auto d = get_elevator_test_case();
   d.rt_->e_ = std::make_unique<elevators>(
       *d.w_, nullptr, *d.elevator_nodes_,
       parse_fasta(std::string_view{kElevatorsActive}));
@@ -2677,7 +2678,7 @@ TEST(motis, itinerary_id_refresh_access_before_elevator_outage) {
 }
 
 TEST(motis, itinerary_id_refresh_transfer_after_elevator_outage) {
-  auto& d = get_elevator_test_case();
+  auto d = get_elevator_test_case();
   d.rt_->e_ = std::make_unique<elevators>(
       *d.w_, nullptr, *d.elevator_nodes_,
       parse_fasta(std::string_view{kElevatorsActive}));

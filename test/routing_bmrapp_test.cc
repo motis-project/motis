@@ -104,26 +104,26 @@ from_stop_id,to_stop_id,transfer_type,min_transfer_time
 W1,W2,2,600
 )";
 
-config bmrapp_config() {
-  return {
-      .server_ = config::server{.gpus_ = {{.states_ = 1U, .mc_states_ = 1U}}},
-      .timetable_ =
-          config::timetable{.first_day_ = "2019-05-01",
-                            .num_days_ = 2,
-                            .datasets_ = {{"test", {.path_ = kGTFS}}}}};
+constexpr auto const kDataDir = "test/data_bmrapp";
+
+// Imports once per process.
+config const& bmrapp_config() {
+  static auto const c = []() {
+    auto const x = config{
+        .server_ = config::server{.gpus_ = {{.states_ = 1U, .mc_states_ = 1U}}},
+        .timetable_ =
+            config::timetable{.first_day_ = "2019-05-01",
+                              .num_days_ = 2,
+                              .datasets_ = {{"test", {.path_ = kGTFS}}}}};
+    auto ec = std::error_code{};
+    std::filesystem::remove_all(kDataDir, ec);
+    import(x, kDataDir);
+    return x;
+  }();
+  return c;
 }
 
-data& bmrapp_data() {
-  static auto const c = bmrapp_config();
-  static auto d = [&]() {
-    auto const path = std::filesystem::path{"test/data_bmrapp"};
-    auto ec = std::error_code{};
-    std::filesystem::remove_all(path, ec);
-    import(c, path);
-    return data{path, c};
-  }();
-  return d;
-}
+data bmrapp_data() { return data{kDataDir, bmrapp_config()}; }
 
 template <typename T>
 std::string value(std::optional<T> const& v) {
@@ -171,7 +171,8 @@ struct plan {
 // A minimize* parameter runs BMRAPP instead of the default PONG and reports
 // its own criterion only.
 TEST(motis, bmrapp_minimize_non_transit) {
-  auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
+  auto d = bmrapp_data();
+  auto const routing = utl::init_from<ep::routing>(d).value();
   for (auto const arrive_by : {false, true}) {
     auto const res =
         plan{routing, arrive_by}("W0", "W9", "&minimizeNonTransit=true");
@@ -184,7 +185,8 @@ TEST(motis, bmrapp_minimize_non_transit) {
 }
 
 TEST(motis, bmrapp_minimize_mode_switches) {
-  auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
+  auto d = bmrapp_data();
+  auto const routing = utl::init_from<ep::routing>(d).value();
   for (auto const arrive_by : {false, true}) {
     auto const res =
         plan{routing, arrive_by}("S0", "S9", "&minimizeModeSwitches=true");
@@ -200,7 +202,8 @@ TEST(motis, bmrapp_minimize_mode_switches) {
 // without any mode of the set; several modes are one criterion. Street modes
 // avoid nothing: no criterion, PONG answers.
 TEST(motis, bmrapp_avoid_modes) {
-  auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
+  auto d = bmrapp_data();
+  auto const routing = utl::init_from<ep::routing>(d).value();
   for (auto const arrive_by : {false, true}) {
     auto const p = plan{routing, arrive_by};
     EXPECT_EQ((std::vector<std::string>{"30 t0 nt=- ms=- av=true",
@@ -230,7 +233,8 @@ TEST(motis, bmrapp_avoid_modes) {
 }
 
 TEST(motis, bmrapp_criteria_combine) {
-  auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
+  auto d = bmrapp_data();
+  auto const routing = utl::init_from<ep::routing>(d).value();
   auto const res =
       plan{routing, false}("W0", "W9",
                            "&minimizeNonTransit=true&minimizeModeSwitches=true"
@@ -244,7 +248,8 @@ TEST(motis, bmrapp_criteria_combine) {
 // Via stops are beyond the multi-criteria engine: PONG answers (an aligned
 // interval query), without criteria.
 TEST(motis, bmrapp_falls_back_to_pong) {
-  auto const routing = utl::init_from<ep::routing>(bmrapp_data()).value();
+  auto d = bmrapp_data();
+  auto const routing = utl::init_from<ep::routing>(d).value();
   auto const res =
       plan{routing, false}("W0", "W9", "&minimizeNonTransit=true&via=test_W3");
   EXPECT_FALSE(ran(res, "bmrap"));
@@ -254,11 +259,9 @@ TEST(motis, bmrapp_falls_back_to_pong) {
 
 #if defined(NIGIRI_CUDA)
 TEST(motis, bmrapp_gpu_limit_falls_back_to_gpu_pong) {
-  bmrapp_data();  // import
-
   auto c = bmrapp_config();
   c.limits_ = config::limits{.gpu_mc_breadcrumbs_ = 1U};
-  auto d = data{"test/data_bmrapp", c};
+  auto d = data{kDataDir, c};
   auto const routing = utl::init_from<ep::routing>(d).value();
 
   ep::routing::use_gpu_cpu_comparison_ = false;
