@@ -44,8 +44,8 @@ http_cache::result http_cache::handle_response(std::string const& key,
 
   if (code == 304) {
     auto const it = entries_.find(key);
-    utl::verify(it != end(entries_),
-                "HTTP 304 fetching {} without cached version", url);
+    utl::verify_silent(it != end(entries_),
+                       "HTTP 304 fetching {} without cached version", url);
     auto& cached = it->second;
     if (auto etag = header(http::field::etag); !etag.empty()) {
       cached.etag_ = std::move(etag);
@@ -61,7 +61,8 @@ http_cache::result http_cache::handle_response(std::string const& key,
             .confirmed_at_ = now};
   }
 
-  utl::verify(code >= 200 && code < 300, "HTTP {} fetching {}", code, url);
+  utl::verify_silent(code >= 200 && code < 300, "HTTP {} fetching {}", code,
+                     url);
 
   auto downloaded =
       entry{.url_ = std::string{url},
@@ -84,13 +85,14 @@ http_cache::result http_cache::get_stale(
     std::chrono::seconds const max_age,
     std::string_view const download_error) {
   auto const* cached = get(key);
-  utl::verify(cached != nullptr, "{} (no cached version available)",
-              download_error);
+  utl::verify_silent(cached != nullptr, "{} (no cached version available)",
+                     download_error);
 
   auto const age =
       std::chrono::floor<std::chrono::seconds>(now_() - cached->confirmed_at_);
-  utl::verify(age <= max_age, "{} (cached version too old: age={}s, max={}s)",
-              download_error, age.count(), max_age.count());
+  utl::verify_silent(age <= max_age,
+                     "{} (cached version too old: age={}s, max={}s)",
+                     download_error, age.count(), max_age.count());
 
   return {.decoded_body_ =
               decode_http_body(cached->raw_body_, cached->content_encoding_),
@@ -116,8 +118,8 @@ boost::asio::awaitable<http_cache::result> cached_http_GET(
     }
     if (cache == nullptr) {
       auto const res = co_await http_GET(url, headers, timeout, p);
-      utl::verify(res.result_int() >= 200 && res.result_int() < 300,
-                  "HTTP {} fetching {}", res.result_int(), url_str);
+      utl::verify_silent(res.result_int() >= 200 && res.result_int() < 300,
+                         "HTTP {} fetching {}", res.result_int(), url_str);
       co_return http_cache::result{.decoded_body_ = get_http_body(res),
                                    .status_ = http_cache::status::kDownloaded,
                                    .confirmed_at_ = http_cache::clock::now()};
