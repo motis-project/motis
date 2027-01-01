@@ -12,7 +12,6 @@
 		type PedestrianProfile,
 		type ServerConfig
 	} from '@motis-project/motis-client';
-	import type { IsochronesOptions } from '$lib/map/IsochronesShared';
 	import { PLASMA } from '$lib/map/IsochronesLayer';
 	import AddressTypeahead from '$lib/AddressTypeahead.svelte';
 	import AdvancedOptions from '$lib/AdvancedOptions.svelte';
@@ -49,7 +48,7 @@
 		elevationCosts = $bindable(),
 		ignorePreTransitRentalReturnConstraints = $bindable(),
 		ignorePostTransitRentalReturnConstraints = $bindable(),
-		options = $bindable(),
+		opacity = $bindable(),
 		preTransitProviderGroups = $bindable(),
 		postTransitProviderGroups = $bindable(),
 		directProviderGroups = $bindable(),
@@ -91,7 +90,7 @@
 		elevationCosts: ElevationCosts;
 		ignorePreTransitRentalReturnConstraints: boolean;
 		ignorePostTransitRentalReturnConstraints: boolean;
-		options: IsochronesOptions;
+		opacity: number;
 		preTransitProviderGroups: string[];
 		postTransitProviderGroups: string[];
 		directProviderGroups: string[];
@@ -154,7 +153,7 @@
 {#snippet additionalComponents()}
 	<div class="grid grid-cols-2 items-center text-sm gap-2">
 		<span>{t.isochronesOpacity}</span>
-		<Slider min={0} max={1000} bind:value={options.opacity} />
+		<Slider min={0} max={1000} bind:value={opacity} />
 	</div>
 {/snippet}
 
