@@ -135,7 +135,6 @@ export const oneToManyIntermodalDefaults = {
 };
 
 export const oneToAllDefaults = {
-	"maxTravelTime": 90,
 	"arriveBy": false,
 	"maxTransfers": 14,
 	"minTransferTime": 0,

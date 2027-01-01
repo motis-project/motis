@@ -54,7 +54,7 @@
 	import LevelSelect from '$lib/LevelSelect.svelte';
 	import { lngLatToStr } from '$lib/lngLatToStr';
 	import Drawer from '$lib/map/Drawer.svelte';
-	import { client, oneToAllDefaults } from '@motis-project/motis-client';
+	import { client } from '@motis-project/motis-client';
 	import StopTimes from '$lib/StopTimes.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { initialRequestError, language, t } from '$lib/i18n/translation';
@@ -497,7 +497,7 @@
 		parseIntOr(
 			urlParams?.get('maxTravelTime'),
 			Math.min(
-				60 * oneToAllDefaults.maxTravelTime,
+				60 * defaultQuery.isochronesMaxTravelTime,
 				60 * (serverConfig?.maxOneToAllTravelTimeLimit ?? Infinity)
 			)
 		)
@@ -771,9 +771,7 @@
 				({
 					lat: place.place?.lat,
 					lng: place.place?.lon,
-					seconds:
-						60 * (query.maxTravelTime ?? oneToAllDefaults.maxTravelTime) -
-						60 * (place.duration ?? 0),
+					seconds: 60 * query.maxTravelTime - 60 * (place.duration ?? 0),
 					name: place.place?.name
 				}) as IsochronesPos
 		);
@@ -891,9 +889,9 @@
 						...(q.one == one.label ? {} : { oneName: one.label }),
 						onePos: toPosString(one),
 						maxTravelTime:
-							q.maxTravelTime === oneToAllDefaults.maxTravelTime
+							q.maxTravelTime === defaultQuery.isochronesMaxTravelTime
 								? undefined
-								: q.maxTravelTime! * 60,
+								: q.maxTravelTime * 60,
 						isochronesOpacity: opacity === defaultQuery.isochronesOpacity ? undefined : opacity
 					},
 					{ activeTab: 'isochrones' },

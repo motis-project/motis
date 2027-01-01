@@ -2008,11 +2008,10 @@ paths:
             format: date-time
         - name: maxTravelTime
           in: query
-          required: false
-          description: The maximum travel time in minutes. Defaults to 90. The limit may be increased by the server administrator using `onetoall_max_travel_minutes` option in `config.yml`. See documentation for details.
+          required: true
+          description: The maximum travel time in minutes. The limit defaults to 90 and may be increased by the server administrator using `onetoall_max_travel_minutes` option in `config.yml`. See documentation for details.
           schema:
             type: integer
-            default: 90
         - name: arriveBy
           in: query
           required: false
