@@ -13,6 +13,8 @@
 #include "utl/to_vec.h"
 #include "utl/visit.h"
 
+#include "geo/rtree.h"
+
 #include "osr/lookup.h"
 #include "osr/routing/parameters.h"
 #include "osr/routing/profiles/foot.h"
@@ -217,14 +219,12 @@ bool may_reach(n::timetable const& tt,
   return reached;
 }
 
-flex_routings_t get_flex_routings(
-    n::timetable const& tt,
-    point_rtree<n::location_idx_t> const& loc_rtree,
-    n::routing::start_time_t const start_time,
-    geo::latlng const& pos,
-    osr::direction const dir,
-    std::chrono::seconds const max,
-    osr_parameters const& osr_params) {
+flex_routings_t get_flex_routings(n::timetable const& tt,
+                                  n::routing::start_time_t const start_time,
+                                  geo::latlng const& pos,
+                                  osr::direction const dir,
+                                  std::chrono::seconds const max,
+                                  osr_parameters const& osr_params) {
   auto routings = flex_routings_t{};
 
   // Traffic days helpers.
@@ -280,7 +280,8 @@ flex_routings_t get_flex_routings(
 
   // Collect location group transports.
   auto location_groups = hash_set<n::location_group_idx_t>{};
-  loc_rtree.in_radius(pos, walk_dist, [&](n::location_idx_t const l) {
+  auto const& rtree = tt.locations_.rtree_;
+  geo::in_radius(rtree, pos, walk_dist, [&](n::location_idx_t const l) {
     for (auto const lg : tt.location_location_groups_[l]) {
       location_groups.emplace(lg);
     }
@@ -347,19 +348,18 @@ bool is_in_flex_stop(n::timetable const& tt,
       });
 }
 
-std::vector<n::location_idx_t> get_flex_targets(
-    n::timetable const& tt,
-    point_rtree<n::location_idx_t> const& loc_rtree,
-    flex_routings_t const& routings,
-    geo::latlng const& pos,
-    double const margin,
-    double const max_dist) {
-  auto targets = loc_rtree.in_radius(pos, margin);
+std::vector<n::location_idx_t> get_flex_targets(n::timetable const& tt,
+                                                flex_routings_t const& routings,
+                                                geo::latlng const& pos,
+                                                double const margin,
+                                                double const max_dist) {
+  auto targets = geo::in_radius(tt.locations_.rtree_, pos, margin);
   auto const add = [&](n::location_idx_t const l) { targets.push_back(l); };
   for (auto const& [key, _] : routings) {
     for (auto const& stop : tt.flex_stop_seq_[key.first]) {
       for_each_target_box(tt, stop, margin, [&](geo::box const& b) {
-        loc_rtree.find(b, [&](n::location_idx_t const l) { add(l); });
+        geo::in_box(tt.locations_.rtree_, b,
+                    [&](n::location_idx_t const l) { add(l); });
       });
     }
   }
@@ -377,7 +377,6 @@ void add_flex_td_offsets(osr::ways const& w,
                          way_matches_storage const* way_matches,
                          n::timetable const& tt,
                          flex_areas const& fa,
-                         point_rtree<n::location_idx_t> const& loc_rtree,
                          n::routing::start_time_t const start_time,
                          osr::location const& pos,
                          osr::direction const dir,
@@ -390,14 +389,14 @@ void add_flex_td_offsets(osr::ways const& w,
                          one_to_many_side* const states) {
   UTL_START_TIMING(flex_lookup_timer);
 
-  auto const routings = get_flex_routings(tt, loc_rtree, start_time, pos.pos_,
-                                          dir, max, osr_params);
+  auto const routings =
+      get_flex_routings(tt, start_time, pos.pos_, dir, max, osr_params);
   if (routings.empty()) {
     return;
   }
 
   auto const near_stops = get_flex_targets(
-      tt, loc_rtree, routings, pos.pos_,
+      tt, routings, pos.pos_,
       get_max_distance(osr::search_profile::kFoot, osr_params, max) +
           max_matching_distance + kMaxGbfsMatchingDistance,
       get_max_distance(osr::search_profile::kCar, osr_params, max));

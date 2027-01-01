@@ -9,7 +9,6 @@
 #include "motis/data.h"
 #include "motis/fwd.h"
 #include "motis/match_platforms.h"
-#include "motis/point_rtree.h"
 
 namespace motis::ep {
 
@@ -37,7 +36,6 @@ struct one_to_many_intermodal_post {
   std::shared_ptr<rt> const& rt_;
   tag_lookup const& tags_;
   flex::flex_areas const* fa_;
-  point_rtree<nigiri::location_idx_t> const* loc_tree_;
   platform_matches_t const* matches_;
   way_matches_storage const* way_matches_;
   std::shared_ptr<gbfs::gbfs_data> const& gbfs_;

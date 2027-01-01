@@ -29,6 +29,7 @@
 #include "utl/visit.h"
 
 #include "geo/latlng.h"
+#include "geo/rtree.h"
 
 #include "osr/lookup.h"
 #include "osr/platforms.h"
@@ -99,23 +100,24 @@ std::vector<nr::offset> station_start(n::location_idx_t const l) {
   return {{l, n::duration_t{0U}, 0U}};
 }
 
-std::vector<nr::offset> radius_offsets(
-    point_rtree<n::location_idx_t> const& loc_tree,
-    geo::latlng const& pos,
-    double const radius_meters) {
+std::vector<nr::offset> radius_offsets(n::timetable const& tt,
+                                       geo::latlng const& pos,
+                                       double const radius_meters) {
   auto offsets = std::vector<nr::offset>{};
-  loc_tree.find(geo::box{pos, radius_meters}, [&](geo::latlng const& stop_pos,
-                                                  n::location_idx_t const l) {
-    auto const dist = geo::distance(pos, stop_pos);
-    if (dist >= radius_meters) {
-      return;
-    }
-    offsets.push_back(
-        {l,
-         std::chrono::duration_cast<n::duration_t>(
-             std::chrono::seconds{static_cast<int>(dist / n::kWalkSpeed)}),
-         0U});
-  });
+  auto const& rtree = tt.locations_.rtree_;
+  geo::in_box(
+      rtree, geo::box{pos, radius_meters},
+      [&](geo::latlng const& stop_pos, n::location_idx_t const l) {
+        auto const dist = geo::distance(pos, stop_pos);
+        if (dist >= radius_meters) {
+          return;
+        }
+        offsets.push_back(
+            {l,
+             std::chrono::duration_cast<n::duration_t>(
+                 std::chrono::seconds{static_cast<int>(dist / n::kWalkSpeed)}),
+             0U});
+      });
   return offsets;
 }
 
@@ -182,9 +184,9 @@ nr::td_offsets_t get_td_offsets(
       utl::verify(r.fa_, "FLEX areas not loaded");
       auto frd = flex::flex_routing_data{};
       flex::add_flex_td_offsets(*r.w_, *r.l_, r.pl_, r.matches_, r.way_matches_,
-                                *r.tt_, *r.fa_, *r.loc_tree_, start_time, pos,
-                                dir, max, max_matching_distance, osr_params,
-                                frd, ret, stats, states);
+                                *r.tt_, *r.fa_, start_time, pos, dir, max,
+                                max_matching_distance, osr_params, frd, ret,
+                                stats, states);
       stats.emplace(fmt::format("prepare_{}_FLEX", to_str(dir)),
                     UTL_GET_TIMING_MS(flex_timer));
       continue;
@@ -201,10 +203,9 @@ nr::td_offsets_t get_td_offsets(
     }
 
     utl::equal_ranges_linear(
-        get_td_footpaths(*r.w_, *r.l_, *r.pl_, *r.tt_, rtt, *r.loc_tree_, *e,
-                         *r.matches_, n::location_idx_t::invalid(), pos, dir,
-                         profile, max, max_matching_distance, osr_params,
-                         *blocked),
+        get_td_footpaths(*r.w_, *r.l_, *r.pl_, *r.tt_, rtt, *e, *r.matches_,
+                         n::location_idx_t::invalid(), pos, dir, profile, max,
+                         max_matching_distance, osr_params, *blocked),
         [](n::td_footpath const& a, n::td_footpath const& b) {
           return a.target_ == b.target_;
         },
@@ -322,8 +323,7 @@ std::vector<nr::offset> get_offsets(
     }
 
     auto const max_dist = get_max_distance(profile, osr_params, max);
-    auto const near_stops =
-        get_stops_with_traffic(*r.tt_, rtt, *r.loc_tree_, pos, max_dist);
+    auto const near_stops = get_stops_with_traffic(*r.tt_, rtt, pos, max_dist);
     auto const near_stop_locations = utl::to_vec(
         near_stops,
         [&](n::location_idx_t const l) { return stop_to_osr_location(r, l); });
@@ -693,9 +693,9 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
       if (out_of_reach(osr::search_profile::kCarSharing)) {
         continue;
       }
-      auto const routings = flex::get_flex_routings(
-          *tt_, *loc_tree_, time, get_location(from).pos_,
-          osr::direction::kForward, max, osr_params);
+      auto const routings =
+          flex::get_flex_routings(*tt_, time, get_location(from).pos_,
+                                  osr::direction::kForward, max, osr_params);
       auto const margin =
           get_max_distance(osr::search_profile::kFoot, osr_params, max) +
           max_matching_distance + kMaxGbfsMatchingDistance;
@@ -998,7 +998,7 @@ api::plan_response routing::route(api::plan_params const& query,
 
   if (!query.transitModes_.empty() && fastest_direct > 5min &&
       max_transfers >= 0) {
-    utl::verify(tt_ != nullptr && tags_ != nullptr && loc_tree_ != nullptr,
+    utl::verify(tt_ != nullptr && tags_ != nullptr,
                 "mode=TRANSIT requires timetable to be loaded");
 
     auto const max_results = config_.get_limits().plan_max_results_;
@@ -1110,8 +1110,8 @@ api::plan_response routing::route(api::plan_params const& query,
             start_client != nullptr
                 ? client_offsets(*start_client, *tags_, *tt_)
             : use_radius_start
-                ? radius_offsets(*loc_tree_,
-                                 std::get<osr::location>(start).pos_, *radius)
+                ? radius_offsets(*tt_, std::get<osr::location>(start).pos_,
+                                 *radius)
                 : get_offsets(
                       rtt, start,
                       query.arriveBy_ ? osr::direction::kBackward
@@ -1128,7 +1128,7 @@ api::plan_response routing::route(api::plan_params const& query,
         .destination_ =
             dest_client != nullptr ? client_offsets(*dest_client, *tags_, *tt_)
             : use_radius_dest
-                ? radius_offsets(*loc_tree_, std::get<osr::location>(dest).pos_,
+                ? radius_offsets(*tt_, std::get<osr::location>(dest).pos_,
                                  *radius)
                 : get_offsets(
                       rtt, dest,
@@ -1403,7 +1403,6 @@ api::plan_response routing_post::operator()(
                          .elevations_ = elevations_,
                          .tt_ = tt_,
                          .tags_ = tags_,
-                         .loc_tree_ = loc_tree_,
                          .fa_ = fa_,
                          .matches_ = matches_,
                          .way_matches_ = way_matches_,

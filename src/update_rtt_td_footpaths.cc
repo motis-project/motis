@@ -93,7 +93,6 @@ std::vector<n::td_footpath> get_td_footpaths(
     osr::platforms const& pl,
     nigiri::timetable const& tt,
     nigiri::rt_timetable const* rtt,
-    point_rtree<n::location_idx_t> const& loc_rtree,
     elevators const& e,
     platform_matches_t const& matches,
     n::location_idx_t const start_l,
@@ -116,8 +115,7 @@ std::vector<n::td_footpath> get_td_footpaths(
     set_blocked(e_nodes, states, blocked_mem);
 
     auto const neighbors = get_stops_with_traffic(
-        tt, rtt, loc_rtree, start, get_max_distance(profile, osr_params, max),
-        start_l);
+        tt, rtt, start, get_max_distance(profile, osr_params, max), start_l);
     auto const results = osr::route(
         to_profile_parameters(profile, osr_params), w, l, profile, start,
         utl::to_vec(neighbors,
@@ -169,7 +167,6 @@ void update_rtt_td_footpaths(osr::ways const& w,
                              osr::lookup const& l,
                              osr::platforms const& pl,
                              nigiri::timetable const& tt,
-                             point_rtree<n::location_idx_t> const& loc_rtree,
                              elevators const& e,
                              platform_matches_t const& matches,
                              hash_set<n::location_idx_t> const& tasks,
@@ -185,7 +182,7 @@ void update_rtt_td_footpaths(osr::ways const& w,
       [&](osr::bitvec<osr::node_idx_t>& blocked, std::size_t const task_idx) {
         auto const start = *(begin(tasks) + task_idx);
         auto fps = get_td_footpaths(
-            w, l, pl, tt, &rtt, loc_rtree, e, matches, start,
+            w, l, pl, tt, &rtt, e, matches, start,
             get_loc(tt, w, pl, matches, start), osr::direction::kForward,
             osr::search_profile::kWheelchair, max,
             kMaxWheelchairMatchingDistance, osr_parameters{}, blocked);

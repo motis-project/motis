@@ -4,6 +4,8 @@
 
 #include "utl/visit.h"
 
+#include "geo/rtree.h"
+
 #include "osr/geojson.h"
 
 #include "motis/config.h"
@@ -62,7 +64,8 @@ json::value matches::operator()(json::value const& query) const {
         {"geometry", osr::to_point(osr::point::from_latlng(*center))}});
   });
 
-  loc_rtree_.find({min, max}, [&](n::location_idx_t const l) {
+  auto const box = geo::box{min, max};
+  geo::in_box(tt_.locations_.rtree_, box, [&](n::location_idx_t const l) {
     utl::verify<net::too_many_exception>(matches.size() < kLimit,
                                          "too many items");
 

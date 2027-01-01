@@ -1,5 +1,7 @@
 #include "osr/geojson.h"
 
+#include "geo/rtree.h"
+
 #include "motis/adr_extend_tt.h"
 
 #include "nigiri/special_stations.h"
@@ -24,7 +26,6 @@
 #include "adr/typeahead.h"
 
 #include "motis/timetable/clasz_to_mode.h"
-#include "motis/tt_location_rtree.h"
 #include "motis/types.h"
 
 namespace a = adr;
@@ -235,8 +236,6 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
                         tt.get_default_translation(tt.locations_.names_[x])));
     };
 
-    auto const rtree = create_location_rtree(tt);
-
     // Start with the biggest train stations.
     auto n_train_routes =
         vector_map<n::location_idx_t, unsigned>(tt.n_locations());
@@ -263,13 +262,13 @@ adr_ext adr_extend_tt(nigiri::timetable const& tt,
 
       auto candidates = get_transitive_equivalences(l);
       if (n_train_routes[l] != 0U) {
-        rtree.in_radius(tt.locations_.coordinates_[l], kTrainStationRadius,
-                        [&](n::location_idx_t const x) {
-                          if (!candidates.contains(x)) {
-                            auto const eqs = get_transitive_equivalences(x);
-                            candidates.insert(begin(eqs), end(eqs));
-                          }
-                        });
+        geo::in_radius(tt.locations_.rtree_, tt.locations_.coordinates_[l],
+                       kTrainStationRadius, [&](n::location_idx_t const x) {
+                         if (!candidates.contains(x)) {
+                           auto const eqs = get_transitive_equivalences(x);
+                           candidates.insert(begin(eqs), end(eqs));
+                         }
+                       });
       }
 
       for (auto i = 0U; i != place_location.back().size(); ++i) {

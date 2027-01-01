@@ -4,6 +4,8 @@
 
 #include "net/bad_request_exception.h"
 
+#include "geo/rtree.h"
+
 #include "osr/geojson.h"
 
 #include "nigiri/timetable.h"
@@ -69,7 +71,8 @@ boost::json::value flex_locations::operator()(
                tt_.translate(query.language_, tt_.flex_area_desc_[a])}}}});
         return true;
       });
-  loc_rtree_.find({min->pos_, max->pos_}, [&](n::location_idx_t const l) {
+  auto const box = geo::box{min->pos_, max->pos_};
+  geo::in_box(tt_.locations_.rtree_, box, [&](n::location_idx_t const l) {
     if (!tt_.location_location_groups_[l].empty()) {
       features.emplace_back(json::value{
           {"type", "Feature"},

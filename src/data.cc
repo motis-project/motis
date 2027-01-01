@@ -43,12 +43,10 @@
 #include "motis/match_platforms.h"
 #include "motis/metrics_registry.h"
 #include "motis/odm/bounds.h"
-#include "motis/point_rtree.h"
 #include "motis/railviz.h"
 #include "motis/rt_update.h"
 #include "motis/tag_lookup.h"
 #include "motis/tiles_data.h"
-#include "motis/tt_location_rtree.h"
 
 namespace fs = std::filesystem;
 namespace n = nigiri;
@@ -133,7 +131,6 @@ rt::~rt() = default;
 std::ostream& operator<<(std::ostream& out, data const& d) {
   return out << "\nt=" << d.t_.get() << "\nr=" << d.r_ << "\nw=" << d.w_
              << "\npl=" << d.pl_ << "\nl=" << d.l_ << "\ntt=" << d.tt_.get()
-             << "\nlocation_rtee=" << d.location_rtree_
              << "\nelevator_nodes=" << d.elevator_nodes_
              << "\nmatches=" << d.matches_ << "\nrt=" << d.rt_ << "\n";
 }
@@ -355,8 +352,6 @@ void data::load_tt(fs::path const& p) {
   tags_ = tag_lookup::read(path_ / "tags.bin");
   tt_ = n::timetable::read(path_ / p);
   tt_->resolve();
-  location_rtree_ = std::make_unique<point_rtree<n::location_idx_t>>(
-      create_location_rtree(*tt_));
   init_rtt();
 }
 

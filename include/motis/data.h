@@ -29,9 +29,6 @@ namespace motis {
 struct elevators;
 
 template <typename T>
-struct point_rtree;
-
-template <typename T>
 using ptr = std::unique_ptr<T>;
 
 #if defined(NIGIRI_CUDA)
@@ -105,11 +102,10 @@ struct data {
   auto cista_members() {
     // !!! Remember to add all new members !!!
     return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, w_,
-                    pl_, l_, elevations_, tt_, tags_, location_rtree_,
-                    elevator_nodes_, elevator_id_to_nodes_, shapes_,
-                    railviz_static_, matches_, way_matches_, rt_, gbfs_,
-                    odm_bounds_, ride_sharing_bounds_, flex_areas_, metrics_,
-                    auser_
+                    pl_, l_, elevations_, tt_, tags_, elevator_nodes_,
+                    elevator_id_to_nodes_, shapes_, railviz_static_, matches_,
+                    way_matches_, rt_, gbfs_, odm_bounds_, ride_sharing_bounds_,
+                    flex_areas_, metrics_, auser_
 #if defined(NIGIRI_CUDA)
                     ,
                     gpu_pool_
@@ -132,7 +128,6 @@ struct data {
   ptr<osr::elevation_storage> elevations_;
   cista::wrapped<nigiri::timetable> tt_;
   cista::wrapped<tag_lookup> tags_;
-  ptr<point_rtree<nigiri::location_idx_t>> location_rtree_;
   ptr<hash_set<osr::node_idx_t>> elevator_nodes_;
   ptr<elevator_id_to_nodes_t> elevator_id_to_nodes_;
   ptr<nigiri::shapes_storage> shapes_;

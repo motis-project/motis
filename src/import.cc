@@ -56,7 +56,6 @@
 #include "motis/route_shapes.h"
 #include "motis/tag_lookup.h"
 #include "motis/timetable/transfer_time_settings.h"
-#include "motis/tt_location_rtree.h"
 
 namespace fs = std::filesystem;
 namespace n = nigiri;

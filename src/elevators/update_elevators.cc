@@ -5,6 +5,8 @@
 #include "utl/lookup.h"
 #include "utl/verify.h"
 
+#include "geo/rtree.h"
+
 #include "nigiri/logging.h"
 
 #include "motis/config.h"
@@ -60,9 +62,8 @@ ptr<elevators> update_elevators(config const& c,
     if (!pos.has_value()) {
       return;
     }
-    d.location_rtree_->in_radius(
-        *pos, kElevatorUpdateRadius,
-        [&](n::location_idx_t const l) { tasks.emplace(l); });
+    geo::in_radius(d.tt_->locations_.rtree_, *pos, kElevatorUpdateRadius,
+                   [&](n::location_idx_t const l) { tasks.emplace(l); });
   };
 
   // Not listed => always working (default).
@@ -97,8 +98,8 @@ ptr<elevators> update_elevators(config const& c,
          "elevator update: {} routing tasks", tasks.size());
 
   update_rtt_td_footpaths(
-      *d.w_, *d.l_, *d.pl_, *d.tt_, *d.location_rtree_, *new_e, *d.matches_,
-      tasks, d.rt_->rtt_.get(), new_rtt,
+      *d.w_, *d.l_, *d.pl_, *d.tt_, *new_e, *d.matches_, tasks,
+      d.rt_->rtt_.get(), new_rtt,
       std::chrono::seconds{c.timetable_.value().max_footpath_length_ * 60});
 
   return new_e;

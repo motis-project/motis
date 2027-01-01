@@ -3,6 +3,8 @@
 #include "net/bad_request_exception.h"
 #include "net/too_many_exception.h"
 
+#include "geo/rtree.h"
+
 #include "adr/typeahead.h"
 
 #include "nigiri/location_routes.h"
@@ -38,7 +40,8 @@ api::stops_response stops::operator()(boost::urls::url_view const& url) const {
 
   // --- Ungrouped ---
   if (!grouped) {
-    loc_rtree_.find({min->pos_, max->pos_}, [&](n::location_idx_t const l) {
+    auto const box = geo::box{min->pos_, max->pos_};
+    geo::in_box(tt_.locations_.rtree_, box, [&](n::location_idx_t const l) {
       auto location_clasz_mask = n::routing::clasz_mask_t{0};
       n::for_each_route_at_stop(
           tt_, l, [&](n::location_idx_t, n::route_idx_t const r) {

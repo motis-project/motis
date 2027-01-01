@@ -1,5 +1,7 @@
 #include "motis/get_stops_with_traffic.h"
 
+#include "geo/rtree.h"
+
 #include "osr/location.h"
 
 #include "nigiri/location_routes.h"
@@ -13,12 +15,12 @@ namespace motis {
 std::vector<n::location_idx_t> get_stops_with_traffic(
     n::timetable const& tt,
     n::rt_timetable const* rtt,
-    point_rtree<n::location_idx_t> const& rtree,
     osr::location const& pos,
     double const distance,
     n::location_idx_t const not_equal_to) {
   auto ret = std::vector<n::location_idx_t>{};
-  rtree.in_radius(pos.pos_, distance, [&](n::location_idx_t const l) {
+  auto const& rtree = tt.locations_.rtree_;
+  geo::in_radius(rtree, pos.pos_, distance, [&](n::location_idx_t const l) {
     if (!n::any_route_at(tt, l) &&
         (rtt == nullptr || rtt->location_rt_transports_[l].empty())) {
       return;

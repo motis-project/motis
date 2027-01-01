@@ -12,6 +12,7 @@
 #include "osr/util/reverse.h"
 
 #include "geo/latlng.h"
+#include "geo/rtree.h"
 
 #include "utl/helpers/algorithm.h"
 #include "utl/zip.h"
@@ -21,7 +22,6 @@
 #include "motis/match_platforms.h"
 #include "motis/osr/max_distance.h"
 #include "motis/osr/parameters.h"
-#include "motis/point_rtree.h"
 
 namespace n = nigiri;
 
@@ -39,15 +39,6 @@ void compute_footpaths(
     way_matches_storage const* way_matches,
     osr::elevation_storage const* elevations,
     std::vector<routed_transfers_settings> const& settings) {
-  fmt::println(std::clog, "creating r-tree");
-  auto const loc_rtree = [&]() {
-    auto t = point_rtree<n::location_idx_t>{};
-    for (auto i = n::location_idx_t{0U}; i != tt.n_locations(); ++i) {
-      t.add(tt.locations_.coordinates_[i], i);
-    }
-    return t;
-  }();
-
   auto const pt = utl::get_active_progress_tracker();
   pt->in_high(2U * tt.n_locations() * settings.size());
 
@@ -131,14 +122,14 @@ void compute_footpaths(
             return;
           }
 
-          loc_rtree.in_radius(tt.locations_.coordinates_[l],
-                              get_max_distance(mode.profile_, osr_parameters{},
-                                               mode.max_duration_),
-                              [&](n::location_idx_t const x) {
-                                if (x != l && is_candidate(x)) {
-                                  s.neighbors_.emplace_back(x);
-                                }
-                              });
+          geo::in_radius(tt.locations_.rtree_, tt.locations_.coordinates_[l],
+                         get_max_distance(mode.profile_, osr_parameters{},
+                                          mode.max_duration_),
+                         [&](n::location_idx_t const x) {
+                           if (x != l && is_candidate(x)) {
+                             s.neighbors_.emplace_back(x);
+                           }
+                         });
 
           auto const results =
               osr::route_one_to_many(

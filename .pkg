@@ -17,7 +17,7 @@
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
-  commit=d75739e861ececb6da6db2144f0cb53a973a605c
+  commit=558fb92c0cd4ff128a8737d5f991eca97c252c6e
 [googletest]
   url=git@github.com:motis-project/googletest.git
   branch=master
@@ -37,7 +37,7 @@
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=e7cbc0ba17deff46cfa6a4c7af2c5185b4dd7919
+  commit=c878f13881f983b019dce7b311c79e5d8f375470
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master

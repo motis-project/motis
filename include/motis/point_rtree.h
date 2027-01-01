@@ -7,13 +7,9 @@
 
 #include "geo/box.h"
 #include "geo/latlng.h"
+#include "geo/rtree.h"
 
 namespace motis {
-
-template <typename T, typename Fn>
-concept RtreePosHandler = requires(geo::latlng const& pos, T const x, Fn&& f) {
-  { std::forward<Fn>(f)(pos, x) };
-};
 
 template <typename T>
 struct point_rtree {
@@ -28,31 +24,17 @@ struct point_rtree {
   }
 
   std::vector<T> in_radius(geo::latlng const& x, double distance) const {
-    auto ret = std::vector<T>{};
-    in_radius(x, distance, [&](auto&& item) { ret.emplace_back(item); });
-    return ret;
+    return geo::in_radius(rtree_, x, distance);
   }
 
   template <typename Fn>
   void in_radius(geo::latlng const& x, double distance, Fn&& fn) const {
-    find(geo::box{x, distance}, [&](geo::latlng const& pos, T const item) {
-      if (geo::distance(x, pos) < distance) {
-        fn(item);
-      }
-    });
+    geo::in_radius(rtree_, x, distance, std::forward<Fn>(fn));
   }
 
   template <typename Fn>
   void find(geo::box const& b, Fn&& fn) const {
-    rtree_.search(b.min_.lnglat_float(), b.max_.lnglat_float(),
-                  [&](auto const& pos, auto const& /* max */, T const item) {
-                    if constexpr (RtreePosHandler<T, Fn>) {
-                      fn(geo::latlng{pos[1], pos[0]}, item);
-                    } else {
-                      fn(item);
-                    }
-                    return true;
-                  });
+    geo::in_box(rtree_, b, std::forward<Fn>(fn));
   }
 
   cista::raw::rtree<T> rtree_;

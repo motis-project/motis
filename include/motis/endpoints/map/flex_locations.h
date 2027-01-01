@@ -6,7 +6,6 @@
 #include "nigiri/types.h"
 
 #include "motis/fwd.h"
-#include "motis/point_rtree.h"
 
 namespace motis::ep {
 
@@ -15,7 +14,6 @@ struct flex_locations {
 
   tag_lookup const& tags_;
   nigiri::timetable const& tt_;
-  point_rtree<nigiri::location_idx_t> const& loc_rtree_;
 };
 
 }  // namespace motis::ep

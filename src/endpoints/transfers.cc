@@ -1,5 +1,7 @@
 #include "motis/endpoints/transfers.h"
 
+#include "geo/rtree.h"
+
 #include "osr/geojson.h"
 #include "osr/routing/route.h"
 
@@ -31,8 +33,8 @@ api::transfers_response transfers::operator()(
   auto const l = tags_.get_location(tt_, q.id_);
   auto const api_version = get_api_version(url);
 
-  auto const neighbors =
-      loc_rtree_.in_radius(tt_.locations_.coordinates_[l], kMaxDistance);
+  auto const neighbors = geo::in_radius(
+      tt_.locations_.rtree_, tt_.locations_.coordinates_[l], kMaxDistance);
 
   auto footpaths = hash_map<n::location_idx_t, api::Transfer>{};
   auto const add = [&](n::profile_idx_t const prf, auto&& field) {

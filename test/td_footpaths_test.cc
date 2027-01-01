@@ -97,9 +97,8 @@ TEST(motis, td_footpaths_fifo_detour) {
   auto blocked = osr::bitvec<osr::node_idx_t>{};
   auto windows = std::vector<std::pair<n::unixtime_t, n::duration_t>>{};
   for (auto const& fp : get_td_footpaths(
-           *d.w_, *d.l_, *d.pl_, *d.tt_, d.rt_->rtt_.get(), *d.location_rtree_,
-           e, *d.matches_, *from,
-           get_loc(*d.tt_, *d.w_, *d.pl_, *d.matches_, *from),
+           *d.w_, *d.l_, *d.pl_, *d.tt_, d.rt_->rtt_.get(), e, *d.matches_,
+           *from, get_loc(*d.tt_, *d.w_, *d.pl_, *d.matches_, *from),
            osr::direction::kForward, osr::search_profile::kWheelchair, 1h,
            kMaxWheelchairMatchingDistance, osr_parameters{}, blocked)) {
     if (d.tt_->locations_.ids_[fp.target_].view() == "OG") {

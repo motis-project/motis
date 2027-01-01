@@ -2,6 +2,8 @@
 
 #include "net/not_found_exception.h"
 
+#include "geo/rtree.h"
+
 #include "nigiri/rt/create_rt_timetable.h"
 
 #include "motis/constants.h"
@@ -41,15 +43,15 @@ json::value update_elevator::operator()(json::value const& query) const {
       intervals_to_state_changes(it->out_of_service_, it->status_);
 
   auto tasks = hash_set<n::location_idx_t>{};
-  loc_rtree_.in_radius(it->pos_, kElevatorUpdateRadius,
-                       [&](n::location_idx_t const l) { tasks.emplace(l); });
+  geo::in_radius(tt_.locations_.rtree_, it->pos_, kElevatorUpdateRadius,
+                 [&](n::location_idx_t const l) { tasks.emplace(l); });
 
   auto new_e =
       elevators{w_, elevator_ids_, elevator_nodes_, std::move(elevators_copy)};
   // keep the real-time data, only the walks change
   auto new_rtt = n::rt_timetable{*rtt};
   update_rtt_td_footpaths(
-      w_, l_, pl_, tt_, loc_rtree_, new_e, matches_, tasks, rtt, new_rtt,
+      w_, l_, pl_, tt_, new_e, matches_, tasks, rtt, new_rtt,
       std::chrono::seconds{c_.timetable_.value().max_footpath_length_ * 60});
 
   finalize_rtt(c_, tt_, new_rtt);

@@ -10,7 +10,6 @@
 #include "motis-api/motis-api.h"
 #include "motis/fwd.h"
 #include "motis/match_platforms.h"
-#include "motis/point_rtree.h"
 #include "motis/types.h"
 
 namespace motis::ep {
@@ -25,7 +24,6 @@ struct refresh_itinerary {
   osr::elevation_storage const* elevations_;
   nigiri::timetable const& tt_;
   tag_lookup const& tags_;
-  point_rtree<nigiri::location_idx_t> const& loc_tree_;
   flex::flex_areas const* fa_;
   platform_matches_t const* matches_;
   way_matches_storage const* way_matches_;
@@ -51,7 +49,6 @@ struct refresh_itinerary_post {
   osr::elevation_storage const* elevations_;
   nigiri::timetable const& tt_;
   tag_lookup const& tags_;
-  point_rtree<nigiri::location_idx_t> const& loc_tree_;
   flex::flex_areas const* fa_;
   platform_matches_t const* matches_;
   way_matches_storage const* way_matches_;

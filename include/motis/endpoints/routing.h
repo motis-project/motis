@@ -68,9 +68,7 @@ struct routing {
                            unsigned api_version,
                            api::PlanPostBody const* post_body) const;
 
-  bool is_osr_loaded() const {
-    return w_ && l_ && pl_ && tt_ && loc_tree_ && matches_;
-  }
+  bool is_osr_loaded() const { return w_ && l_ && pl_ && tt_ && matches_; }
 
   std::vector<nigiri::routing::offset> get_offsets(
       nigiri::rt_timetable const*,
@@ -134,7 +132,6 @@ struct routing {
   osr::elevation_storage const* elevations_;
   nigiri::timetable const* tt_;
   tag_lookup const* tags_;
-  point_rtree<nigiri::location_idx_t> const* loc_tree_;
   flex::flex_areas const* fa_;
   platform_matches_t const* matches_;
   way_matches_storage const* way_matches_;
@@ -162,7 +159,6 @@ struct routing_post {
   osr::elevation_storage const* elevations_;
   nigiri::timetable const* tt_;
   tag_lookup const* tags_;
-  point_rtree<nigiri::location_idx_t> const* loc_tree_;
   flex::flex_areas const* fa_;
   platform_matches_t const* matches_;
   way_matches_storage const* way_matches_;

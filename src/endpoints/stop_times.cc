@@ -16,6 +16,8 @@
 #include "net/not_found_exception.h"
 #include "net/too_many_exception.h"
 
+#include "geo/rtree.h"
+
 #include "nigiri/routing/clasz_mask.h"
 #include "nigiri/rt/frun.h"
 #include "nigiri/rt/rt_timetable.h"
@@ -462,12 +464,12 @@ std::vector<n::rt::run> stop_times::get_runs(
   if (query_stop.has_value()) {
     locations.emplace_back(tt_.locations_.get_root_idx(*query_stop));
     if (radius) {
-      loc_rtree_.in_radius(*center, *radius, add);
+      geo::in_radius(tt_.locations_.rtree_, *center, *radius, add);
     } else {
       add(*query_stop);
     }
   } else {
-    loc_rtree_.in_radius(*center, radius.value(), add);
+    geo::in_radius(tt_.locations_.rtree_, *center, radius.value(), add);
   }
   utl::erase_duplicates(locations);
 

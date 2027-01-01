@@ -7,6 +7,8 @@
 #include "net/bad_request_exception.h"
 #include "net/too_many_exception.h"
 
+#include "geo/rtree.h"
+
 #include "nigiri/rt/frun.h"
 #include "nigiri/timetable.h"
 #include "nigiri/types.h"
@@ -56,13 +58,13 @@ api::stopInfo_response stop::operator()(
   if (query_stop.has_value()) {
     locations.emplace_back(tt_.locations_.get_root_idx(*query_stop));
     if (radius) {
-      loc_rtree_.in_radius(tt_.locations_.coordinates_[*query_stop], *radius,
-                           add);
+      geo::in_radius(tt_.locations_.rtree_,
+                     tt_.locations_.coordinates_[*query_stop], *radius, add);
     } else {
       add(*query_stop);
     }
   } else {
-    loc_rtree_.in_radius(query_center->pos_, *radius, add);
+    geo::in_radius(tt_.locations_.rtree_, query_center->pos_, *radius, add);
   }
 
   utl::erase_duplicates(locations);
