@@ -28,9 +28,9 @@
 					title={errorTitle}
 				/>
 			{:else if request.isError}
-				<ErrorMessage message={t.isochrones.networkError} status={undefined} title={errorTitle} />
+				<ErrorMessage message={t.isochrones.networkError} title={errorTitle} />
 			{:else}
-				<ErrorMessage message={t.isochrones.noData} status={204} />
+				<ErrorMessage message={t.isochrones.noData} title={t.noResults} />
 			{/if}
 		</Card>
 	</Control>

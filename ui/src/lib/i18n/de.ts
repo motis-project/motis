@@ -81,6 +81,7 @@ const translations: Translations = {
 		'Das Fahrzeug muss wieder an der Abfahrtsstation abgestellt werden.',
 	rentalStation: 'Station',
 	rentalGeofencingZone: 'Zone',
+	noResults: 'Keine Ergebnisse',
 	noItinerariesFound: 'Keine Verbindungen gefunden.',
 	advancedSearchOptions: 'Optionen',
 	selectTransitModes: 'Öffentliche Verkehrsmittel auswählen',

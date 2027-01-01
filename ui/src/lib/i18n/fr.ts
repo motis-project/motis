@@ -80,6 +80,7 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Le véhicule doit être rendu à la station de départ.',
 	rentalStation: 'Station',
 	rentalGeofencingZone: 'Zone',
+	noResults: 'Aucun résultat',
 	noItinerariesFound: 'Aucun itinéraire trouvé.',
 	advancedSearchOptions: 'Options',
 	selectTransitModes: 'Sélectionner les modes de transport en commun',

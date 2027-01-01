@@ -82,6 +82,7 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Pojezd musí být vrácen k počáteční stanice',
 	rentalStation: 'Stanice',
 	rentalGeofencingZone: 'Zóna',
+	noResults: 'Žádné výsledky',
 	noItinerariesFound: 'Spojení nebylo nalezeno.',
 	advancedSearchOptions: 'Možnosti',
 	selectTransitModes: 'Vyber dopravní prostředky',

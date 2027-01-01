@@ -224,7 +224,7 @@
 				{/each}
 			</div>
 		{:else if r.direct.length === 0}
-			<ErrorMessage message={t.noItinerariesFound} status={204} />
+			<ErrorMessage message={t.noItinerariesFound} title={t.noResults} />
 		{/if}
 	{:catch e}
 		<ErrorMessage message={e.error ?? e} status={e.status ?? 0} />

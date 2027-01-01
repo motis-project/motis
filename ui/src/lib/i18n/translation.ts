@@ -77,6 +77,7 @@ export type Translations = {
 	roundtripStationReturnConstraint: string;
 	rentalStation: string;
 	rentalGeofencingZone: string;
+	noResults: string;
 	noItinerariesFound: string;
 	advancedSearchOptions: string;
 	selectTransitModes: string;

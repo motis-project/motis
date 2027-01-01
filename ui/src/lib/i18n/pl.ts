@@ -82,6 +82,7 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Pojazd musi zostać zwrócony do stacji początkowej.',
 	rentalStation: 'Stacja',
 	rentalGeofencingZone: 'Strefa',
+	noResults: 'Brak wyników',
 	noItinerariesFound: 'Nie znaleziono połączeń.',
 	advancedSearchOptions: 'Opcje',
 	selectTransitModes: 'Wybierz środki transportu',

@@ -80,6 +80,7 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Превозното средство трябва да се върне на началната станция.',
 	rentalStation: 'Станция',
 	rentalGeofencingZone: 'Зона',
+	noResults: 'Няма резултати',
 	noItinerariesFound: 'Не са намерени маршрути.',
 	advancedSearchOptions: 'Разширени настройки',
 	selectTransitModes: 'Изберете видове транспорт',

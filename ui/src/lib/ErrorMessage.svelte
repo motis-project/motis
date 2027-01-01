@@ -7,7 +7,7 @@
 		title
 	}: {
 		message: string;
-		status: number | undefined;
+		status?: number;
 		title?: string;
 	} = $props();
 
@@ -15,8 +15,6 @@
 		switch (status) {
 			case 200:
 				return 'OK';
-			case 204:
-				return 'No results';
 			case 400:
 				return 'Bad Request';
 			case 404:
@@ -34,8 +32,6 @@
 		switch (status) {
 			case 200:
 				return CircleCheck;
-			case 204:
-				return SearchX;
 			case 400:
 				return CircleAlert;
 			case 404:
