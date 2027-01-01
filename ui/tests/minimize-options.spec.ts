@@ -49,6 +49,10 @@ test('minimize toggles are on by default and stay off after a reload', async ({ 
 	await page.goto('/?fromPlace=48.1,11.5&toPlace=48.2,11.6&language=en');
 	await expect.poll(() => planQueries.at(-1)?.get('minimizeNonTransit')).toBe('true');
 	expect(planQueries.at(-1)?.get('minimizeModeSwitches')).toBe('true');
+	// Both are off by default in the API: the page URL has to contain them, so
+	// that it gives the same result when it's used as an API request.
+	await expect(page).toHaveURL(/minimizeNonTransit=true/);
+	await expect(page).toHaveURL(/minimizeModeSwitches=true/);
 
 	const nonTransit = page.getByRole('switch', { name: 'Minimize walking, cycling, etc.' });
 	const modeSwitches = page.getByRole('switch', { name: 'Minimize mode switches' });

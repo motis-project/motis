@@ -494,13 +494,14 @@
 		parseIntOr(urlParams?.get('maxTransfers'), defaultQuery.maxTransfers)
 	);
 	let maxTravelTime = $derived<number>(
-		parseIntOr(
-			urlParams?.get('maxTravelTime'),
-			Math.min(
-				60 * defaultQuery.isochronesMaxTravelTime,
-				60 * (serverConfig?.maxOneToAllTravelTimeLimit ?? Infinity)
+		60 *
+			parseIntOr(
+				urlParams?.get('maxTravelTime'),
+				Math.min(
+					defaultQuery.isochronesMaxTravelTime,
+					serverConfig?.maxOneToAllTravelTimeLimit ?? Infinity
+				)
 			)
-		)
 	);
 	let maxPreTransitTime = $derived<number>(
 		parseIntOr(
@@ -888,10 +889,6 @@
 						...q,
 						...(q.one == one.label ? {} : { oneName: one.label }),
 						onePos: toPosString(one),
-						maxTravelTime:
-							q.maxTravelTime === defaultQuery.isochronesMaxTravelTime
-								? undefined
-								: q.maxTravelTime * 60,
 						isochronesOpacity: opacity === defaultQuery.isochronesOpacity ? undefined : opacity
 					},
 					{ activeTab: 'isochrones' },

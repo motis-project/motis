@@ -11,8 +11,8 @@ export const defaultPedestrianSpeed = (profile: PedestrianProfile) =>
 
 const specDefaults: Record<string, unknown> = Object.assign({}, ...Object.values(defaultsByPath), {
 	// on by default in the UI, not in the API
-	minimizeNonTransit: true,
-	minimizeModeSwitches: true
+	minimizeNonTransit: undefined,
+	minimizeModeSwitches: undefined
 });
 
 export const isSpecDefault = (key: string, value: unknown) =>
