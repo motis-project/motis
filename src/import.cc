@@ -236,7 +236,7 @@ void import(config const& c,
           .and_then([](config::street_routing const& sr) {
             return sr.elevation_data_dir_;
           })
-          .value_or(fs::path{});
+          .value_or("");
   auto elevation_dir_hash = std::pair{"elevation_dir"s, cista::BASE_HASH};
   if (!elevation_dir.empty() && fs::exists(elevation_dir)) {
     auto files = std::vector<std::string>{};
