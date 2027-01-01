@@ -30,7 +30,8 @@ export const stripDefaults = (request: Request, options: { url: string }) => {
 		.split('&')
 		.filter((pair) => {
 			const [key, value = ''] = pair.split('=').map(decodeURIComponent);
-			return !(key in defaults) || value !== serialize(defaults[key]);
+			const required = options.url === '/api/v6/one-to-all' && key === 'maxTravelTime';
+			return required || !(key in defaults) || value !== serialize(defaults[key]);
 		})
 		.join('&');
 	return new Request(url, request);

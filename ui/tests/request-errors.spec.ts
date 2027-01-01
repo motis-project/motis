@@ -110,3 +110,41 @@ test('isochrone network failures do not get an HTTP status', async ({ page }) =>
 	await expect(page.getByRole('heading', { name: 'Isochrones: Request failed' })).toBeVisible();
 	await expect(page.getByText('Check your connection and reload the page.')).toBeVisible();
 });
+
+test('outdated isochrone requests are canceled', async ({ page }) => {
+	await setupInitial(page);
+	const routerErrors: string[] = [];
+	page.on('console', (message) => {
+		if (message.text().includes('Cannot call replaceState')) routerErrors.push(message.text());
+	});
+	let requests = 0;
+	const releases: Array<() => void> = [];
+	await page.route('**/api/v6/one-to-all**', async (route) => {
+		requests += 1;
+		if (requests <= 2) {
+			await new Promise<void>((resolve) => releases.push(resolve));
+			await route.fulfill({ status: 503, json: { error: 'Outdated request' } }).catch(() => {});
+			return;
+		}
+		await route.fulfill({ status: 503, json: { error: 'Latest request' } });
+	});
+
+	await page.goto('/?one=48.137154,11.576124&oneName=Munich&language=en', {
+		waitUntil: 'domcontentloaded'
+	});
+	await expect.poll(() => requests).toBe(1);
+	const direction = page
+		.getByRole('tabpanel', { name: 'Isochrones' })
+		.getByRole('radio', { name: 'Arrival' });
+	await direction.press('Space');
+	await expect(direction).toBeChecked();
+	await expect.poll(() => requests).toBe(2);
+	await page.getByRole('radio', { name: 'Departure' }).press('Space');
+	await expect.poll(() => requests).toBe(3);
+	await expect(page.getByText('Latest request', { exact: true })).toBeVisible();
+
+	for (const release of releases) release();
+	await expect(page.getByText('Latest request', { exact: true })).toBeVisible();
+	await expect(page.getByText('Outdated request', { exact: true })).not.toBeVisible();
+	expect(routerErrors).toEqual([]);
+});

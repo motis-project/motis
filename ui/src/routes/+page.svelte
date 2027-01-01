@@ -64,8 +64,9 @@
 	import DeparturesMask from '$lib/DeparturesMask.svelte';
 	import Isochrones from '$lib/map/Isochrones.svelte';
 	import IsochronesInfo from '$lib/IsochronesInfo.svelte';
-	import type { IsochronesOptions, IsochronesPos } from '$lib/map/IsochronesShared';
+	import type { IsochronesPos } from '$lib/map/IsochronesShared';
 	import IsochronesMask from '$lib/IsochronesMask.svelte';
+	import { createApiQuery } from '$lib/createApiQuery';
 	import Rentals from '$lib/map/rentals/Rentals.svelte';
 	import Routes from '$lib/map/routes/Routes.svelte';
 	import {
@@ -113,7 +114,6 @@
 	];
 	let showMap = $state(!isSmallScreen.current);
 	let showRoutes = $state(false);
-	let lastOneToAllQuery: Parameters<typeof oneToAll>[0] | undefined = undefined;
 	let lastPlanQuery: PlanData | undefined = undefined;
 	let serverConfig: ServerConfig | undefined = $state();
 	let dataLoaded: boolean = $state(false);
@@ -572,14 +572,9 @@
 	let slowDirect = $state(urlParams?.get('slowDirect') == 'true');
 
 	let stopsTransitModes = $state<Mode[]>(possibleTransitModes);
-
-	let isochronesData = $state<IsochronesPos[]>([]);
-	let isochronesOptions = $state<IsochronesOptions>({
-		opacity: parseIntOr(urlParams?.get('isochronesOpacity'), defaultQuery.isochronesOpacity),
-		status: 'DONE',
-		errorMessage: undefined,
-		errorCode: undefined
-	});
+	let isochronesOpacity = $state(
+		parseIntOr(urlParams?.get('isochronesOpacity'), defaultQuery.isochronesOpacity)
+	);
 
 	const toPlaceString = (l: Location) => {
 		if (l.match?.type === 'STOP') {
@@ -768,6 +763,37 @@
 
 	let searchDebounceTimer: ReturnType<typeof setTimeout>;
 	const searchDebounceMs = 400;
+	type IsochronesApiQuery = Parameters<typeof oneToAll>[0]['query'];
+	type IsochronesApiData = NonNullable<Awaited<ReturnType<typeof oneToAll>>['data']>;
+	const toIsochronesPos = (data: IsochronesApiData, query: IsochronesApiQuery) =>
+		data.all!.map(
+			(place: ReachablePlace) =>
+				({
+					lat: place.place?.lat,
+					lng: place.place?.lon,
+					seconds:
+						60 * (query.maxTravelTime ?? oneToAllDefaults.maxTravelTime) -
+						60 * (place.duration ?? 0),
+					name: place.place?.name
+				}) as IsochronesPos
+		);
+	const isochronesRequest = createApiQuery<IsochronesApiQuery, IsochronesApiData, IsochronesPos[]>(
+		'oneToAll',
+		(options) => oneToAll(options),
+		() =>
+			activeTab == 'isochrones' && !isochronesAdvancedOptionsOpen
+				? isochronesQuery?.query
+				: undefined,
+		{ debounceMs: searchDebounceMs, map: toIsochronesPos }
+	);
+	const isochronesData = $derived(isochronesRequest.data ?? []);
+	const isochronesErrorStatus = $derived.by(() => {
+		const error = isochronesRequest.error;
+		return error && 'status' in error && typeof error.status === 'number'
+			? error.status
+			: undefined;
+	});
+	const isochronesPending = $derived(isochronesRequest.isFetching);
 	let baseResponse = $state<Promise<PlanResponse>>();
 	let routingResponses = $state<Array<Promise<PlanResponse>>>([]);
 	let stopNameFromResponse = $state<string>('');
@@ -864,44 +890,9 @@
 			}
 		}
 	});
-	let isochronesQueryTimeout: ReturnType<typeof setTimeout>;
 	$effect(() => {
-		if (isochronesQuery && activeTab == 'isochrones') {
-			const isochronesOpacity = isochronesOptions.opacity;
-			if (!sameQuery(isochronesQuery, lastOneToAllQuery)) {
-				lastOneToAllQuery = isochronesQuery;
-				clearTimeout(isochronesQueryTimeout);
-				isochronesOptions.status = 'WORKING';
-				isochronesOptions.errorMessage = undefined;
-				isochronesOptions.errorCode = undefined;
-				isochronesQueryTimeout = setTimeout(async () => {
-					try {
-						const { data, error, response } = await oneToAll(isochronesQuery);
-						if (error) {
-							isochronesOptions.status = 'FAILED';
-							isochronesOptions.errorCode = response?.status;
-							isochronesOptions.errorMessage = error.error;
-							return;
-						}
-						const all = data!.all!.map((p: ReachablePlace) => {
-							return {
-								lat: p.place?.lat,
-								lng: p.place?.lon,
-								seconds: maxTravelTime - 60 * (p.duration ?? 0),
-								name: p.place?.name
-							} as IsochronesPos;
-						});
-
-						isochronesData = [...all];
-						isochronesOptions.status = isochronesData.length == 0 ? 'EMPTY' : 'DONE';
-					} catch (e) {
-						console.error('Failed to load isochrones:', e);
-						isochronesOptions.status = 'FAILED';
-						isochronesOptions.errorMessage = String(e);
-						isochronesOptions.errorCode = undefined;
-					}
-				}, searchDebounceMs);
-			}
+		if (dataLoaded && isochronesQuery && activeTab == 'isochrones') {
+			const opacity = isochronesOpacity;
 			untrack(() => {
 				const q = isochronesQuery.query;
 				pushStateWithQueryString(
@@ -913,8 +904,7 @@
 							q.maxTravelTime === oneToAllDefaults.maxTravelTime
 								? undefined
 								: q.maxTravelTime! * 60,
-						isochronesOpacity:
-							isochronesOpacity === defaultQuery.isochronesOpacity ? undefined : isochronesOpacity
+						isochronesOpacity: opacity === defaultQuery.isochronesOpacity ? undefined : opacity
 					},
 					{ activeTab: 'isochrones' },
 					true
@@ -1041,7 +1031,7 @@
 			} else if (activeTab == 'isochrones' && one && one.match) {
 				if (isochronesData.length != 0) {
 					flyToIsochrones(isochronesData, map);
-				} else if (isochronesOptions.status == 'EMPTY' || isochronesOptions.status == 'FAILED') {
+				} else if (isochronesRequest.isError || isochronesRequest.isSuccess) {
 					// Nothing to fit: at least show the surroundings of the start.
 					flyToLocation(one, 13);
 				}
@@ -1208,7 +1198,7 @@
 						bind:elevationCosts
 						bind:ignorePreTransitRentalReturnConstraints
 						bind:ignorePostTransitRentalReturnConstraints
-						bind:options={isochronesOptions}
+						bind:opacity={isochronesOpacity}
 						bind:preTransitProviderGroups
 						bind:postTransitProviderGroups
 						bind:directProviderGroups
@@ -1353,10 +1343,15 @@
 		</Control>
 	{/if}
 
-	{#if activeTab == 'isochrones' && one.match}
-		<Control class="min-h-0 md:mb-2 {isochronesOptions.status == 'DONE' ? 'hide' : ''}">
+	{#if activeTab == 'isochrones' && one.match && (isochronesPending || isochronesRequest.isError || isochronesData.length === 0)}
+		<Control class="min-h-0 md:mb-2">
 			<Card class="w-[520px] overflow-y-auto overflow-x-hidden bg-background rounded-lg">
-				<IsochronesInfo options={isochronesOptions} />
+				<IsochronesInfo
+					pending={isochronesPending}
+					empty={isochronesData.length === 0}
+					errorMessage={isochronesRequest.error?.message}
+					errorStatus={isochronesErrorStatus}
+				/>
 			</Card>
 		</Control>
 	{/if}
@@ -1517,7 +1512,7 @@
 				maxAllTime={arriveBy ? maxPreTransitTime : maxPostTransitTime}
 				{maxTravelTime}
 				active={activeTab == 'isochrones'}
-				options={isochronesOptions}
+				opacity={isochronesOpacity}
 			/>
 
 			<Popup trigger="contextmenu" children={contextMenu} />

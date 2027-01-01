@@ -2,7 +2,7 @@
 	import type { Map } from 'maplibre-gl';
 	import type { PrePostDirectMode } from '$lib/Modes';
 	import { IsochronesLayer, type IsochronesCircle } from '$lib/map/IsochronesLayer';
-	import type { IsochronesOptions, IsochronesPos } from '$lib/map/IsochronesShared';
+	import type { IsochronesPos } from '$lib/map/IsochronesShared';
 
 	let {
 		map,
@@ -12,7 +12,7 @@
 		maxAllTime,
 		maxTravelTime,
 		active,
-		options
+		opacity
 	}: {
 		map: Map | undefined;
 		isochronesData: IsochronesPos[];
@@ -21,7 +21,7 @@
 		maxAllTime: number;
 		maxTravelTime: number;
 		active: boolean;
-		options: IsochronesOptions;
+		opacity: number;
 	} = $props();
 
 	const LAYER_ID = 'isochrones';
@@ -90,7 +90,7 @@
 	});
 
 	$effect(() => {
-		layer?.setOpacity(options.opacity / 1000);
+		layer?.setOpacity(opacity / 1000);
 	});
 
 	$effect(() => {
