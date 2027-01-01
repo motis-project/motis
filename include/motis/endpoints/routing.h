@@ -5,8 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "boost/thread/tss.hpp"
-
 #include "osr/types.h"
 
 #include "nigiri/routing/clasz_mask.h"
@@ -28,9 +26,6 @@ namespace motis::ep {
 
 constexpr auto const kInfinityDuration =
     nigiri::duration_t{std::numeric_limits<nigiri::duration_t::rep>::max()};
-
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-extern boost::thread_specific_ptr<osr::bitvec<osr::node_idx_t>> blocked;
 
 nigiri::interval<nigiri::unixtime_t> shrink(
     bool keep_late,
@@ -143,8 +138,11 @@ struct routing {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
+  resource_pool<nigiri::routing::raptor_state> const* raptor_states_;
+  resource_pool<osr::bitvec<osr::node_idx_t>> const* blocked_;
 #if defined(NIGIRI_CUDA)
-  gpu_search_pool* gpu_pool_{nullptr};
+  resource_pool<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> const*
+      gpu_raptor_states_{nullptr};
 #endif
 };
 
@@ -170,8 +168,11 @@ struct routing_post {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
+  resource_pool<nigiri::routing::raptor_state> const* raptor_states_;
+  resource_pool<osr::bitvec<osr::node_idx_t>> const* blocked_;
 #if defined(NIGIRI_CUDA)
-  gpu_search_pool* gpu_pool_{nullptr};
+  resource_pool<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> const*
+      gpu_raptor_states_{nullptr};
 #endif
 };
 

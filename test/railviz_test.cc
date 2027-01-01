@@ -168,9 +168,10 @@ constexpr auto const kArea = "min=49.9,7.9&max=50.4,8.1";
 
 namespace {
 
-data import_gtfs(char const* dir,
-                 date::sys_days const first_day,
-                 std::map<std::string, std::string> const& feeds) {
+std::unique_ptr<data> import_gtfs(
+    char const* dir,
+    date::sys_days const first_day,
+    std::map<std::string, std::string> const& feeds) {
   auto ec = std::error_code{};
   std::filesystem::remove_all(dir, ec);
 
@@ -182,9 +183,9 @@ data import_gtfs(char const* dir,
                                     config::timetable::dataset{.path_ = gtfs});
   }
   import(c, dir);
-  auto d = data{dir, c};
-  d.init_rtt(first_day);
-  d.load_railviz();
+  auto d = std::make_unique<data>(dir, c);
+  d->init_rtt(first_day);
+  d->load_railviz();
   return d;
 }
 
@@ -221,8 +222,9 @@ using strings = std::vector<std::string>;
 }  // namespace
 
 TEST(motis, railviz) {
-  auto d =
+  auto const ptr =
       import_gtfs("test/data_railviz", 2019_y / May / 1, {{"test", kGTFS}});
+  auto& d = *ptr;
 
   // Moving between stops.
   EXPECT_EQ(strings{"20190501_10:00_test_T A 01 08:00 -> B 01 08:10"},
@@ -328,8 +330,9 @@ TEST(motis, railviz) {
 }
 
 TEST(motis, railviz_timezones) {
-  auto d = import_gtfs("test/data_railviz_timezones", 2019_y / May / 1,
-                       {{"nz", kNzGTFS}, {"la", kLaGTFS}});
+  auto const ptr = import_gtfs("test/data_railviz_timezones", 2019_y / May / 1,
+                               {{"nz", kNzGTFS}, {"la", kLaGTFS}});
+  auto& d = *ptr;
 
   // Local service day 2019-05-01 starts on 2019-04-30 in UTC.
   EXPECT_EQ(strings{"20190501_08:00_nz_Z P 30 20:00 -> Q 30 20:30"},
@@ -341,8 +344,9 @@ TEST(motis, railviz_timezones) {
 }
 
 TEST(motis, railviz_dst) {
-  auto d = import_gtfs("test/data_railviz_dst", 2019_y / March / 30,
-                       {{"test", kDstGTFS}});
+  auto const ptr = import_gtfs("test/data_railviz_dst", 2019_y / March / 30,
+                               {{"test", kDstGTFS}});
+  auto& d = *ptr;
 
   // 10:00 local: 09:00 UTC (CET) before, 08:00 UTC (CEST) after the switch.
   EXPECT_EQ(strings{"20190330_10:00_test_DAY A 30 09:00 -> B 30 09:30"},

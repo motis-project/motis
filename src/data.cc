@@ -7,15 +7,16 @@
 
 #include "cista/io.h"
 
-#include "utl/enumerate.h"
 #include "utl/get_or_create.h"
 #include "utl/helpers/algorithm.h"
 #include "utl/lookup.h"
 #include "utl/read_file.h"
+#include "utl/to_vec.h"
 #include "utl/verify.h"
 
 #include "adr/adr.h"
 #include "adr/formatter.h"
+#include "adr/guess_context.h"
 #include "adr/reverse.h"
 #include "adr/typeahead.h"
 
@@ -25,6 +26,7 @@
 #include "osr/ways.h"
 
 #include "nigiri/logging.h"
+#include "nigiri/routing/raptor/raptor_state.h"
 #include "nigiri/rt/create_rt_timetable.h"
 #include "nigiri/rt/rt_timetable.h"
 #include "nigiri/shapes_storage.h"
@@ -44,6 +46,8 @@
 #include "motis/metrics_registry.h"
 #include "motis/odm/bounds.h"
 #include "motis/railviz.h"
+#include "motis/raptor_features.h"
+#include "motis/resource_pool.h"
 #include "motis/rt_update.h"
 #include "motis/tag_lookup.h"
 #include "motis/tiles_data.h"
@@ -52,72 +56,6 @@ namespace fs = std::filesystem;
 namespace n = nigiri;
 
 namespace motis {
-
-#if defined(NIGIRI_CUDA)
-gpu_search_pool::lease::lease(gpu_search_pool& p,
-                              n::routing::gpu::gpu_raptor_state& s)
-    : pool_{p}, state_{s} {}
-
-gpu_search_pool::lease::~lease() {
-  {
-    auto const l = std::scoped_lock{pool_.mutex_};
-    pool_.free_.push_back(&state_);
-  }
-  pool_.cv_.notify_all();
-}
-
-gpu_search_pool::gpu_search_pool(n::timetable const& tt,
-                                 std::vector<config::server::gpu> const& gpus,
-                                 config::limits const& l) {
-  auto limits = n::routing::gpu::gpu_limits{};
-  limits.rt_locations_ = l.gpu_rt_locations_.value_or(limits.rt_locations_);
-  limits.rt_transports_ = l.gpu_rt_transports_.value_or(limits.rt_transports_);
-  limits.mc_bag_pool_blocks_ = l.gpu_mc_bag_pool_blocks_;
-  limits.mc_breadcrumbs_ = l.gpu_mc_breadcrumbs_;
-
-  for (auto const [d, g] : utl::enumerate(gpus)) {
-    auto const device = static_cast<int>(d);
-
-    auto const& gtt = *gtts_.emplace_back(
-        std::make_unique<n::routing::gpu::gpu_timetable>(tt, device, limits));
-
-    auto const n = g.states_;
-    for (auto i = 0U; i != n; ++i) {
-      states_.push_back(std::make_unique<n::routing::gpu::gpu_raptor_state>(
-          gtt, i >= n - std::min(n, g.mc_states_)));
-    }
-  }
-
-  for (auto const& s : states_) {
-    free_.push_back(s.get());
-  }
-}
-
-gpu_search_pool::~gpu_search_pool() = default;
-
-gpu_search_pool::lease gpu_search_pool::acquire(bool const mc) {
-  auto l = std::unique_lock{mutex_};
-  auto it = end(free_);
-  cv_.wait(l, [&]() {
-    it = utl::find_if(free_, [&](n::routing::gpu::gpu_raptor_state const* s) {
-      return s->has_mc() == mc;  // search for perfect match
-    });
-
-    if (it == end(free_) && !mc && !free_.empty()) {
-      it = std::prev(end(free_));  // bi-criteria fall back to mc state (end)
-    }
-
-    return it != end(free_);
-  });
-  auto& s = **it;
-  free_.erase(it);
-  return {*this, s};
-}
-
-bool gpu_search_pool::has_mc() const {
-  return utl::any_of(states_, [](auto const& s) { return s->has_mc(); });
-}
-#endif
 
 rt::rt() = default;
 
@@ -321,17 +259,49 @@ data::data(std::filesystem::path p, config const& c)
                "mismatch: n_matches={}, n_locations={}", n, tt_->n_locations());
   }
 
+  auto const n_states = [&](std::optional<unsigned> const n) {
+    return n.value_or(c.n_threads());
+  };
+  if (t_) {
+    guess_contexts_.init(n_states(c.get_states().geocoding_),
+                         [&](adr::guess_context& ctx) { ctx.resize(*t_); });
+  }
+  if (tt_) {
+    raptor_states_.init(
+        get_raptor_features(c.get_raptor_states()),
+        [&](n::routing::raptor_state& s, unsigned const features) {
+          init_raptor_state(*tt_, features, s);
+        });
+  }
+  if (w_ != nullptr) {
+    blocked_.init(
+        n_states(c.get_states().street_routing_),
+        [&](osr::bitvec<osr::node_idx_t>& b) { b.resize(w_->n_nodes()); });
+  }
+
 #if defined(NIGIRI_CUDA)
   if (c.timetable_) {
-    gpu_pool_ =
-        std::make_unique<gpu_search_pool>(*tt_, c.get_gpus(), c.get_limits());
+    auto const gpus = c.get_gpus();
+    for (auto device = 0U; device != gpus.size(); ++device) {
+      gpu_timetables_.emplace_back(
+          std::make_unique<n::routing::gpu::gpu_timetable>(
+              *tt_, static_cast<int>(device), get_gpu_limits(c.get_limits())));
+    }
+
+    auto const states = get_gpu_states(gpus);
+    gpu_raptor_states_.init(
+        utl::to_vec(states, [](gpu_state const& s) { return s.features_; }),
+        [&, it = begin(states)](ptr<n::routing::gpu::gpu_raptor_state>& s,
+                                unsigned const features) mutable {
+          s = std::make_unique<n::routing::gpu::gpu_raptor_state>(
+              *gpu_timetables_[it->device_], (features & kRaptorMc) != 0U);
+          ++it;
+        });
   }
 #endif
 }
 
 data::~data() = default;
-data::data(data&&) = default;
-data& data::operator=(data&&) = default;
 
 void data::load_osr() {
   auto const osr_path = path_ / "osr";

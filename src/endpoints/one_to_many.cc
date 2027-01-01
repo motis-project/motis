@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "utl/enumerate.h"
+#include "utl/to_vec.h"
 #include "utl/verify.h"
 
 #include "net/bad_request_exception.h"
@@ -20,6 +21,7 @@
 #include "motis/endpoints/routing.h"
 #include "motis/gbfs/routing_data.h"
 #include "motis/osr/mode_to_profile.h"
+#include "motis/resource_pool.h"
 #include "motis/timetable/modes_to_clasz_mask.h"
 #include "motis/timetable/transfer_time_settings.h"
 
@@ -124,10 +126,10 @@ std::vector<api::ParetoSet> transit_durations(
                                      : n::kInvalidDelta<n::direction::kForward>;
 
   auto const r =
-      routing{ep.config_, ep.w_,     ep.l_,      ep.pl_,      ep.elevations_,
-              &ep.tt_,    &ep.tags_, ep.fa_,     ep.matches_, ep.way_matches_,
-              ep.rt_,     nullptr,   ep.gbfs_,   nullptr,     nullptr,
-              nullptr,    nullptr,   ep.metrics_};
+      routing{ep.config_, ep.w_,     ep.l_,       ep.pl_,      ep.elevations_,
+              &ep.tt_,    &ep.tags_, ep.fa_,      ep.matches_, ep.way_matches_,
+              ep.rt_,     nullptr,   ep.gbfs_,    nullptr,     nullptr,
+              nullptr,    nullptr,   ep.metrics_, nullptr,     nullptr};
   auto gbfs_rd =
       gbfs::gbfs_routing_data{ep.w_, ep.l_, std::atomic_load(&ep.gbfs_)};
 
@@ -156,9 +158,19 @@ std::vector<api::ParetoSet> transit_durations(
       .transfer_time_settings_ = get_transfer_time_settings(ep.tt_, query),
   };
 
+  auto const many_offsets = utl::to_vec(many, [&](place_t const& l) {
+    return r.get_offsets(
+        nullptr, l,
+        arrive_by ? osr::direction::kForward : osr::direction::kBackward,
+        many_modes, rental_options{}, osr_params, pedestrian_profile,
+        elevation_costs, many_max_seconds, max_matching_distance, gbfs_rd,
+        prepare_stats);
+  });
+
   // Compute and update durations using transits
 
-  auto state = n::routing::raptor_state{};
+  auto const lease = ep.raptor_states_->acquire();
+  auto& state = *lease;
   if (arrive_by) {
     n::routing::one_to_all<n::direction::kBackward>(ep.tt_, nullptr, state, q);
   } else {
@@ -179,15 +191,9 @@ std::vector<api::ParetoSet> transit_durations(
   // If we would iterate over k first, we could build the pareto set directly.
   // However, that would require more work for handling internals like `delta_t`
   auto totals = n::vector<double>{};
-  for (auto const [i, l] : utl::enumerate(many)) {
+  for (auto const& offsets : many_offsets) {
     totals.clear();
     totals.resize(q.max_transfers_ + 1U, kInfinity);
-    auto const offsets = r.get_offsets(
-        nullptr, l,
-        arrive_by ? osr::direction::kForward : osr::direction::kBackward,
-        many_modes, rental_options{}, osr_params, pedestrian_profile,
-        elevation_costs, many_max_seconds, max_matching_distance, gbfs_rd,
-        prepare_stats);
 
     for (auto const offset : offsets) {
       auto const loc = offset.target();

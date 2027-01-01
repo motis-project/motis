@@ -38,22 +38,15 @@ struct config {
   bool operator==(config const&) const = default;
 
   struct server {
-    struct gpu {
-      bool operator==(gpu const&) const = default;
-      unsigned states_{2U};
-      unsigned mc_states_{2U};
-    };
     bool operator==(server const&) const = default;
     std::string host_{"0.0.0.0"};
     std::string port_{"8080"};
     std::string web_folder_{"ui"};
     unsigned n_threads_{0U};
-    std::vector<gpu> gpus_{gpu{}};
     std::optional<std::string> data_attribution_link_{};
     std::optional<std::vector<std::string>> lbs_{};
     bool when_unhealthy_return_error_{false};
   };
-  std::vector<server::gpu> get_gpus() const;
   std::optional<server> server_{};
 
   std::optional<std::string> user_agent_{};
@@ -298,6 +291,33 @@ struct config {
   };
   limits get_limits() const { return limits_.value_or(limits{}); }
   std::optional<limits> limits_{};
+
+  struct states {
+    struct gpu {
+      bool operator==(gpu const&) const = default;
+      unsigned raptor_{2U};
+      unsigned raptor_mc_{2U};
+    };
+    bool operator==(states const&) const = default;
+    std::optional<unsigned> geocoding_{};
+    std::optional<unsigned> street_routing_{};
+    std::optional<unsigned> raptor_{};
+    std::optional<unsigned> raptor_mc_{};
+    std::optional<unsigned> raptor_via_{};
+    std::optional<std::vector<gpu>> gpus_{};
+  };
+  states get_states() const { return states_.value_or(states{}); }
+  std::optional<states> states_{};
+
+  struct raptor_states {
+    bool operator==(raptor_states const&) const = default;
+    unsigned total_{1U};
+    unsigned mc_{1U};
+    unsigned via_{1U};
+  };
+  raptor_states get_raptor_states() const;
+
+  std::vector<states::gpu> get_gpus() const;
 
   struct logging {
     bool operator==(logging const&) const = default;

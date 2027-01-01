@@ -12,8 +12,6 @@
 #include <utility>
 #include <variant>
 
-#include "boost/thread/tss.hpp"
-
 #include "ctx/cancel.h"
 
 #include "net/bad_request_exception.h"
@@ -79,6 +77,8 @@
 #include "motis/osr/street_routing.h"
 #include "motis/parse_location.h"
 #include "motis/place.h"
+#include "motis/raptor_features.h"
+#include "motis/resource_pool.h"
 #include "motis/server.h"
 #include "motis/tag_lookup.h"
 #include "motis/td_offsets.h"
@@ -92,9 +92,6 @@ namespace nr = n::routing;
 using namespace std::chrono_literals;
 
 namespace motis::ep {
-
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-boost::thread_specific_ptr<osr::bitvec<osr::node_idx_t>> blocked;
 
 std::vector<nr::offset> station_start(n::location_idx_t const l) {
   return {{l, n::duration_t{0U}, 0U}};
@@ -198,10 +195,7 @@ nr::td_offsets_t get_td_offsets(
       continue;  // handled by get_offsets
     }
 
-    if (blocked.get() == nullptr) {
-      blocked.reset(new osr::bitvec<osr::node_idx_t>{r.w_->n_nodes()});
-    }
-
+    auto const blocked = r.blocked_->acquire();
     utl::equal_ranges_linear(
         get_td_footpaths(*r.w_, *r.l_, *r.pl_, *r.tt_, rtt, *e, *r.matches_,
                          n::location_idx_t::invalid(), pos, dir, profile, max,
@@ -642,9 +636,7 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
   if (!w_ || !l_) {
     return {};
   }
-  if (blocked.get() == nullptr) {
-    blocked.reset(new osr::bitvec<osr::node_idx_t>{w_->n_nodes()});
-  }
+  auto const blocked = blocked_->acquire();
 
   auto fastest_direct = kInfinityDuration;
   auto cache = street_routing_cache_t{};
@@ -896,10 +888,6 @@ api::plan_response routing::route(api::plan_params const& query,
   auto otm_searches = one_to_many_searches{};
   auto* const otm_start = &otm_searches[n::special_station::kStart];
   auto* const otm_dest = &otm_searches[n::special_station::kEnd];
-  if (blocked.get() == nullptr && is_osr_loaded()) {
-    blocked.reset(new osr::bitvec<osr::node_idx_t>{w_->n_nodes()});
-  }
-
   auto const deduplicate = [](auto m) {
     utl::erase_duplicates(m);
     return m;
@@ -1217,24 +1205,25 @@ api::plan_response routing::route(api::plan_params const& query,
     auto gpu_journeys = std::optional<std::vector<nr::journey>>{};
     auto const run = [&]() {
       gpu_used = false;
+      auto const needed_features = get_needed_raptor_features(q, is_mc);
 #if defined(NIGIRI_CUDA)
-      if (gpu_pool_ != nullptr && (!is_mc || gpu_pool_->has_mc()) &&
+      if (gpu_raptor_states_->has_features(needed_features) &&
           nr::gpu::is_gpu_supported(q, rtt,
-                                    gpu_pool_->gtts_.front()->limits_) &&
+                                    get_gpu_limits(config_.get_limits())) &&
           (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty())) {
-        auto const lease = gpu_pool_->acquire(is_mc);
+        auto const state = gpu_raptor_states_->acquire(needed_features);
         auto const timeout = ctx::timeout{
             std::chrono::milliseconds{config_.get_limits().gpu_timeout_ms_}};
         gpu_used = true;
-        r = search(lease.state_);
+        r = search(**state);
         if (use_gpu_cpu_comparison_) {
           gpu_journeys = std::move(search_state.results_.els_);
         }
       }
 #endif
       if (!gpu_used || gpu_journeys.has_value()) {
-        auto raptor_state = nr::raptor_state{};
-        r = search(raptor_state);
+        auto const state = raptor_states_->acquire(needed_features);
+        r = search(*state);
       }
     };
 
@@ -1272,8 +1261,9 @@ api::plan_response routing::route(api::plan_params const& query,
       pongable = false;
       gpu_used = false;
 
-      auto raptor_state = nr::raptor_state{};
-      r = search(raptor_state);
+      auto const state =
+          raptor_states_->acquire(get_needed_raptor_features(q, is_mc));
+      r = search(*state);
     }
     auto const sorted_criteria = [](std::vector<nr::journey> const& journeys) {
       auto c = utl::to_vec(journeys,
@@ -1334,12 +1324,17 @@ api::plan_response routing::route(api::plan_params const& query,
                                         query.arriveBy_, direct_cache}}
                                   : alternatives_context{};
     auto fares_time = std::chrono::nanoseconds{0};
+    auto blocked =
+        std::optional<resource_pool<osr::bitvec<osr::node_idx_t>>::lease>{};
+    if (!blocked_->empty()) {
+      blocked.emplace(*blocked_);
+    }
     auto itineraries = utl::to_vec(
         journeys, [&, cache = street_routing_cache_t{}](auto&& j) mutable {
           auto itinerary = journey_to_response(
               w_, l_, pl_, *tt_, *tags_, fa_, e, annotation_rtt, matches_,
               elevations_, shapes_, gbfs_rd, ae_, tz_, j, start, dest, cache,
-              blocked.get(),
+              blocked.has_value() ? &**blocked : nullptr,
               query.requireCarTransport_ && use_routed_transfers(query),
               osr_params, query.pedestrianProfile_, query.elevationCosts_,
               query.joinInterlinedLegs_, detailed_transfers,
@@ -1413,10 +1408,12 @@ api::plan_response routing_post::operator()(
                          .tz_ = tz_,
                          .odm_bounds_ = odm_bounds_,
                          .ride_sharing_bounds_ = ride_sharing_bounds_,
-                         .metrics_ = metrics_
+                         .metrics_ = metrics_,
+                         .raptor_states_ = raptor_states_,
+                         .blocked_ = blocked_
 #if defined(NIGIRI_CUDA)
                          ,
-                         .gpu_pool_ = gpu_pool_
+                         .gpu_raptor_states_ = gpu_raptor_states_
 #endif
   };
   // Routing params come from the query string; the body carries the offsets.

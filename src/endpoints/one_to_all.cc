@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "utl/verify.h"
@@ -21,6 +22,7 @@
 #include "motis/gbfs/routing_data.h"
 #include "motis/metrics_registry.h"
 #include "motis/place.h"
+#include "motis/resource_pool.h"
 #include "motis/server.h"
 #include "motis/timetable/modes_to_clasz_mask.h"
 #include "motis/timetable/transfer_time_settings.h"
@@ -92,10 +94,10 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
                        : nullptr;
   auto const e = rt->e_.get();
 
-  auto const r =
-      routing{config_, w_,      l_,       pl_,          elevations_, &tt_,
-              &tags_,  fa_,     matches_, way_matches_, rt_,         nullptr,
-              gbfs_,   nullptr, nullptr,  nullptr,      nullptr,     metrics_};
+  auto const r = routing{config_, w_,      l_,       pl_,      elevations_,
+                         &tt_,    &tags_,  fa_,      matches_, way_matches_,
+                         rt_,     nullptr, gbfs_,    nullptr,  nullptr,
+                         nullptr, nullptr, metrics_, nullptr,  blocked_};
   auto gbfs_rd = gbfs::gbfs_routing_data{w_, l_, std::atomic_load(&gbfs_)};
 
   auto const osr_params = get_osr_parameters(query);
@@ -121,43 +123,53 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
       .transfer_time_settings_ = get_transfer_time_settings(tt_, query),
   };
 
-  auto state = n::routing::raptor_state{};
-  if (query.arriveBy_) {
-    n::routing::one_to_all<n::direction::kBackward>(tt_, rtt, state, q);
-  } else {
-    n::routing::one_to_all<n::direction::kForward>(tt_, rtt, state, q);
-  }
-
-  auto reachable = nigiri::bitvec{tt_.n_locations()};
-  for (auto i = 0U; i != tt_.n_locations(); ++i) {
-    if (state.template get_best<0>()[i][0] != unreachable) {
-      reachable.set(i);
+  auto const dir =
+      query.arriveBy_ ? n::direction::kBackward : n::direction::kForward;
+  auto const fastest_offsets = [&]() {
+    auto const lease = raptor_states_->acquire();
+    auto& state = *lease;
+    if (query.arriveBy_) {
+      n::routing::one_to_all<n::direction::kBackward>(tt_, rtt, state, q);
+    } else {
+      n::routing::one_to_all<n::direction::kForward>(tt_, rtt, state, q);
     }
-  }
 
-  auto const max_results = config_.get_limits().onetoall_max_results_;
-  utl::verify<net::too_many_exception>(
-      reachable.count() <= max_results,
-      "too many results: {} > {}. The server admin can change this limit in "
-      "config.yml with 'onetoall_max_results'. See documentation for details.",
-      reachable.count(), max_results);
+    auto reachable = nigiri::bitvec{tt_.n_locations()};
+    for (auto i = 0U; i != tt_.n_locations(); ++i) {
+      if (state.template get_best<0>()[i][0] != unreachable) {
+        reachable.set(i);
+      }
+    }
 
-  auto all = std::vector<api::ReachablePlace>{};
-  all.reserve(reachable.count());
+    auto const max_results = config_.get_limits().onetoall_max_results_;
+    utl::verify<net::too_many_exception>(
+        reachable.count() <= max_results,
+        "too many results: {} > {}. The server admin can change this limit in "
+        "config.yml with 'onetoall_max_results'. See documentation for "
+        "details.",
+        reachable.count(), max_results);
+
+    auto offsets =
+        std::vector<std::pair<n::location_idx_t, n::routing::fastest_offset>>{};
+    offsets.reserve(reachable.count());
+    reachable.for_each_set_bit([&](auto const i) {
+      auto const l = n::location_idx_t{i};
+      offsets.emplace_back(l, n::routing::get_fastest_one_to_all_offsets(
+                                  tt_, state, dir, l, time, q.max_transfers_));
+    });
+    return offsets;
+  }();
+
   auto const all_ev =
       query.arriveBy_ ? n::event_type::kDep : n::event_type::kArr;
-  reachable.for_each_set_bit([&](auto const i) {
-    auto const l = n::location_idx_t{i};
-    auto const fastest = n::routing::get_fastest_one_to_all_offsets(
-        tt_, state,
-        query.arriveBy_ ? n::direction::kBackward : n::direction::kForward, l,
-        time, q.max_transfers_);
-
+  auto all = std::vector<api::ReachablePlace>{};
+  all.reserve(fastest_offsets.size());
+  for (auto const& [l, fastest] : fastest_offsets) {
     all.push_back(api::ReachablePlace{
         make_place(tt_location{l},
                    time + std::chrono::minutes{fastest.duration_}, all_ev),
         query.arriveBy_ ? -fastest.duration_ : fastest.duration_, fastest.k_});
-  });
+  }
 
   return {
       .one_ = make_place(

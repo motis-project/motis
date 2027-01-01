@@ -13,7 +13,7 @@
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
-  commit=182505df4115074a3ea2d34fe7ce46887d7aa6b1
+  commit=1b6863dd46c8a476cbba4062b6741eede38be259
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
@@ -69,7 +69,7 @@
 [utl]
   url=git@github.com:motis-project/utl.git
   branch=master
-  commit=5a4b48a2ebc07088cd7874cc574648a034945ed3
+  commit=ebedb99ff77f347fa8707dcbdcf412a14558e6e9
 [glaze]
   url=git@github.com:motis-project/glaze.git
   branch=main

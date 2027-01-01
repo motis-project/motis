@@ -44,7 +44,9 @@ ep::routing make_routing(Endpoint const& ep) {
                      .tz_ = ep.tz_,
                      .odm_bounds_ = ep.odm_bounds_,
                      .ride_sharing_bounds_ = ep.ride_sharing_bounds_,
-                     .metrics_ = ep.metrics_};
+                     .metrics_ = ep.metrics_,
+                     .raptor_states_ = nullptr,
+                     .blocked_ = ep.blocked_};
 }
 
 template <typename Endpoint>

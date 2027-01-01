@@ -18,6 +18,7 @@ struct geocode {
   adr::typeahead const& t_;
   adr::formatter const& f_;
   adr_ext const* ae_;
+  resource_pool<adr::guess_context> const& guess_contexts_;
 };
 
 }  // namespace motis::ep

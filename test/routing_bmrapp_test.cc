@@ -110,11 +110,12 @@ constexpr auto const kDataDir = "test/data_bmrapp";
 config const& bmrapp_config() {
   static auto const c = []() {
     auto const x = config{
-        .server_ = config::server{.gpus_ = {{.states_ = 1U, .mc_states_ = 1U}}},
         .timetable_ =
             config::timetable{.first_day_ = "2019-05-01",
                               .num_days_ = 2,
-                              .datasets_ = {{"test", {.path_ = kGTFS}}}}};
+                              .datasets_ = {{"test", {.path_ = kGTFS}}}},
+        .states_ = config::states{.gpus_ = std::vector<config::states::gpu>{
+                                      {.raptor_ = 1U, .raptor_mc_ = 1U}}}};
     auto ec = std::error_code{};
     std::filesystem::remove_all(kDataDir, ec);
     import(x, kDataDir);

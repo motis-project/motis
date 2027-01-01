@@ -35,7 +35,9 @@ test_case_params const import_test_case();
 template <test_case TestCase>
 std::pair<data, config const&> get_test_case() {
   static auto const params{import_test_case<TestCase>()};
-  return {data{std::get<0>(params), std::get<1>(params)}, std::get<1>(params)};
+  return {std::piecewise_construct,
+          std::forward_as_tuple(std::get<0>(params), std::get<1>(params)),
+          std::forward_as_tuple(std::get<1>(params))};
 }
 
 test_case_params const import_test_case(config const&&, std::string_view path);
