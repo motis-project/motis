@@ -31,6 +31,23 @@ if (MOTIS_MIMALLOC)
     endif()
 endif()
 
+set(MOTIS_PGO "OFF" CACHE STRING "Profile guided optimization, GCC only (OFF, GENERATE, USE)")
+set_property(CACHE MOTIS_PGO PROPERTY STRINGS "OFF;GENERATE;USE")
+if (MOTIS_PGO STREQUAL "GENERATE")
+    set(motis-pgo-options
+            -fprofile-generate=${CMAKE_BINARY_DIR}/pgo
+            -fprofile-update=prefer-atomic)
+elseif (MOTIS_PGO STREQUAL "USE")
+    set(motis-pgo-options
+            -fprofile-use=${CMAKE_BINARY_DIR}/pgo
+            -fprofile-partial-training
+            -fprofile-correction
+            -Wno-missing-profile
+            --param=hot-bb-count-ws-permille=1000)
+endif ()
+add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:${motis-pgo-options}>")
+add_link_options(${motis-pgo-options})
+
 include(cmake/buildcache.cmake)
 include(cmake/pkg.cmake)
 

@@ -133,6 +133,7 @@ int batch(int ac, char** av) {
   auto queries_path = fs::path{"queries.txt"};
   auto responses_path = fs::path{"responses.txt"};
   auto rt = false;
+  auto gzip = false;
   auto n_threads = 0U;  // 0 = hardware_concurrency
   auto rt_day = std::string{};
 
@@ -150,7 +151,9 @@ int batch(int ac, char** av) {
        "by a server run with an existing dump_rt directory) before running "
        "the queries")  //
       ("rt_day", po::value(&rt_day),
-       "day of the canned rt update (YYYY-MM-DD), default: today");
+       "day of the canned rt update (YYYY-MM-DD), default: today")  //
+      ("gzip", po::bool_switch(&gzip),
+       "request gzip compressed responses (required for map tiles)");
   add_data_path_opt(desc, data_path);
 
   auto vm = parse_opt(ac, av, desc);
@@ -193,9 +196,14 @@ int batch(int ac, char** av) {
     UTL_START_TIMING(request);
     auto response = std::string{};
     try {
+      auto req = net::web_server::http_req_t{
+          boost::beast::http::verb::get,
+          boost::beast::string_view{queries.at(id)}, 11};
+      if (gzip) {
+        req.set(boost::beast::http::field::accept_encoding, "gzip");
+      }
       m.qr_(
-          {boost::beast::http::verb::get,
-           boost::beast::string_view{queries.at(id)}, 11},
+          std::move(req),
           [&](net::web_server::http_res_t const& res) {
             std::visit(
                 [&](auto&& r) {

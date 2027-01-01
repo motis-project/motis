@@ -324,6 +324,15 @@ jobs:
           git config --global --add safe.directory `pwd`
           cmake -G Ninja -S . -B build --preset=${{ matrix.config.preset }}
 
+      # ==== PROFILE GUIDED OPTIMIZATION ====
+      - name: PGO Training
+        if: github.event_name == 'release' && matrix.config.preset == 'linux-amd64-release'
+        run: |
+          cmake -G Ninja -S . -B build --preset=${{ matrix.config.preset }} -DMOTIS_PGO=GENERATE --compile-no-warning-as-error
+          cmake --build build --target motis
+          tools/pgo-training.sh build/motis
+          cmake -G Ninja -S . -B build --preset=${{ matrix.config.preset }} -DMOTIS_PGO=USE --compile-no-warning-as-error
+
       # ==== BUILD ====
       - name: Build
         run: |
