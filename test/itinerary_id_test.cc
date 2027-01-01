@@ -601,6 +601,96 @@ TEST(motis, refresh_itinerary_endpoint_reconstructs_itinerary) {
   EXPECT_EQ(get_res, refresh_post(query.to_url("?"), body));
 }
 
+// RE1 runs A -> B every hour (09:00, 10:00, 11:00) and splits at B: one portion
+// continues to C, the other one to D (transfer_type=4 = stay seated). The
+// section A -> B is part of two transports: A -> B -> C and A -> B -> D.
+constexpr auto kSplitTrainGtfs = R"(
+# agency.txt
+agency_id,agency_name,agency_url,agency_timezone
+DB,Deutsche Bahn,https://deutschebahn.com,Europe/Berlin
+
+# stops.txt
+stop_id,stop_name,stop_lat,stop_lon
+A,Stop A,49.00000,8.00000
+B,Stop B,49.10000,8.10000
+C,Stop C,49.20000,8.20000
+D,Stop D,49.20000,8.00000
+
+# routes.txt
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type
+RE1,DB,RE1,,,106
+
+# trips.txt
+route_id,service_id,trip_id,trip_headsign,block_id
+RE1,S1,AB_09,,
+RE1,S1,BC_09,,
+RE1,S1,BD_09,,
+RE1,S1,AB_10,,
+RE1,S1,BC_10,,
+RE1,S1,BD_10,,
+RE1,S1,AB_11,,
+RE1,S1,BC_11,,
+RE1,S1,BD_11,,
+
+# stop_times.txt
+trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
+AB_09,09:00:00,09:00:00,A,0,0,0
+AB_09,09:20:00,09:20:00,B,1,0,0
+BC_09,09:25:00,09:25:00,B,0,0,0
+BC_09,09:45:00,09:45:00,C,1,0,0
+BD_09,09:25:00,09:25:00,B,0,0,0
+BD_09,09:50:00,09:50:00,D,1,0,0
+AB_10,10:00:00,10:00:00,A,0,0,0
+AB_10,10:20:00,10:20:00,B,1,0,0
+BC_10,10:25:00,10:25:00,B,0,0,0
+BC_10,10:45:00,10:45:00,C,1,0,0
+BD_10,10:25:00,10:25:00,B,0,0,0
+BD_10,10:50:00,10:50:00,D,1,0,0
+AB_11,11:00:00,11:00:00,A,0,0,0
+AB_11,11:20:00,11:20:00,B,1,0,0
+BC_11,11:25:00,11:25:00,B,0,0,0
+BC_11,11:45:00,11:45:00,C,1,0,0
+BD_11,11:25:00,11:25:00,B,0,0,0
+BD_11,11:50:00,11:50:00,D,1,0,0
+
+# transfers.txt
+transfer_type,from_trip_id,to_trip_id,from_stop_id,to_stop_id,min_transfer_time
+4,AB_09,BC_09,,,
+4,AB_09,BD_09,,,
+4,AB_10,BC_10,,,
+4,AB_10,BD_10,,,
+4,AB_11,BC_11,,,
+4,AB_11,BD_11,,,
+
+# calendar_dates.txt
+service_id,date,exception_type
+S1,20190501,1
+)";
+
+TEST(motis, refresh_itinerary_split_train) {
+  auto const cfg = make_config(kSplitTrainGtfs);
+  auto data = import_test_data(cfg, "refresh_itinerary_split_train");
+  auto const refresh = utl::init_from<ep::refresh_itinerary>(data).value();
+
+  // Take the 10:00 train (08:00 UTC) to the split and stay seated in each of
+  // the two portions.
+  for (auto const& [to, arrival] :
+       {std::pair{"test_B", "08:20"}, std::pair{"test_C", "08:45"},
+        std::pair{"test_D", "08:50"}}) {
+    auto const original =
+        route_first_itinerary(data, "test_A", to, "2019-05-01T07:50Z");
+    ASSERT_EQ(1U, original.legs_.size()) << to;
+    EXPECT_EQ("08:00", date::format("%H:%M", *original.startTime_)) << to;
+    EXPECT_EQ(arrival, date::format("%H:%M", *original.endTime_)) << to;
+
+    // The same train comes back, not the one an hour earlier or later and not
+    // a placeholder leg.
+    auto query = api::refreshItinerary_params{};
+    query.itineraryId_ = original.id_;
+    EXPECT_EQ(original, refresh(query.to_url("?"))) << to;
+  }
+}
+
 TEST(motis, refresh_itinerary_matches_scheduled_then_applies_realtime) {
   auto const cfg = make_config(
       std::string{fmt::format(kSimpleGtfsTemplate, "DA", "FFM", "DA", "FFM")});

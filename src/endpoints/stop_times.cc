@@ -474,30 +474,10 @@ std::vector<n::rt::run> stop_times::get_runs(
   auto const window = query.window_.transform([](auto const w) {
     return std::chrono::duration_cast<n::duration_t>(std::chrono::seconds{w});
   });
-  auto events = get_events(locations, tt_, rtt, time, ev_type, dir,
-                           static_cast<std::size_t>(query.n_.value_or(0)),
-                           static_cast<std::size_t>(max_results), allowed_clasz,
-                           query.withScheduledSkippedStops_, window);
-
-  auto const to_tuple = [&](n::rt::run const& x) {
-    auto const fr_a = n::rt::frun{tt_, rtt, x};
-    auto const s = fr_a[0];
-    auto const e_type = ev_type.value_or(
-        fr_a.stop_range_.from_ == fr_a.size() - 1U ? n::event_type::kArr
-                                                   : n::event_type::kDep);
-    return std::tuple{s.time(e_type), fr_a.is_scheduled()
-                                          ? s.get_trip_idx(e_type)
-                                          : n::trip_idx_t::invalid()};
-  };
-  utl::sort(events, [&](n::rt::run const& a, n::rt::run const& b) {
-    return to_tuple(a) < to_tuple(b);
-  });
-  events.erase(std::unique(begin(events), end(events),
-                           [&](n::rt::run const& a, n::rt::run const& b) {
-                             return to_tuple(a) == to_tuple(b);
-                           }),
-               end(events));
-  return events;
+  return get_events(locations, tt_, rtt, time, ev_type, dir,
+                    static_cast<std::size_t>(query.n_.value_or(0)),
+                    static_cast<std::size_t>(max_results), allowed_clasz,
+                    query.withScheduledSkippedStops_, window);
 }
 
 std::vector<nigiri::rt::run> stop_times::get_runs(
@@ -537,18 +517,34 @@ api::stoptimes_response stop_times::operator()(
   auto const query_center = query.center_.and_then(
       [&](std::string const& x) { return parse_location(x); });
 
-  auto const events = this->get_runs(
+  auto events = this->get_runs(
       query, rtt, is_both ? std::nullopt : std::optional{base_ev_type},
       query_stop, query_center);
 
+  auto const get_ev_type = [&](n::rt::frun const& fr) {
+    return is_both
+               ? (fr.stop_range_.from_ == fr.size() - 1U ? n::event_type::kArr
+                                                         : n::event_type::kDep)
+               : base_ev_type;
+  };
+
   auto const get_time = [&](n::rt::run const& r) {
     auto const fr = n::rt::frun{tt_, rtt, r};
-    auto const e_type =
-        is_both ? (fr.stop_range_.from_ == fr.size() - 1U ? n::event_type::kArr
-                                                          : n::event_type::kDep)
-                : base_ev_type;
-    return fr[0].time(e_type);
+    return fr[0].time(get_ev_type(fr));
   };
+
+  auto const to_tuple = [&](n::rt::run const& r) {
+    auto const fr = n::rt::frun{tt_, rtt, r};
+    auto const ev_type = get_ev_type(fr);
+    return std::tuple{
+        fr[0].time(ev_type),
+        fr.is_scheduled() ? fr[0].get_trip_idx(ev_type)
+                          : n::trip_idx_t::invalid(),
+        fr.is_scheduled() ? n::rt_transport_idx_t::invalid() : fr.rt_};
+  };
+  std::ranges::stable_sort(events, {}, to_tuple);
+  auto const duplicates = std::ranges::unique(events, {}, to_tuple);
+  events.erase(begin(duplicates), end(duplicates));
 
   return {
       .stopTimes_ = utl::to_vec(
@@ -556,11 +552,7 @@ api::stoptimes_response stop_times::operator()(
           [&](n::rt::run const r) -> api::StopTime {
             auto const fr = n::rt::frun{tt_, annotation_rtt, r};
             auto const s = fr[0];
-            auto const ev_type = is_both
-                                     ? (fr.stop_range_.from_ == fr.size() - 1U
-                                            ? n::event_type::kArr
-                                            : n::event_type::kDep)
-                                     : base_ev_type;
+            auto const ev_type = get_ev_type(fr);
             auto const& agency = s.get_provider(ev_type);
             auto const run_cancelled = fr.is_cancelled();
             auto const dbg = fr.dbg();
