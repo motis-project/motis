@@ -77,6 +77,8 @@ export type Translations = {
 	roundtripStationReturnConstraint: string;
 	rentalStation: string;
 	rentalGeofencingZone: string;
+	requestFailed: string;
+	networkError: string;
 	noResults: string;
 	noItinerariesFound: string;
 	advancedSearchOptions: string;
@@ -169,8 +171,6 @@ export type Translations = {
 		title: string;
 		styling: string;
 		noData: string;
-		requestFailed: string;
-		networkError: string;
 	};
 	alerts: {
 		validFrom: string;

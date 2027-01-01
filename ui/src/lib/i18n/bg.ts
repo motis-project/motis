@@ -80,6 +80,8 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Превозното средство трябва да се върне на началната станция.',
 	rentalStation: 'Станция',
 	rentalGeofencingZone: 'Зона',
+	requestFailed: 'Заявката е неуспешна',
+	networkError: 'Check your connection and reload the page.',
 	noResults: 'Няма резултати',
 	noItinerariesFound: 'Не са намерени маршрути.',
 	advancedSearchOptions: 'Разширени настройки',
@@ -171,9 +173,7 @@ const translations: Translations = {
 	isochrones: {
 		title: 'Достъпен периметър',
 		styling: 'Стил',
-		noData: 'Няма данни',
-		requestFailed: 'Заявката е неуспешна',
-		networkError: 'Check your connection and reload the page.'
+		noData: 'Няма данни'
 	},
 	alerts: {
 		validFrom: 'Валидно от',

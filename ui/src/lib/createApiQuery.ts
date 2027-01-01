@@ -1,5 +1,11 @@
 import { browser } from '$app/environment';
-import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
+import {
+	createInfiniteQuery,
+	createQuery,
+	keepPreviousData,
+	type InfiniteData,
+	type QueryKey
+} from '@tanstack/svelte-query';
 
 export class ApiError extends Error {
 	constructor(
@@ -63,6 +69,31 @@ export const createApiQuery = <Q, T, R>(
 			enabled: browser && query !== undefined,
 			placeholderData: keepPreviousData,
 			queryFn: ({ signal }) => fetcher(query!, signal)
+		};
+	});
+};
+
+export const createPagedApiQuery = <
+	Q extends { pageCursor?: string },
+	T,
+	R extends { previousPageCursor: string; nextPageCursor: string }
+>(
+	name: string,
+	call: ApiCall<Q, T>,
+	getQuery: () => Q | undefined,
+	options: Options<Q, T, R>
+) => {
+	const fetcher = createFetcher(call, options);
+	return createInfiniteQuery<R, Error, InfiniteData<R>, QueryKey, string | undefined>(() => {
+		const query = getQuery();
+		return {
+			...defaults,
+			queryKey: [name, query],
+			enabled: browser && query !== undefined,
+			initialPageParam: undefined,
+			getPreviousPageParam: (page) => page.previousPageCursor || undefined,
+			getNextPageParam: (page) => page.nextPageCursor || undefined,
+			queryFn: ({ pageParam, signal }) => fetcher({ ...query!, pageCursor: pageParam }, signal)
 		};
 	});
 };

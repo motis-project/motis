@@ -1,5 +1,4 @@
 import {
-	plan,
 	type Itinerary,
 	type Leg,
 	type Place,
@@ -64,16 +63,8 @@ export const updateItinerary = (it: Itinerary, from: Location, to: Location) => 
 	}
 };
 
-export const preprocessItinerary = (from: Location, to: Location) => {
-	return (r: Awaited<ReturnType<typeof plan>>): PlanResponse => {
-		if ('error' in r && r.error) {
-			throw { error: r.error.error, status: r.response?.status ?? 0 };
-		}
-		if (!r.data) {
-			throw { error: 'Missing response data', status: 500 };
-		}
-		r.data.itineraries.forEach((it) => updateItinerary(it, from, to));
-		r.data.direct.forEach((it) => updateItinerary(it, from, to));
-		return r.data;
-	};
+export const preprocessItinerary = (r: PlanResponse, from: Location, to: Location) => {
+	r.itineraries.forEach((it) => updateItinerary(it, from, to));
+	r.direct.forEach((it) => updateItinerary(it, from, to));
+	return r;
 };

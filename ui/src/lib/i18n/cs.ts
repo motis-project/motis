@@ -82,6 +82,8 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Pojezd musí být vrácen k počáteční stanice',
 	rentalStation: 'Stanice',
 	rentalGeofencingZone: 'Zóna',
+	requestFailed: 'Chyba žádosti',
+	networkError: 'Check your connection and reload the page.',
 	noResults: 'Žádné výsledky',
 	noItinerariesFound: 'Spojení nebylo nalezeno.',
 	advancedSearchOptions: 'Možnosti',
@@ -173,9 +175,7 @@ const translations: Translations = {
 	isochrones: {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
-		noData: 'Žádné data',
-		requestFailed: 'Chyba žádosti',
-		networkError: 'Check your connection and reload the page.'
+		noData: 'Žádné data'
 	},
 	alerts: {
 		validFrom: 'Platí od',

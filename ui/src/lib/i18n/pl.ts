@@ -82,6 +82,8 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Pojazd musi zostać zwrócony do stacji początkowej.',
 	rentalStation: 'Stacja',
 	rentalGeofencingZone: 'Strefa',
+	requestFailed: 'Błąd zapytania',
+	networkError: 'Check your connection and reload the page.',
 	noResults: 'Brak wyników',
 	noItinerariesFound: 'Nie znaleziono połączeń.',
 	advancedSearchOptions: 'Opcje',
@@ -173,9 +175,7 @@ const translations: Translations = {
 	isochrones: {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
-		noData: 'Brak danych',
-		requestFailed: 'Błąd zapytania',
-		networkError: 'Check your connection and reload the page.'
+		noData: 'Brak danych'
 	},
 	alerts: {
 		validFrom: 'Ważne od',

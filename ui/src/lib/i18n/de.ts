@@ -81,6 +81,8 @@ const translations: Translations = {
 		'Das Fahrzeug muss wieder an der Abfahrtsstation abgestellt werden.',
 	rentalStation: 'Station',
 	rentalGeofencingZone: 'Zone',
+	requestFailed: 'Anfrage fehlgeschlagen',
+	networkError: 'Prüfe deine Verbindung und lade die Seite erneut.',
 	noResults: 'Keine Ergebnisse',
 	noItinerariesFound: 'Keine Verbindungen gefunden.',
 	advancedSearchOptions: 'Optionen',
@@ -168,9 +170,7 @@ const translations: Translations = {
 	isochrones: {
 		title: 'Isochronen',
 		styling: 'Darstellung der Isochronen',
-		noData: 'Keine Daten',
-		requestFailed: 'Anfrage fehlgeschlagen',
-		networkError: 'Prüfe deine Verbindung und lade die Seite erneut.'
+		noData: 'Keine Daten'
 	},
 	alerts: {
 		validFrom: 'Gültig von',

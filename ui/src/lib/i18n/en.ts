@@ -80,6 +80,8 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'The vehicle must be returned to the departure station.',
 	rentalStation: 'Station',
 	rentalGeofencingZone: 'Zone',
+	requestFailed: 'Request failed',
+	networkError: 'Check your connection and reload the page.',
 	noResults: 'No results',
 	noItinerariesFound: 'No itineraries found.',
 	advancedSearchOptions: 'Options',
@@ -181,9 +183,7 @@ const translations: Translations = {
 	isochrones: {
 		title: 'Isochrones',
 		styling: 'Isochrones styling',
-		noData: 'No data',
-		requestFailed: 'Request failed',
-		networkError: 'Check your connection and reload the page.'
+		noData: 'No data'
 	},
 	alerts: {
 		validFrom: 'Valid from',

@@ -24,7 +24,6 @@
 		oneToAll,
 		plan,
 		type ElevationCosts,
-		type PlanResponse,
 		type Itinerary,
 		type Mode,
 		type PedestrianProfile,
@@ -68,7 +67,8 @@
 	import IsochronesInfo from '$lib/IsochronesInfo.svelte';
 	import type { IsochronesPos } from '$lib/map/IsochronesShared';
 	import IsochronesMask from '$lib/IsochronesMask.svelte';
-	import { createApiQuery } from '$lib/createApiQuery';
+	import { createApiQuery, createPagedApiQuery } from '$lib/createApiQuery';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import Rentals from '$lib/map/rentals/Rentals.svelte';
 	import Routes from '$lib/map/routes/Routes.svelte';
 	import {
@@ -764,7 +764,6 @@
 			: undefined
 	);
 
-	let searchDebounceTimer: ReturnType<typeof setTimeout>;
 	const searchDebounceMs = 400;
 	const toIsochronesPos = (data: Reachable, query: OneToAllData['query']) =>
 		data.all!.map(
@@ -783,8 +782,12 @@
 		{ debounceMs: searchDebounceMs, map: toIsochronesPos }
 	);
 	const isochronesData = $derived(isochronesRequest.data ?? []);
-	let baseResponse = $state<Promise<PlanResponse>>();
-	let routingResponses = $state<Array<Promise<PlanResponse>>>([]);
+	let planQuery = $state.raw<PlanData['query']>();
+	const routingRequest = createPagedApiQuery('plan', plan, () => planQuery, {
+		debounceMs: searchDebounceMs,
+		map: (data) => preprocessItinerary(data, from, to)
+	});
+	const queryClient = useQueryClient();
 	let stopNameFromResponse = $state<string>('');
 	let refreshingItinerary = $state(false);
 	let pageTitle = $derived(
@@ -844,10 +847,8 @@
 	};
 
 	const baseSearch = (baseQuery: PlanData) => {
-		const base = plan(baseQuery).then(preprocessItinerary(from, to));
 		const q = baseQuery.query;
-		baseResponse = base;
-		routingResponses = [base];
+		planQuery = q;
 		pushStateWithQueryString(
 			{
 				...q,
@@ -868,15 +869,8 @@
 
 	$effect(() => {
 		if (baseQuery && !sameQuery(baseQuery, lastPlanQuery) && activeTab == 'connections') {
-			const q = baseQuery;
-			const timeChanged = lastPlanQuery != undefined && lastPlanQuery.query.time != q.query.time;
-			lastPlanQuery = q;
-			clearTimeout(searchDebounceTimer);
-			if (timeChanged) {
-				searchDebounceTimer = setTimeout(() => baseSearch(q), searchDebounceMs);
-			} else {
-				baseSearch(q);
-			}
+			lastPlanQuery = baseQuery;
+			baseSearch(baseQuery);
 		}
 	});
 	$effect(() => {
@@ -899,15 +893,13 @@
 	});
 
 	if (browser) {
-		addEventListener('paste', (event: ClipboardEvent) => {
+		addEventListener('paste', async (event: ClipboardEvent) => {
 			const paste = event.clipboardData!.getData('text');
 			const json = JSON.parse(paste);
 			console.log('paste: ', json);
-			const response = new Promise<PlanResponse>((resolve, _) => {
-				resolve(json as PlanResponse);
-			});
-			baseResponse = response;
-			routingResponses = [response];
+			await queryClient.cancelQueries({ queryKey: ['plan'] });
+			planQuery = baseQuery?.query;
+			queryClient.setQueryData(['plan', planQuery], { pages: [json], pageParams: [undefined] });
 		});
 	}
 
@@ -1028,14 +1020,10 @@
 		if (!map || activeTab != 'connections' || !baseQuery) {
 			return;
 		}
-		Promise.all(routingResponses).then((responses) => {
-			if (map) {
-				let it = responses.flatMap((response) => response.itineraries);
-				if (it.length !== 0) {
-					flyToItineraries(it, map);
-				}
-			}
-		});
+		const itineraries = routingRequest.data?.pages.flatMap((page) => page.itineraries) ?? [];
+		if (itineraries.length !== 0) {
+			flyToItineraries(itineraries, map);
+		}
 	});
 	type CloseFn = () => void;
 </script>
@@ -1205,7 +1193,7 @@
 		</Tabs.Root>
 	</Control>
 
-	{#if activeTab == 'connections' && routingResponses.length !== 0 && !page.state.selectedItinerary}
+	{#if activeTab == 'connections' && (planQuery || routingRequest.data) && !page.state.selectedItinerary}
 		<Control class="min-h-0 md:flex md:flex-col md:mb-2} ">
 			<Card
 				class="scrollable w-[520px] h-full md:h-[70vh] {isSmallScreen.current
@@ -1213,32 +1201,28 @@
 					: ''} overflow-x-hidden bg-background rounded-lg mb-2"
 			>
 				<ItineraryList
-					{baseResponse}
-					{routingResponses}
+					request={routingRequest}
 					{baseQuery}
 					selectItinerary={(selectedItinerary) => {
 						onSelectItinerary(selectedItinerary);
 					}}
-					updateStartDest={preprocessItinerary(from, to)}
 				/>
 			</Card>
 		</Control>
 		{#if showMap && !page.state.selectedItinerary}
-			{#each routingResponses as r, rI (rI)}
-				{#await r then r}
-					{#each r.itineraries as it, i (i)}
-						<ItineraryGeoJson
-							itinerary={it}
-							id="{rI}-{i}"
-							selected={false}
-							selectItinerary={() => {
-								onSelectItinerary(it);
-							}}
-							{level}
-							{theme}
-						/>
-					{/each}
-				{/await}
+			{#each routingRequest.data?.pages as r, rI (rI)}
+				{#each r.itineraries as it, i (i)}
+					<ItineraryGeoJson
+						itinerary={it}
+						id="{rI}-{i}"
+						selected={false}
+						selectItinerary={() => {
+							onSelectItinerary(it);
+						}}
+						{level}
+						{theme}
+					/>
+				{/each}
 			{/each}
 		{/if}
 	{/if}
