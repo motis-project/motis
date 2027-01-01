@@ -420,9 +420,8 @@ void import(config const& c,
 
         auto assistance = std::unique_ptr<nl::assistance_times>{};
         if (t.assistance_times_.has_value()) {
-          auto const f =
-              cista::mmap{t.assistance_times_->generic_string().c_str(),
-                          cista::mmap::protection::READ};
+          auto const f = cista::mmap{t.assistance_times_->c_str(),
+                                     cista::mmap::protection::READ};
           assistance = std::make_unique<nl::assistance_times>(
               nl::read_assistance(f.view()));
         }
@@ -611,12 +610,11 @@ void import(config const& c,
           if (c.tiles_->coastline_.has_value()) {
             progress_tracker->status("Load Coastlines").out_bounds(0, 20);
             ::tiles::load_coastlines(db_handle, pool.acquire(),
-                                     c.tiles_->coastline_->generic_string());
+                                     *c.tiles_->coastline_);
           }
 
           progress_tracker->status("Load Features").out_bounds(20, 70);
-          ::tiles::load_osm(db_handle, pool, c.osm_->generic_string(),
-                            c.tiles_->profile_.generic_string(),
+          ::tiles::load_osm(db_handle, pool, *c.osm_, c.tiles_->profile_,
                             dir.generic_string(), c.tiles_->flush_threshold_);
 
           // merge_shards writes every tile optimally packed (quad tree

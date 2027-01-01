@@ -153,7 +153,7 @@ target_link_libraries(motislib
     boost-json
     motis-api
     itinerary-id-proto
-    reflectcpp
+    glaze::glaze
     web-server
     tiles
     tiles-import-library

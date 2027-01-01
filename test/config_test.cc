@@ -42,7 +42,7 @@ tiles:
   db_size: 274877906944
   flush_threshold: 100000
 timetable:
-  first_day: 2024-10-02
+  first_day: '2024-10-02'
   num_days: 2
   railviz: true
   with_shapes: true
@@ -58,8 +58,8 @@ timetable:
   extend_missing_footpaths: false
   max_footpath_length: 15
   default_transfer_time: 2
-  max_matching_distance: 25.000000
-  preprocess_max_matching_distance: 250.000000
+  max_matching_distance: 25
+  preprocess_max_matching_distance: 250
   datasets:
     de:
       path: delfi.gtfs.zip
@@ -74,7 +74,7 @@ timetable:
         COACH: false
         LONGDISTANCE: true
       rt:
-        - url: https://stc.traines.eu/mirror/german-delfi-gtfs-rt/latest.gtfs-rt.pbf
+        - url: 'https://stc.traines.eu/mirror/german-delfi-gtfs-rt/latest.gtfs-rt.pbf'
           headers:
             Authorization: test
           protocol: gtfsrt
@@ -91,9 +91,9 @@ timetable:
         ODM: false
         RIDESHARING: false
       rt:
-        - url: https://gtfs.ovapi.nl/nl/trainUpdates.pb
+        - url: 'https://gtfs.ovapi.nl/nl/trainUpdates.pb'
           protocol: gtfsrt
-        - url: https://gtfs.ovapi.nl/nl/tripUpdates.pb
+        - url: 'https://gtfs.ovapi.nl/nl/tripUpdates.pb'
           protocol: gtfsrt
   assistance_times: assistance.csv
 elevators: false
@@ -104,7 +104,7 @@ limits:
   gtfsrt_expose_max_trip_updates: 100
   levels_max_box_diagonal_meters: 20000
   map_max_results: 20000
-  max_max_matching_distance: 250.000000
+  max_max_matching_distance: 250
   onetoall_max_results: 65535
   onetoall_max_travel_minutes: 90
   onetomany_max_many: 128
@@ -125,7 +125,7 @@ reverse_geocoding: false
 )",
                         std::thread::hardware_concurrency()),
             (std::stringstream{} << "\n"
-                                 << c << "\n")
+                                 << c)
                 .str());
 
   EXPECT_EQ(c, config::read(R"(
@@ -251,5 +251,109 @@ limits:
   EXPECT_ANY_THROW(config::read(R"(
 limits:
   gpu_timeout_ms: 0
+)"s));
+}
+
+// Options with enum, bool-or-struct and text-or-map types, written by hand in
+// the config file.
+TEST(motis, config_enums_and_variants) {
+  auto const c = config::read(R"(
+osm: europe-latest.osm.pbf
+osr_footpath: true
+timetable:
+  datasets:
+    x:
+      path: x.zip
+      clasz_reservation_not_required:
+        COACH: true
+      rt:
+        - url: http://localhost/siri
+          protocol: siri_json
+  route_shapes:
+    mode: missing
+gbfs:
+  feeds:
+    a:
+      url: http://localhost/a
+      name: 5 Minuten
+      ignore_geofencing: true
+      oauth:
+        token_url: http://localhost/token
+        client_id: id
+        client_secret: secret
+        auth_method: client_secret_post
+    b:
+      url: http://localhost/b
+      name:
+        x: true if free
+      ignore_geofencing:
+        x: true
+elevators:
+  feeds:
+    e:
+      url: http://localhost/e
+street_routing:
+  elevation_data_dir: srtm/
+)"s);
+
+  // enums are read by name
+  auto const& d = c.timetable_->datasets_.at("x");
+  EXPECT_EQ(config::timetable::dataset::rt::protocol::siri_json,
+            d.rt_->at(0).protocol_);
+  EXPECT_EQ(config::timetable::route_shapes::mode::missing,
+            c.timetable_->route_shapes_->mode_);
+  auto const& a = c.gbfs_->feeds_.at("a");
+  EXPECT_EQ(config::gbfs::oauth_settings::auth_method::client_secret_post,
+            a.oauth_->auth_method_);
+
+  // a given map replaces the default map (AIR, COACH, NIGHT, ... = false)
+  EXPECT_EQ((std::map<std::string, bool>{{"COACH", true}}),
+            d.clasz_reservation_not_required_);
+
+  // text or map, bool or map: text starting with a number or bool stays text
+  auto const& b = c.gbfs_->feeds_.at("b");
+  using names_t = std::map<std::string, std::string>;
+  EXPECT_EQ("5 Minuten", std::get<std::string>(*a.name_));
+  EXPECT_EQ((names_t{{"x", "true if free"}}), std::get<names_t>(*b.name_));
+  EXPECT_TRUE(std::get<bool>(*a.ignore_geofencing_));
+  EXPECT_EQ((std::map<std::string, bool>{{"x", true}}),
+            (std::get<std::map<std::string, bool>>(*b.ignore_geofencing_)));
+
+  // bool or struct: both given as struct
+  EXPECT_EQ("http://localhost/e", c.get_elevators().feeds_.at("e").url_);
+  EXPECT_EQ("srtm/", c.get_street_routing()->elevation_data_dir_);
+
+  // writing and reading the config again gives the same config
+  EXPECT_EQ(c, config::read((std::stringstream{} << c).str()));
+}
+
+// A UTF-8 byte order mark at the start of the file (written by some Windows
+// editors) is not part of the first option: osm has to be set.
+TEST(motis, config_byte_order_mark) {
+  EXPECT_EQ("europe-latest.osm.pbf",
+            config::read("\xEF\xBB\xBFosm: europe-latest.osm.pbf\n"s).osm_);
+}
+
+// The whole config in flow style, two datasets: the given classes replace the
+// default classes of dataset a, dataset b (after the nested maps) is read, too.
+TEST(motis, config_flow_style) {
+  auto const c = config::read(
+      R"({timetable: {datasets: {a: {path: a.zip, clasz_reservation_not_required: {COACH: true}}, b: {path: b.zip}}}})"s);
+  auto const& datasets = c.timetable_->datasets_;
+  ASSERT_EQ(2U, datasets.size());
+  EXPECT_EQ((std::map<std::string, bool>{{"COACH", true}}),
+            datasets.at("a").clasz_reservation_not_required_);
+  EXPECT_EQ("b.zip", datasets.at("b").path_);
+}
+
+// Unknown options are ignored, values of the wrong type are an error.
+TEST(motis, config_invalid) {
+  EXPECT_NO_THROW(config::read(R"(
+osm: europe-latest.osm.pbf
+unknown_option: 1
+)"s));
+  EXPECT_ANY_THROW(config::read(R"(
+timetable:
+  num_days: abc
 )"s));
 }

@@ -58,12 +58,12 @@ struct config {
 
   std::optional<std::string> user_agent_{};
 
-  std::optional<std::filesystem::path> osm_{};
+  std::optional<std::string> osm_{};
 
   struct tiles {
     bool operator==(tiles const&) const = default;
-    std::filesystem::path profile_;
-    std::optional<std::filesystem::path> coastline_{};
+    std::string profile_;
+    std::optional<std::string> coastline_{};
     std::size_t db_size_{sizeof(void*) >= 8
                              ? 256ULL * 1024ULL * 1024ULL * 1024ULL
                              : 256U * 1024U * 1024U};
@@ -107,7 +107,7 @@ struct config {
 
     struct shapes_debug {
       bool operator==(shapes_debug const&) const = default;
-      std::filesystem::path path_;
+      std::string path_;
       std::optional<std::vector<std::string>> trips_{};
       std::optional<std::vector<std::string>> route_ids_{};
       std::optional<std::vector<unsigned>> route_indices_{};
@@ -154,7 +154,7 @@ struct config {
     double preprocess_max_matching_distance_{250.0};
     std::optional<std::string> default_timezone_{};
     std::map<std::string, dataset> datasets_{};
-    std::optional<std::filesystem::path> assistance_times_{};
+    std::optional<std::string> assistance_times_{};
     std::optional<route_shapes> route_shapes_{};
   };
   timetable const& get_timetable() const;
@@ -256,18 +256,18 @@ struct config {
 
   unsigned n_threads() const;
 
-  std::optional<elevators> const& get_elevators() const;
+  elevators const& get_elevators() const;
 
-  std::variant<bool, std::optional<elevators>> elevators_{false};
+  std::variant<bool, elevators> elevators_{false};
 
   struct street_routing {
     bool operator==(street_routing const&) const = default;
-    std::optional<std::filesystem::path> elevation_data_dir_;
+    std::optional<std::string> elevation_data_dir_;
   };
 
   std::optional<street_routing> get_street_routing() const;
 
-  std::variant<bool, std::optional<street_routing>> street_routing_{false};
+  std::variant<bool, street_routing> street_routing_{false};
 
   struct limits {
     bool operator==(limits const&) const = default;

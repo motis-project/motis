@@ -247,7 +247,7 @@ data::data(std::filesystem::path p, config const& c)
 
       auto osm_mappings = std::vector<std::string>{};
       auto init_bodies = std::vector<std::string>{};
-      for (auto const& [name, feed] : c.get_elevators()->feeds_) {
+      for (auto const& [name, feed] : c.get_elevators().feeds_) {
         if (feed.osm_mapping_.has_value()) {
           osm_mappings.emplace_back(read_inline_or_file(*feed.osm_mapping_));
         }

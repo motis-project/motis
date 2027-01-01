@@ -248,7 +248,8 @@ route_shape_result route_shape(
         for (auto const& tag : tags) {
           fn += fmt::format("_{}", tag);
         }
-        auto out_path = debug->path_ / fmt::format("{}.json.gz", fn);
+        auto out_path =
+            std::filesystem::path{debug->path_} / fmt::format("{}.json.gz", fn);
         osr::write_map_match_debug(get_debug_json(), out_path);
       }
     };

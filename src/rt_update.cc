@@ -53,7 +53,7 @@ asio::awaitable<ptr<elevators>> update_elevators(config const& c,
   utl::verify(c.has_elevators() && c.timetable_,
               "elevator update requires settings for timetable + elevators");
   auto feed_bodies = std::vector<std::string>{};
-  for (auto const& [name, feed] : c.get_elevators()->feeds_) {
+  for (auto const& [name, feed] : c.get_elevators().feeds_) {
     if (!feed.url_.has_value()) {
       feed_bodies.emplace_back(read_inline_or_file(*feed.init_));
     } else {
@@ -400,7 +400,7 @@ awaitable<void> update_rt(config const& c,
   }
 
   auto elevators = std::unique_ptr<motis::elevators>{};
-  if (c.has_elevators() && utl::any_of(c.get_elevators()->feeds_, [](auto&& f) {
+  if (c.has_elevators() && utl::any_of(c.get_elevators().feeds_, [](auto&& f) {
         return f.second.url_.has_value();
       })) {
     try {
