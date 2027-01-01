@@ -787,13 +787,6 @@
 		{ debounceMs: searchDebounceMs, map: toIsochronesPos }
 	);
 	const isochronesData = $derived(isochronesRequest.data ?? []);
-	const isochronesErrorStatus = $derived.by(() => {
-		const error = isochronesRequest.error;
-		return error && 'status' in error && typeof error.status === 'number'
-			? error.status
-			: undefined;
-	});
-	const isochronesPending = $derived(isochronesRequest.isFetching);
 	let baseResponse = $state<Promise<PlanResponse>>();
 	let routingResponses = $state<Array<Promise<PlanResponse>>>([]);
 	let stopNameFromResponse = $state<string>('');
@@ -1343,17 +1336,8 @@
 		</Control>
 	{/if}
 
-	{#if activeTab == 'isochrones' && one.match && (isochronesPending || isochronesRequest.isError || isochronesData.length === 0)}
-		<Control class="min-h-0 md:mb-2">
-			<Card class="w-[520px] overflow-y-auto overflow-x-hidden bg-background rounded-lg">
-				<IsochronesInfo
-					pending={isochronesPending}
-					empty={isochronesData.length === 0}
-					errorMessage={isochronesRequest.error?.message}
-					errorStatus={isochronesErrorStatus}
-				/>
-			</Card>
-		</Control>
+	{#if activeTab == 'isochrones' && one.match}
+		<IsochronesInfo request={isochronesRequest} />
 	{/if}
 {/snippet}
 {#await initialRequest catch initialError}

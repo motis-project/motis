@@ -3,10 +3,10 @@ import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 
 export class ApiError extends Error {
 	constructor(
-		message: string | undefined,
+		readonly serverMessage: string | undefined,
 		readonly status: number | undefined
 	) {
-		super(message);
+		super(serverMessage);
 	}
 }
 
@@ -41,10 +41,10 @@ const createFetcher = <Q, T, R>(call: ApiCall<Q, T>, options: Options<Q, T, R>) 
 			}
 		}
 		const { data, error, response } = await call({ query, signal });
-		if (error || !data) {
-			throw new ApiError(error?.error ?? 'Missing response data', response?.status);
+		if (error) {
+			throw new ApiError(error.error, response?.status);
 		}
-		return options.map(data, query);
+		return options.map(data!, query);
 	};
 };
 
