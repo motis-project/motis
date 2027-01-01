@@ -121,10 +121,12 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
       .transfer_time_settings_ = get_transfer_time_settings(tt_, query),
   };
 
-  auto const state =
-      query.arriveBy_
-          ? n::routing::one_to_all<n::direction::kBackward>(tt_, rtt, q)
-          : n::routing::one_to_all<n::direction::kForward>(tt_, rtt, q);
+  auto state = n::routing::raptor_state{};
+  if (query.arriveBy_) {
+    n::routing::one_to_all<n::direction::kBackward>(tt_, rtt, state, q);
+  } else {
+    n::routing::one_to_all<n::direction::kForward>(tt_, rtt, state, q);
+  }
 
   auto reachable = nigiri::bitvec{tt_.n_locations()};
   for (auto i = 0U; i != tt_.n_locations(); ++i) {

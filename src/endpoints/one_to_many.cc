@@ -158,10 +158,12 @@ std::vector<api::ParetoSet> transit_durations(
 
   // Compute and update durations using transits
 
-  auto const state =
-      arrive_by
-          ? n::routing::one_to_all<n::direction::kBackward>(ep.tt_, nullptr, q)
-          : n::routing::one_to_all<n::direction::kForward>(ep.tt_, nullptr, q);
+  auto state = n::routing::raptor_state{};
+  if (arrive_by) {
+    n::routing::one_to_all<n::direction::kBackward>(ep.tt_, nullptr, state, q);
+  } else {
+    n::routing::one_to_all<n::direction::kForward>(ep.tt_, nullptr, state, q);
+  }
 
   auto reachable = n::bitvec{ep.tt_.n_locations()};
   for (auto i = 0U; i != ep.tt_.n_locations(); ++i) {
