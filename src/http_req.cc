@@ -4,6 +4,7 @@
 #include "boost/asio/cancel_after.hpp"
 #include "boost/asio/co_spawn.hpp"
 #include "boost/asio/io_context.hpp"
+#include "boost/asio/redirect_error.hpp"
 #include "boost/asio/ssl.hpp"
 #include "boost/asio/use_awaitable.hpp"
 #include "boost/beast/core.hpp"
@@ -25,6 +26,31 @@ namespace beast = boost::beast;
 namespace http = beast::http;
 namespace asio = boost::asio;
 namespace ssl = asio::ssl;
+
+constexpr auto const kConnectFallbackTimeout = std::chrono::seconds{1};
+
+asio::awaitable<void> tcp_connect(
+    beast::tcp_stream& stream,
+    asio::ip::tcp::resolver::results_type const& results,
+    std::chrono::seconds const timeout) {
+  auto const deadline = std::chrono::steady_clock::now() + timeout;
+  auto ec = boost::system::error_code{asio::error::not_found};
+  for (auto it = results.begin(); it != results.end(); ++it) {
+    stream.close();
+    if (std::next(it) == results.end()) {
+      stream.expires_at(deadline);
+    } else {
+      stream.expires_after(kConnectFallbackTimeout);
+    }
+    co_await stream.async_connect(
+        it->endpoint(), asio::redirect_error(asio::use_awaitable, ec));
+    if (!ec) {
+      stream.expires_at(deadline);
+      co_return;
+    }
+  }
+  throw boost::system::system_error{ec};
+}
 
 template <typename Stream>
 asio::awaitable<http_response> req(
@@ -49,9 +75,7 @@ asio::awaitable<http_response> req_no_tls(
   auto const results = co_await resolver.async_resolve(
       host, port, asio::cancel_after(timeout, asio::use_awaitable));
 
-  stream.expires_after(timeout);
-
-  co_await stream.async_connect(results);
+  co_await tcp_connect(stream, results, timeout);
   co_return co_await req(std::move(stream), url, headers, body);
 }
 
@@ -78,9 +102,7 @@ asio::awaitable<http_response> req_tls(
       proxy ? proxy->host_ : target_host, proxy ? proxy->port_ : target_port,
       asio::cancel_after(timeout, asio::use_awaitable));
 
-  stream.next_layer().expires_after(timeout);
-
-  co_await beast::get_lowest_layer(stream).async_connect(results);
+  co_await tcp_connect(stream.next_layer(), results, timeout);
 
   if (proxy && proxy->use_connect_) {
     co_await http_CONNECT(stream, url, proxy);
