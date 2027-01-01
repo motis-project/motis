@@ -29,7 +29,9 @@
 		type Mode,
 		type PedestrianProfile,
 		type Place,
+		type OneToAllData,
 		type PlanData,
+		type Reachable,
 		type ReachablePlace,
 		type RentalFormFactor,
 		type ServerConfig,
@@ -763,9 +765,7 @@
 
 	let searchDebounceTimer: ReturnType<typeof setTimeout>;
 	const searchDebounceMs = 400;
-	type IsochronesApiQuery = Parameters<typeof oneToAll>[0]['query'];
-	type IsochronesApiData = NonNullable<Awaited<ReturnType<typeof oneToAll>>['data']>;
-	const toIsochronesPos = (data: IsochronesApiData, query: IsochronesApiQuery) =>
+	const toIsochronesPos = (data: Reachable, query: OneToAllData['query']) =>
 		data.all!.map(
 			(place: ReachablePlace) =>
 				({
@@ -777,13 +777,10 @@
 					name: place.place?.name
 				}) as IsochronesPos
 		);
-	const isochronesRequest = createApiQuery<IsochronesApiQuery, IsochronesApiData, IsochronesPos[]>(
+	const isochronesRequest = createApiQuery(
 		'oneToAll',
-		(options) => oneToAll(options),
-		() =>
-			activeTab == 'isochrones' && !isochronesAdvancedOptionsOpen
-				? isochronesQuery?.query
-				: undefined,
+		oneToAll,
+		() => (activeTab == 'isochrones' ? isochronesQuery?.query : undefined),
 		{ debounceMs: searchDebounceMs, map: toIsochronesPos }
 	);
 	const isochronesData = $derived(isochronesRequest.data ?? []);
