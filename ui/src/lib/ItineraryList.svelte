@@ -10,7 +10,7 @@
 	import Time from '$lib/Time.svelte';
 	import DaySeparator from '$lib/DaySeparator.svelte';
 	import { isRealtime } from '$lib/utils';
-	import { LoaderCircle } from '@lucide/svelte';
+	import Spinner from '$lib/Spinner.svelte';
 	import { t } from '$lib/i18n/translation';
 	import { formatSums, hasLegsWithoutFares, hasUnpricedFareLegs } from '$lib/fares';
 	import DirectConnection from '$lib/DirectConnection.svelte';
@@ -55,15 +55,9 @@
 	</div>
 {/snippet}
 
-{#snippet spinner()}
-	<div class="flex items-center justify-center w-full">
-		<LoaderCircle class="animate-spin w-12 h-12 m-20" />
-	</div>
-{/snippet}
-
 {#snippet pageButton(label: string, isLoading: boolean, isError: boolean, load: () => void)}
 	{#if isLoading}
-		{@render spinner()}
+		<Spinner class="m-20" />
 	{:else}
 		{#if isError && request.error}
 			<ApiErrorMessage error={request.error} />
@@ -83,7 +77,7 @@
 {/snippet}
 
 {#if request.isLoading}
-	{@render spinner()}
+	<Spinner class="m-20" />
 {:else if request.error && (request.isLoadingError || request.isRefetchError)}
 	<ApiErrorMessage error={request.error} />
 {/if}

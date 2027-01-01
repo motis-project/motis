@@ -5,8 +5,9 @@
 		stoptimes,
 		type StoptimesResponse
 	} from '@motis-project/motis-client';
-	import { LoaderCircle, ArrowRight, CircleX } from '@lucide/svelte';
+	import { ArrowRight, CircleX } from '@lucide/svelte';
 	import ErrorMessage from '$lib/ErrorMessage.svelte';
+	import Spinner from '$lib/Spinner.svelte';
 	import Time from '$lib/Time.svelte';
 	import DaySeparator from '$lib/DaySeparator.svelte';
 	import { PagedEntries } from '$lib/PagedEntries.svelte';
@@ -87,12 +88,7 @@
 
 {#each responses as r, rI (rI)}
 	{#await r}
-		<div class="flex items-center justify-center">
-			<LoaderCircle
-				class="animate-spin w-20 h-20 my-60
-				"
-			/>
-		</div>
+		<Spinner class="w-20 h-20 my-60" />
 	{:then r}
 		{#if rI === 0 && r.previousPageCursor.length}
 			<div class="col-span-full flex justify-center items-center border-b pb-4">
