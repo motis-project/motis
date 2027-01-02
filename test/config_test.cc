@@ -407,6 +407,7 @@ TEST(motis, config_raptor_states) {
   EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_mc: 3}\n"));
   EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_mc: 0}\n"));
   EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_via: 3}\n"));
+  EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_via: 0}\n"));
 }
 
 // Number of raptor states per GPU and how many of them can run multi-criteria

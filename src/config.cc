@@ -1,5 +1,6 @@
 #include "motis/config.h"
 
+#include <algorithm>
 #include <iostream>
 
 #include "boost/url.hpp"
@@ -184,27 +185,22 @@ void config::verify() const {
   utl::verify(!gbfs_ || gbfs_->cache_size_ >= 1U,
               "gbfs.cache_size must be >= 1");
   auto const states = get_states();
-  utl::verify(!states.geocoding_ || geocoding_,
-              "states.geocoding requires feature GEOCODING");
-  utl::verify(states.geocoding_.value_or(1U) >= 1U,
-              "states.geocoding must be >= 1");
+  utl::verify(!states.geocoding_ || (geocoding_ && *states.geocoding_ >= 1U),
+              "states.geocoding must be >= 1 and requires feature GEOCODING");
   utl::verify(
-      (!states.raptor_ && !states.raptor_mc_ && !states.raptor_via_) ||
-          timetable_,
-      "states.raptor, raptor_mc and raptor_via require feature TIMETABLE");
+      timetable_ || states == config::states{.geocoding_ = states.geocoding_},
+      "states.raptor, raptor_mc, raptor_via and gpus require feature "
+      "TIMETABLE");
   auto const raptor = get_raptor_states();
-  utl::verify(raptor.total_ >= 1U, "states.raptor must be >= 1");
-  utl::verify(raptor.mc_ >= 1U && raptor.mc_ <= raptor.total_,
-              "states.raptor_mc must be >= 1 and <= raptor");
-  utl::verify(raptor.via_ >= 1U && raptor.via_ <= raptor.total_,
-              "states.raptor_via must be >= 1 and <= raptor");
-  utl::verify(!states.gpus_ || timetable_,
-              "states.gpus requires feature TIMETABLE");
+  utl::verify(std::min(raptor.mc_, raptor.via_) >= 1U &&
+                  std::max(raptor.mc_, raptor.via_) <= raptor.total_,
+              "states.raptor must be >= 1, raptor_mc and raptor_via between 1 "
+              "and raptor");
   auto const gpus = get_gpus();
   utl::verify(!gpus.empty(), "states.gpus must not be empty");
   for (auto const& g : gpus) {
-    utl::verify(g.total_ >= 1U, "states.gpus: raptor must be >= 1");
-    utl::verify(g.mc_ <= g.total_, "states.gpus: raptor_mc must be <= raptor");
+    utl::verify(g.total_ >= 1U && g.mc_ <= g.total_,
+                "states.gpus: raptor must be >= 1 and raptor_mc <= raptor");
   }
 
   if (timetable_) {
