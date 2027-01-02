@@ -17,6 +17,7 @@ struct ways;
 struct platforms;
 struct lookup;
 struct elevation_storage;
+struct blocked_roads;
 
 }  // namespace osr
 

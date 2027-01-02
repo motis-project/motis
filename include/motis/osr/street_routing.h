@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "osr/location.h"
+#include "osr/routing/blocked.h"
 #include "osr/routing/profile.h"
 #include "osr/routing/route.h"
 
@@ -82,6 +83,7 @@ api::Itinerary street_routing(
     unsigned api_version,
     bool detailed_leg = true,
     std::chrono::seconds max = std::chrono::seconds{3600},
-    precomputed_route const& precomputed = {});
+    precomputed_route const& precomputed = {},
+    osr::blocked_roads const* blocked_roads = nullptr);
 
 }  // namespace motis

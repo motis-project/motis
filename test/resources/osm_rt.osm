@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="motis-test">
+  <node id="101" lat="50.0000000" lon="8.0000000" version="1"/>
+  <node id="102" lat="50.0030000" lon="8.0000000" version="1"/>
+  <node id="103" lat="50.0015000" lon="8.0060000" version="1"/>
+  <node id="110" lat="49.9000000" lon="7.9000000" version="1"/>
+  <node id="111" lat="49.9000000" lon="8.1000000" version="1"/>
+  <node id="112" lat="50.1000000" lon="8.1000000" version="1"/>
+  <node id="113" lat="50.1000000" lon="7.9000000" version="1"/>
+  <node id="201" lat="50.0000000" lon="0.0000000" version="1"/>
+  <node id="202" lat="50.0030000" lon="0.0000000" version="1"/>
+  <node id="203" lat="50.0015000" lon="0.0060000" version="1"/>
+  <node id="210" lat="49.9000000" lon="-0.1000000" version="1"/>
+  <node id="211" lat="49.9000000" lon="0.1000000" version="1"/>
+  <node id="212" lat="50.1000000" lon="0.1000000" version="1"/>
+  <node id="213" lat="50.1000000" lon="-0.1000000" version="1"/>
+  <node id="301" lat="50.0000000" lon="20.0000000" version="1"/>
+  <node id="302" lat="50.0030000" lon="20.0000000" version="1"/>
+  <node id="303" lat="50.0015000" lon="20.0060000" version="1"/>
+
+  <way id="101" version="1">
+    <nd ref="101"/>
+    <nd ref="102"/>
+    <tag k="highway" v="residential"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="102" version="1">
+    <nd ref="102"/>
+    <nd ref="103"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="103" version="1">
+    <nd ref="103"/>
+    <nd ref="101"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="110" version="1">
+    <nd ref="110"/>
+    <nd ref="111"/>
+    <nd ref="112"/>
+    <nd ref="113"/>
+    <nd ref="110"/>
+  </way>
+  <way id="201" version="1">
+    <nd ref="201"/>
+    <nd ref="202"/>
+    <tag k="highway" v="residential"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="202" version="1">
+    <nd ref="202"/>
+    <nd ref="203"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="203" version="1">
+    <nd ref="203"/>
+    <nd ref="201"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="210" version="1">
+    <nd ref="210"/>
+    <nd ref="211"/>
+    <nd ref="212"/>
+    <nd ref="213"/>
+    <nd ref="210"/>
+  </way>
+  <way id="301" version="1">
+    <nd ref="301"/>
+    <nd ref="302"/>
+    <tag k="highway" v="residential"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="302" version="1">
+    <nd ref="302"/>
+    <nd ref="303"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="303" version="1">
+    <nd ref="303"/>
+    <nd ref="301"/>
+    <tag k="highway" v="residential"/>
+  </way>
+
+  <relation id="100" version="1">
+    <member type="way" ref="110" role="outer"/>
+    <tag k="type" v="boundary"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="admin_level" v="2"/>
+    <tag k="timezone" v="Europe/Berlin"/>
+  </relation>
+  <relation id="200" version="1">
+    <member type="way" ref="210" role="outer"/>
+    <tag k="type" v="boundary"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="admin_level" v="2"/>
+    <tag k="timezone" v="Europe/London"/>
+  </relation>
+</osm>

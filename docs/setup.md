@@ -120,6 +120,13 @@ gbfs:
         other-header: other-value
 street_routing:                   # enable street routing (default = false; Using boolean values true/false is supported for backward compatibility)
   elevation_data_dir: srtm/       # folder which contains elevation data, e.g. SRTMGL1 data tiles in HGT format
+  osm_rt:                         # OSM-RT feeds (https://github.com/Mobidrom/osm-rt) with road closures (`motor_vehicle=no` and `motor_vehicle:conditional=no @ ...`) for direct routes by car
+    example-feed:
+      url: https://example.org/osm-rt.pbf
+      headers:
+        authorization: MY_OTHER_API_KEY
+  osm_rt_update_interval: 60      # seconds between two updates of the OSM-RT feeds
+  osm_rt_http_timeout: 30         # timeout in seconds for the download of an OSM-RT feed
 limits:
   geocode_max_suggestions: 512    # maximum requestable results for /geocode
   gpu_timeout_ms: 2000            # maximum time a search may occupy a GPU

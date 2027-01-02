@@ -254,6 +254,32 @@ limits:
 )"s));
 }
 
+TEST(motis, config_osm_rt) {
+  auto const c = config::read(R"(
+osm: europe-latest.osm.pbf
+street_routing:
+  osm_rt:
+    nrw:
+      url: http://localhost/osm-rt
+      headers:
+        authorization: key
+)"s);
+  EXPECT_TRUE(c.has_osm_rt_feeds());
+  auto const sr = c.get_street_routing();
+  auto const& feed = sr->osm_rt_.at("nrw");
+  EXPECT_EQ("http://localhost/osm-rt", feed.url_);
+  EXPECT_EQ("key", feed.headers_->at("authorization"));
+  EXPECT_EQ(60U, sr->osm_rt_update_interval_);
+  EXPECT_EQ(30U, sr->osm_rt_http_timeout_);
+  EXPECT_EQ(c, config::read((std::stringstream{} << c).str()));
+
+  EXPECT_FALSE(config::read(R"(
+osm: europe-latest.osm.pbf
+street_routing: true
+)"s)
+                   .has_osm_rt_feeds());
+}
+
 // Options with enum, bool-or-struct and text-or-map types, written by hand in
 // the config file.
 TEST(motis, config_enums_and_variants) {

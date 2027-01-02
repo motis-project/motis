@@ -646,6 +646,7 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
     blocked.reset(new osr::bitvec<osr::node_idx_t>{w_->n_nodes()});
   }
 
+  auto const osm_rt = std::atomic_load(&osm_rt_);
   auto fastest_direct = kInfinityDuration;
   auto cache = street_routing_cache_t{};
   auto itineraries = std::vector<api::Itinerary>{};
@@ -665,11 +666,12 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
     if (out_of_reach(out.get_profile())) {
       return false;
     }
-    auto itinerary = street_routing(
-        *w_, *l_, e, elevations_, lang, from, to, out,
-        arrive_by ? std::nullopt : std::optional{time},
-        arrive_by ? std::optional{time} : std::nullopt, max_matching_distance,
-        osr_params, cache, *blocked, api_version, detailed_legs, max);
+    auto itinerary =
+        street_routing(*w_, *l_, e, elevations_, lang, from, to, out,
+                       arrive_by ? std::nullopt : std::optional{time},
+                       arrive_by ? std::optional{time} : std::nullopt,
+                       max_matching_distance, osr_params, cache, *blocked,
+                       api_version, detailed_legs, max, {}, osm_rt.get());
     if (itinerary.legs_.empty() ||
         (out.get_mode() == api::ModeEnum::FLEX &&
          utl::none_of(itinerary.legs_, [](api::Leg const& l) {
@@ -1413,7 +1415,8 @@ api::plan_response routing_post::operator()(
                          .tz_ = tz_,
                          .odm_bounds_ = odm_bounds_,
                          .ride_sharing_bounds_ = ride_sharing_bounds_,
-                         .metrics_ = metrics_
+                         .metrics_ = metrics_,
+                         .osm_rt_ = osm_rt_
 #if defined(NIGIRI_CUDA)
                          ,
                          .gpu_pool_ = gpu_pool_

@@ -61,6 +61,7 @@ std::optional<nigiri::duration_t> fastest_direct_bound(
 
 struct routing {
   static inline bool use_gpu_cpu_comparison_{false};  // for tests
+  static inline std::shared_ptr<osr::blocked_roads> const no_osm_rt_{};
 
   api::plan_response operator()(boost::urls::url_view const&) const;
 
@@ -143,6 +144,7 @@ struct routing {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
+  std::shared_ptr<osr::blocked_roads> const& osm_rt_{no_osm_rt_};
 #if defined(NIGIRI_CUDA)
   gpu_search_pool* gpu_pool_{nullptr};
 #endif
@@ -165,6 +167,7 @@ struct routing_post {
   std::shared_ptr<rt> const& rt_;
   nigiri::shapes_storage const* shapes_;
   std::shared_ptr<gbfs::gbfs_data> const& gbfs_;
+  std::shared_ptr<osr::blocked_roads> const& osm_rt_;
   adr_ext const* ae_;
   tz_map_t const* tz_;
   odm::bounds const* odm_bounds_;

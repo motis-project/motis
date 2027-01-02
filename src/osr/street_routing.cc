@@ -153,7 +153,8 @@ api::Itinerary street_routing(osr::ways const& w,
                               unsigned const api_version,
                               bool const detailed_leg,
                               std::chrono::seconds const max,
-                              precomputed_route const& precomputed) {
+                              precomputed_route const& precomputed,
+                              osr::blocked_roads const* blocked_roads) {
   utl::verify(start_time.has_value() || end_time.has_value(),
               "either start_time or end_time must be set");
   auto const bound_time =
@@ -192,12 +193,19 @@ api::Itinerary street_routing(osr::ways const& w,
       }
     }};
     auto const profile = out.get_profile();
+    auto roads = std::optional<osr::active_blocked_roads>{};
+    if (blocked_roads != nullptr && osr::uses_motor_vehicle(profile)) {
+      roads.emplace(*blocked_roads, osr_start_time, osr_dir, max);
+    }
     return osr::route(
         to_profile_parameters(
             profile, osr_params,
             [&](geo::latlng const& pos) { return out.allows_return_at(pos); }),
-        w, l, profile, from, to, max, osr_dir, max_matching_distance,
-        s ? &set_blocked(s->first, s->second, blocked_mem) : nullptr,
+        w, l, profile, osr_dir == osr::direction::kForward ? from : to,
+        osr_dir == osr::direction::kForward ? to : from, max, osr_dir,
+        max_matching_distance,
+        {s ? &set_blocked(s->first, s->second, blocked_mem) : nullptr,
+         roads.has_value() ? &*roads : nullptr},
         out.get_sharing_data(), elevations, osr::routing_algorithm::kAStarBi,
         osr_start_time);
   });

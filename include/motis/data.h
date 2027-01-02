@@ -104,8 +104,8 @@ struct data {
     return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, w_,
                     pl_, l_, elevations_, tt_, tags_, elevator_nodes_,
                     elevator_id_to_nodes_, shapes_, railviz_static_, matches_,
-                    way_matches_, rt_, gbfs_, odm_bounds_, ride_sharing_bounds_,
-                    flex_areas_, metrics_, auser_
+                    way_matches_, rt_, gbfs_, osm_rt_, odm_bounds_,
+                    ride_sharing_bounds_, flex_areas_, metrics_, auser_
 #if defined(NIGIRI_CUDA)
                     ,
                     gpu_pool_
@@ -138,6 +138,7 @@ struct data {
   ptr<tiles_data> tiles_;
   std::shared_ptr<rt> rt_{std::make_shared<rt>()};
   std::shared_ptr<gbfs::gbfs_data> gbfs_{};
+  std::shared_ptr<osr::blocked_roads> osm_rt_{};
   ptr<odm::bounds> odm_bounds_;
   ptr<odm::ride_sharing_bounds> ride_sharing_bounds_;
   ptr<flex::flex_areas> flex_areas_;

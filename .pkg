@@ -48,8 +48,8 @@
   commit=f2240dc890f3bf68fe6fa5a80450e93aab09578e
 [osr]
   url=git@github.com:motis-project/osr.git
-  branch=master
-  commit=1897467ee8562d130d34b7a7516407573aa6db61
+  branch=osm-rt
+  commit=63c1097ece94dc24662c2ab5eec46ce64fc9c202
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master
