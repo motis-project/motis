@@ -4,9 +4,7 @@ set -euo pipefail
 MOTIS=$(realpath "$1")
 ROOT=$(realpath "$(dirname "$0")/..")
 WORK=$(dirname "$MOTIS")/pgo-training
-DATA=https://github.com/motis-project/test-data.git
 
-[ -d "$WORK" ] || git clone -q --depth 1 -b bern $DATA "$WORK"
 cd "$WORK"
 TIME=$(cat time)
 DAY=${TIME%T*}

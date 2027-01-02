@@ -312,6 +312,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Get test data
+        if: matrix.config.preset != 'linux-debug' && matrix.config.preset != 'linux-arm64-release'
+        uses: actions/checkout@v7
+        with:
+          repository: motis-project/test-data
+          ref: bern
+          path: build/pgo-training
+
       - uses: pnpm/action-setup@v6
         with:
           version: 12
@@ -328,10 +336,10 @@ jobs:
       - name: PGO Training
         if: matrix.config.preset == 'linux-amd64-release'
         run: |
-          cmake -G Ninja -S . -B build --preset=${{ matrix.config.preset }} -DMOTIS_PGO=GENERATE --compile-no-warning-as-error
+          cmake build -DMOTIS_PGO=GENERATE
           cmake --build build --target motis
           tools/pgo-training.sh build/motis
-          cmake -G Ninja -S . -B build --preset=${{ matrix.config.preset }} -DMOTIS_PGO=USE --compile-no-warning-as-error
+          cmake build -DMOTIS_PGO=USE
 
       # ==== BUILD ====
       - name: Build

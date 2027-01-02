@@ -1,3 +1,4 @@
+#include <atomic>
 #include <fstream>
 #include <iostream>
 
@@ -190,19 +191,12 @@ int batch(int ac, char** av) {
 
   struct state {};
 
-  struct result {
-    std::uint64_t timing_ms_{0U};
-    std::string response_{};
-    bool is_error_{false};
-  };
-
-  auto n_errors = 0U;
+  auto n_errors = std::atomic_uint{0U};
   auto out = std::ofstream{responses_path};
   auto m = motis_instance{net::default_exec{}, d, c, ""};
   auto const compute_response = [&](state&, std::size_t const id) {
     UTL_START_TIMING(request);
     auto response = std::string{};
-    auto is_error = false;
     try {
       auto req = net::web_server::http_req_t{
           boost::beast::http::verb::get,
@@ -216,35 +210,33 @@ int batch(int ac, char** av) {
             std::visit(
                 [&](auto&& r) {
                   using ResponseType = std::decay_t<decltype(r)>;
-                  is_error = r.result_int() >= 400U;
                   if constexpr (std::is_same_v<ResponseType,
                                                net::web_server::string_res_t>) {
                     response = r.body();
+                    if (r.result_int() >= 400U) {
+                      ++n_errors;
+                      std::cerr << "ERROR IN QUERY " << id << ": "
+                                << queries.at(id) << " [status=" << r.result()
+                                << "] " << response << "\n";
+                    }
                     if (response.empty()) {
                       std::cout << "empty response for " << id << ": "
                                 << queries.at(id) << " [status=" << r.result()
                                 << "]\n";
                     }
                   } else {
-                    is_error = true;
-                  }
-                  if (is_error) {
-                    std::cerr << "ERROR IN QUERY " << id << ": "
-                              << queries.at(id) << " [status=" << r.result()
-                              << "] " << response << "\n";
+                    throw utl::fail("not a valid response type: {}",
+                                    cista::type_str<ResponseType>());
                   }
                 },
                 res);
           },
           false);
     } catch (std::exception const& e) {
-      is_error = true;
+      ++n_errors;
       std::cerr << "ERROR IN QUERY " << id << ": " << e.what() << "\n";
     }
-    return result{
-        .timing_ms_ = static_cast<std::uint64_t>(UTL_GET_TIMING_MS(request)),
-        .response_ = std::move(response),
-        .is_error_ = is_error};
+    return std::pair{UTL_GET_TIMING_MS(request), std::move(response)};
   };
 
   auto const pt = utl::activate_progress_tracker("batch");
@@ -252,10 +244,10 @@ int batch(int ac, char** av) {
   auto const start_batch = std::chrono::steady_clock::now();
   utl::parallel_ordered_collect_threadlocal<state>(
       queries.size(), compute_response,
-      [&](std::size_t const id, result const& r) {
-        response_time.add(id, r.timing_ms_);
-        out << r.response_ << "\n";
-        n_errors += r.is_error_ ? 1U : 0U;
+      [&](std::size_t const id,
+          std::pair<std::uint64_t, std::string> const& s) {
+        response_time.add(id, s.first);
+        out << s.second << "\n";
       },
       pt->update_fn(), utl::parallel_error_strategy::QUIT_EXEC, n_threads);
   fmt::println("Processed {} queries in {:%T}", queries.size(),
@@ -268,11 +260,11 @@ int batch(int ac, char** av) {
   print_category(cat, queries.size(), false, 10U);
 
   if (n_errors != 0U) {
-    fmt::println("{} of {} queries failed", n_errors, queries.size());
+    fmt::println("{} of {} queries failed", n_errors.load(), queries.size());
     return 1;
   }
 
-  return 0;
+  return 0U;
 }
 
 }  // namespace motis
