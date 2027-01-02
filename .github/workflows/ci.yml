@@ -269,7 +269,7 @@ jobs:
       BUILDCACHE_LUA_PATH: ${{ github.workspace }}/tools
       BUILDCACHE_HASH_EXTRA_FILES: ${{ github.workspace }}/tools/ubsan-suppress.txt
       UBSAN_OPTIONS: halt_on_error=1:abort_on_error=1
-      ASAN_OPTIONS: alloc_dealloc_mismatch=0
+      ASAN_OPTIONS: max_malloc_fill_size=1073741824:check_initialization_order=1:strict_init_order=1
     steps:
       - uses: actions/checkout@v7
 
@@ -315,6 +315,15 @@ jobs:
           ../motis batch -r responses1.txt
           ../motis batch -r responses2.txt
           ../motis compare -q queries.txt -r responses1.txt responses2.txt
+
+      - name: Fuzz API
+        if: matrix.config.preset == 'linux-sanitizer'
+        run: |
+          cmake --build build --target motis-fuzz
+          cd build/test-data
+          mkdir corpus
+          ulimit -n 65536
+          ../motis-fuzz -jobs=$(nproc) -workers=$(nproc) -max_total_time=120 -max_len=1000 -len_control=0 corpus
 
       - name: Test bin_ver compatibility with previous release
         if: matrix.config.artifact == 'linux-amd64' && github.event.action != 'published'

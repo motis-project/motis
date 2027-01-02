@@ -1,2 +1,11 @@
 src:*/LuaJIT/*
 src:*/libressl/*
+
+[implicit-integer-truncation]
+src:*/deps/abseil-cpp/*
+src:*/deps/adr/include/adr/sift4.h
+src:*/deps/boost/*
+src:*/deps/cista/include/cista/strong.h
+src:*/deps/geo/include/geo/simplify_mask.h
+src:*/deps/icu/*
+src:*/deps/protobuf/*

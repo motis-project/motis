@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 
+#include "net/bad_request_exception.h"
 #include "net/too_many_exception.h"
 
 #include "utl/init_from.h"
@@ -269,6 +270,23 @@ TEST(motis, railviz) {
   EXPECT_EQ(strings{},
             segments(d, "2019-05-01T08:05:00Z", "2019-05-01T08:06:00Z", kArea,
                      18, "&modes=BUS"));
+
+  // Polyline precision: 0 to 6 are allowed. 260 must be rejected, too, and not
+  // end up as 4 (260 - 256) in an 8 bit integer.
+  auto const trips = utl::init_from<ep::trips>(d).value();
+  auto const with_precision = [&](std::string_view const precision) {
+    return trips(
+        fmt::format("/api/v5/map/trips?zoom=18&{}&precision={}"
+                    "&startTime=2019-05-01T08:05:00Z"
+                    "&endTime=2019-05-01T08:06:00Z",
+                    kArea, precision));
+  };
+  EXPECT_EQ(1U, with_precision("0").size());
+  EXPECT_EQ(1U, with_precision("6").size());
+  for (auto const precision : {"-1", "7", "218.25", "260"}) {
+    EXPECT_THROW(with_precision(precision), net::bad_request_exception)
+        << precision;
+  }
 
   // Limit from config.
   d.config_.limits_ = config::limits{.map_max_results_ = 1U};

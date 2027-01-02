@@ -11,6 +11,7 @@
 #include "motis/osr/parameters.h"
 
 #include "nigiri/routing/filter_mask.h"
+#include "nigiri/routing/limits.h"
 #include "nigiri/routing/transfer_time_settings.h"
 #include "nigiri/timetable.h"
 #include "nigiri/types.h"
@@ -77,13 +78,22 @@ nigiri::routing::filter_mask_t get_required_filters(Query const& query) {
 template <typename Query>
 nigiri::routing::transfer_time_settings get_transfer_time_settings(
     nigiri::timetable const& tt, Query const& query) {
+  constexpr auto const kMax =
+      nigiri::duration_t{nigiri::routing::kMaxTravelTime}.count();
+  constexpr auto const kMaxFactor = 100.0;
   utl::verify<net::bad_request_exception>(
-      query.minTransferTime_ >= 0, "minTransferTime={} must not be negative",
-      query.minTransferTime_);
+      query.minTransferTime_ >= 0 && query.minTransferTime_ <= kMax,
+      "minTransferTime={} must be between 0 and {}", query.minTransferTime_,
+      kMax);
   utl::verify<net::bad_request_exception>(
-      query.additionalTransferTime_ >= 0,
-      "additionalTransferTime={} must not be negative",
-      query.additionalTransferTime_);
+      query.additionalTransferTime_ >= 0 &&
+          query.additionalTransferTime_ <= kMax,
+      "additionalTransferTime={} must be between 0 and {}",
+      query.additionalTransferTime_, kMax);
+  utl::verify<net::bad_request_exception>(
+      query.transferTimeFactor_ <= kMaxFactor,
+      "transferTimeFactor={} must not be greater than {}",
+      query.transferTimeFactor_, kMaxFactor);
   auto const factor =
       std::max(static_cast<float>(query.transferTimeFactor_),
                min_transfer_time_factor(get_profile_idx(tt, query)));

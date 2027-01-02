@@ -414,10 +414,10 @@ api::trips_response get_trains(tag_lookup const& tags,
     }
   }
 
-  auto const precision = static_cast<std::int8_t>(query.precision_);
   utl::verify<net::bad_request_exception>(
-      precision >= 0 && precision < 7,
+      query.precision_ >= 0 && query.precision_ <= 6,
       "invalid precision for polylines, allowed are [0, 6]");
+  auto const precision = static_cast<std::int8_t>(query.precision_);
   return geo::with_polyline_encoder(precision, [&](auto enc) mutable {
     return utl::to_vec(runs, [&](stop_pair const& r) -> api::TripSegment {
       enc.reset();

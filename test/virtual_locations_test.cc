@@ -507,16 +507,25 @@ TEST(virtual_locations, leg_alternatives_after_trip_at_virtual_location) {
 
 // The debug transfers endpoint lists stops only: CA has virtual locations (the
 // CT1 -> CT9 rule), they are no transfer targets of their own.
+// All stop IDs are complete ("test_CA", not "CA"), so that every returned stop
+// can be used as the `id` of the next request.
 TEST(virtual_locations, debug_transfers_name_their_targets) {
   auto d = with_osm();
   auto const transfers = utl::init_from<ep::transfers>(d).value();
   auto const res = transfers("/api/debug/transfers?id=test_CA");
   ASSERT_TRUE(has_virts(d, "CA")) << "precondition";
   ASSERT_FALSE(res.transfers_.empty()) << "precondition";
+  // the requested stop itself; CA has no parent station, so it is its own root
+  EXPECT_EQ("test_CA", res.place_.stopId_);
+  EXPECT_EQ("test_CA", res.root_.stopId_);
   for (auto const& t : res.transfers_) {
-    EXPECT_TRUE(t.to_.stopId_.has_value() && !t.to_.stopId_->empty())
-        << t.to_.name_;
+    ASSERT_TRUE(t.to_.stopId_.has_value()) << t.to_.name_;
+    EXPECT_TRUE(t.to_.stopId_->starts_with("test_")) << *t.to_.stopId_;
     EXPECT_FALSE(t.to_.name_.empty());
+    // a request for the target finds the same stop
+    EXPECT_EQ(
+        t.to_.stopId_,
+        transfers("/api/debug/transfers?id=" + *t.to_.stopId_).place_.stopId_);
   }
 }
 
