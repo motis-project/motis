@@ -187,8 +187,9 @@ void config::verify() const {
   auto const states = get_states();
   utl::verify(!states.geocoding_ || (geocoding_ && *states.geocoding_ >= 1U),
               "states.geocoding must be >= 1 and requires feature GEOCODING");
-  utl::verify(timetable_ || (!states.raptor_ && !states.raptor_mc_ &&
-                             !states.raptor_via_ && !states.gpus_),
+  utl::verify(!(states.raptor_ || states.raptor_mc_ || states.raptor_via_ ||
+                states.gpus_) ||
+                  timetable_,
               "states.raptor, raptor_mc, raptor_via and gpus require feature "
               "TIMETABLE");
   auto const raptor = get_raptor_states();
