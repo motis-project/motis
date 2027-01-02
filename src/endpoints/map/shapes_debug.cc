@@ -6,7 +6,7 @@
 #include <string_view>
 #include <tuple>
 
-#include "boost/json.hpp"
+#include "glaze/json/value.hpp"
 
 #include "fmt/format.h"
 
@@ -41,18 +41,18 @@ std::uint64_t parse_route_idx(std::string_view const path) {
   return route_idx;
 }
 
-boost::json::object build_caller_data(nigiri::timetable const& tt,
-                                      tag_lookup const& tags,
-                                      nigiri::route_idx_t const route,
-                                      std::uint64_t const route_idx,
-                                      nigiri::clasz const clasz) {
+glz::json::object build_caller_data(nigiri::timetable const& tt,
+                                    tag_lookup const& tags,
+                                    nigiri::route_idx_t const route,
+                                    std::uint64_t const route_idx,
+                                    nigiri::clasz const clasz) {
   auto const lang = nigiri::lang_t{};
   auto const stop_count =
       static_cast<nigiri::stop_idx_t>(tt.route_location_seq_[route].size());
 
   auto route_infos =
       std::set<std::tuple<std::string, std::string, std::string>>{};
-  auto trip_ids = boost::json::array{};
+  auto trip_ids = glz::json::array{};
 
   for (auto const transport_idx : tt.route_transport_ranges_[route]) {
     auto const fr = nigiri::rt::frun{
@@ -69,17 +69,17 @@ boost::json::object build_caller_data(nigiri::timetable const& tt,
         std::string{first.route_long_name(nigiri::event_type::kDep, lang)});
 
     trip_ids.emplace_back(
-        boost::json::string{tags.id(tt, first, nigiri::event_type::kDep)});
+        glz::json::string{tags.id(tt, first, nigiri::event_type::kDep)});
   }
 
-  return boost::json::object{
+  return glz::json::object{
       {"route_index", route_idx},
       {"route_clasz", to_str(clasz)},
-      {"timetable_routes", utl::transform_to<boost::json::array>(
+      {"timetable_routes", utl::transform_to<glz::json::array>(
                                route_infos,
                                [](auto const& info) {
                                  auto const& [id, short_name, long_name] = info;
-                                 return boost::json::object{
+                                 return glz::json::object{
                                      {"id", id},
                                      {"short_name", short_name},
                                      {"long_name", long_name}};

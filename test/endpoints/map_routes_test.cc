@@ -4,8 +4,6 @@
 #include <chrono>
 #include <cstddef>
 
-#include "boost/json.hpp"
-
 #include "net/bad_request_exception.h"
 #include "net/not_found_exception.h"
 
@@ -18,7 +16,6 @@
 #include "motis/gbfs/update.h"
 #include "motis/import.h"
 
-namespace json = boost::json;
 using namespace std::string_view_literals;
 using namespace motis;
 using namespace date;

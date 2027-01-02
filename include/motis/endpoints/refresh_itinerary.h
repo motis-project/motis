@@ -2,7 +2,6 @@
 
 #include <memory>
 
-#include "boost/json.hpp"
 #include "boost/url/url_view.hpp"
 
 #include "nigiri/types.h"

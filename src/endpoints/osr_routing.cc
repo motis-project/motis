@@ -11,7 +11,7 @@
 #include "motis/data.h"
 #include "motis/osr/parameters.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 
 namespace motis::ep {
 

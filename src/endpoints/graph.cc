@@ -5,7 +5,7 @@
 #include "osr/geojson.h"
 #include "osr/routing/route.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 
 namespace motis::ep {
 
@@ -14,8 +14,8 @@ constexpr auto const kMaxWays = 8192U;
 json::value graph::operator()(json::value const& query) const {
   auto const& q = query.as_object();
   auto const& x = query.at("waypoints").as_array();
-  auto const min = geo::latlng{x[1].as_double(), x[0].as_double()};
-  auto const max = geo::latlng{x[3].as_double(), x[2].as_double()};
+  auto const min = geo::latlng{x.at(1).as_double(), x.at(0).as_double()};
+  auto const max = geo::latlng{x.at(3).as_double(), x.at(2).as_double()};
   auto const level = q.contains("level")
                          ? osr::level_t{q.at("level").to_number<float>()}
                          : osr::kNoLevel;

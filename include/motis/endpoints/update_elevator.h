@@ -1,6 +1,6 @@
 #pragma once
 
-#include "boost/json/value.hpp"
+#include "glaze/json/value.hpp"
 
 #include "utl/init_from.h"
 
@@ -15,7 +15,7 @@
 namespace motis::ep {
 
 struct update_elevator {
-  boost::json::value operator()(boost::json::value const&) const;
+  glz::json::value operator()(glz::json::value const&) const;
 
   config const& c_;
   nigiri::timetable const& tt_;

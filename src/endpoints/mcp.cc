@@ -3,7 +3,7 @@
 #include <string>
 #include <string_view>
 
-#include "boost/json.hpp"
+#include "glaze/json/value.hpp"
 
 #include "cista/hash.h"
 
@@ -17,7 +17,7 @@
 #include "openapi/bad_request_exception.h"
 #include "openapi/date_time.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 namespace http = boost::beast::http;
 using namespace std::string_view_literals;
 
@@ -63,8 +63,8 @@ struct mcp_error : public std::runtime_error {
 std::optional<std::string> get_string(json::object const& o,
                                       std::string_view const key) {
   if (auto const* v = o.if_contains(key)) {
-    if (auto const r = json::try_value_to<std::string>(*v); r.has_value()) {
-      return r.value();
+    if (auto const* s = v->if_string(); s != nullptr) {
+      return *s;
     }
   }
   return std::nullopt;
@@ -79,8 +79,8 @@ std::optional<std::string> string_arg(json::object const& args,
   if (v == nullptr) {
     return std::nullopt;
   }
-  if (auto const r = json::try_value_to<std::string>(*v); r.has_value()) {
-    return r.value();
+  if (auto const* s = v->if_string(); s != nullptr) {
+    return *s;
   }
   throw mcp_error{kInvalidParams,
                   fmt::format("invalid params: {} must be a string", key)};

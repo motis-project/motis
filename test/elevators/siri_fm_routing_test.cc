@@ -20,7 +20,7 @@
 #include "motis/endpoints/routing.h"
 #include "motis/import.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 using namespace std::string_view_literals;
 using namespace motis;
 using namespace date;

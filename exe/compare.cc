@@ -6,7 +6,7 @@
 
 #include "conf/configuration.h"
 
-#include "boost/json/parse.hpp"
+#include "glaze/json/value.hpp"
 
 #include "fmt/std.h"
 
@@ -27,7 +27,7 @@
 
 namespace fs = std::filesystem;
 namespace po = boost::program_options;
-namespace json = boost::json;
+namespace json = glz::json;
 
 namespace motis {
 
@@ -178,7 +178,7 @@ int compare(int ac, char** av) {
     for (auto const [i, res_file] : utl::enumerate(responses_files)) {
       if (auto const r = utl::read_line(res_file); r.has_value()) {
         try {
-          auto val = boost::json::parse(*r);
+          auto val = glz::json::parse(*r);
           if (val.is_object() &&
               val.as_object().contains("requestParameters")) {
             auto res = api::plan_response{};

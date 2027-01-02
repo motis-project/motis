@@ -4,12 +4,12 @@
 #include <optional>
 #include <string>
 
-#include "boost/json.hpp"
+#include "glaze/json/value.hpp"
 
 #include "motis/gbfs/geofencing.h"
 #include "motis/gbfs/parser.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 
 using namespace motis::gbfs;
 

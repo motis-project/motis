@@ -568,11 +568,11 @@ api::plan_response meta_router::run() {
             }
 
             auto const match_times = [&](motis::api::Leg const& leg,
-                                         boost::json::array const& entries)
+                                         glz::json::array const& entries)
                 -> std::optional<std::string> {
               auto const it = std::find_if(
                   std::begin(entries), std::end(entries),
-                  [&](boost::json::value const& json_entry) {
+                  [&](glz::json::value const& json_entry) {
                     if (json_entry.is_null()) {
                       return false;
                     }
@@ -584,14 +584,14 @@ api::plan_response meta_router::run() {
                   });
 
               if (it != std::end(entries)) {
-                return boost::json::serialize(it->as_object());
+                return glz::json::serialize(it->as_object());
               }
 
               return std::nullopt;
             };
 
             auto const match_location =
-                [&](motis::api::Leg const& leg, boost::json::array const& outer,
+                [&](motis::api::Leg const& leg, glz::json::array const& outer,
                     std::vector<nigiri::location_idx_t> const& locations,
                     bool const check_to) -> std::optional<std::string> {
               auto const& stop_id =

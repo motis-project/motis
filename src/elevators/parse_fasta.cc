@@ -2,14 +2,14 @@
 
 #include <iostream>
 
-#include "boost/json.hpp"
+#include "glaze/json/value.hpp"
 
 #include "date/date.h"
 
 #include "utl/enumerate.h"
 
 namespace n = nigiri;
-namespace json = boost::json;
+namespace json = glz::json;
 
 namespace motis {
 

@@ -20,7 +20,7 @@
 
 #include "nigiri/logging.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 namespace n = nigiri;
 
 namespace motis::gbfs {

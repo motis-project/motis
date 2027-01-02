@@ -30,7 +30,7 @@
 
 namespace a = adr;
 namespace n = nigiri;
-namespace json = boost::json;
+namespace json = glz::json;
 
 namespace motis {
 

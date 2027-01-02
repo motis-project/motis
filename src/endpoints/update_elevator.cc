@@ -14,7 +14,7 @@
 #include "motis/rt_update.h"
 #include "motis/update_rtt_td_footpaths.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 namespace n = nigiri;
 
 namespace motis::ep {
@@ -62,7 +62,7 @@ json::value update_elevator::operator()(json::value const& query) const {
       std::move(rt_copy->railviz_rt_));
   std::atomic_store(&rt_, std::move(new_rt));
 
-  return json::string{{"success", true}};
+  return json::object{{"success", true}};
 }
 
 }  // namespace motis::ep

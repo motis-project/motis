@@ -5,7 +5,7 @@
 [boost]
   url=git@github.com:motis-project/boost.git
   branch=boost-1.93.0
-  commit=f4b0a837ec0dfa13d32175a1a83b5b508a3a7911
+  commit=91d6912d11b1aa2057e72549b2abb0de7771dc30
 [cista]
   url=git@github.com:felixguendling/cista.git
   branch=master
@@ -33,11 +33,11 @@
 [net]
   url=git@github.com:motis-project/net.git
   branch=master
-  commit=4f3191242acb92fd0cdbb96975f4428c8bf4b3ce
+  commit=652f01137ec50ca59000fe2b30409d6f70bcc17b
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=20af79b7a589573baa1adc04a13fbca9115102d3
+  commit=c7956a71a79fc29faf1e4aa92a9ccae555736f58
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
@@ -49,7 +49,7 @@
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=master
-  commit=1897467ee8562d130d34b7a7516407573aa6db61
+  commit=f686b4658ce5aa7975583ef75d68a5a59ef2ad9c
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master
@@ -73,4 +73,4 @@
 [glaze]
   url=git@github.com:motis-project/glaze.git
   branch=main
-  commit=0bb872bee293e0a4524bd155c7bb36178a72c3bd
+  commit=07bf1c1206fbff1c83303b021a8d0c2683779aff

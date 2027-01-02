@@ -14,7 +14,7 @@
 #include "motis/parse_location.h"
 #include "motis/types.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 
 namespace motis::ep {
 
