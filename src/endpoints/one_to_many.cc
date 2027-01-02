@@ -126,10 +126,10 @@ std::vector<api::ParetoSet> transit_durations(
                                      : n::kInvalidDelta<n::direction::kForward>;
 
   auto const r =
-      routing{ep.config_, ep.w_,     ep.l_,       ep.pl_,      ep.elevations_,
-              &ep.tt_,    &ep.tags_, ep.fa_,      ep.matches_, ep.way_matches_,
-              ep.rt_,     nullptr,   ep.gbfs_,    nullptr,     nullptr,
-              nullptr,    nullptr,   ep.metrics_, nullptr,     nullptr};
+      routing{ep.config_, ep.w_,     ep.l_,      ep.pl_,      ep.elevations_,
+              &ep.tt_,    &ep.tags_, ep.fa_,     ep.matches_, ep.way_matches_,
+              ep.rt_,     nullptr,   ep.gbfs_,   nullptr,     nullptr,
+              nullptr,    nullptr,   ep.metrics_};
   auto gbfs_rd =
       gbfs::gbfs_routing_data{ep.w_, ep.l_, std::atomic_load(&ep.gbfs_)};
 

@@ -138,7 +138,7 @@ limits:
   street_routing_max_prepost_transit_seconds: 3600 # limit for maxPre/PostTransitTime API params, see above
 states:                           # how many requests can run in parallel per feature, allocated at startup, can only be set for enabled features; further requests wait for a free state in the order of their arrival
   geocoding: 24                   # default = n_threads
-  street_routing: 24              # default = n_threads
+  street_routing: 24              # direct connections and street legs of the response, not the search to/from stops and one-to-many (default = n_threads)
   raptor: 24                      # public transport routing (default = n_threads), use less than n_threads to keep threads free for other requests
   raptor_mc: 24                   # how many of them can run multi-criteria queries (default = raptor), less = reduced memory usage
   raptor_via: 24                  # how many of them can run queries with via stops (default = raptor), less = reduced memory usage

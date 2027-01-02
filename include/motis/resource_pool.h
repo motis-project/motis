@@ -2,11 +2,11 @@
 
 #include <deque>
 #include <mutex>
-#include <vector>
 
 #include "utl/helpers/algorithm.h"
 #include "utl/verify.h"
 
+#include "ctx/cancel.h"
 #include "ctx/condition_variable_any.h"
 
 #include "motis/ctx_data.h"
@@ -31,7 +31,9 @@ struct resource_pool {
 
   struct lease {
     explicit lease(resource_pool const& p, unsigned const needed_features = 0U)
-        : pool_{p}, entry_{p.take(needed_features)} {}
+        : lease{p, p.take(needed_features)} {
+      ctx::throw_if_cancelled();
+    }
     ~lease() { pool_.give_back(entry_); }
 
     lease(lease const&) = delete;
@@ -39,28 +41,20 @@ struct resource_pool {
 
     T& operator*() const { return entry_.res_; }
     T* operator->() const { return &entry_.res_; }
+    T* get() const { return &entry_.res_; }
 
     resource_pool const& pool_;
     entry& entry_;
+
+  private:
+    lease(resource_pool const& p, entry& e) : pool_{p}, entry_{e} {}
   };
 
-  template <typename Init>
-  void init(unsigned const n, Init&& fn) {
-    init(std::vector<unsigned>(n, 0U), [&](T& r, unsigned) { fn(r); });
+  T& add(unsigned const features = 0U) {
+    auto& e = entries_.emplace_back();
+    e.features_ = features;
+    return e.res_;
   }
-
-  template <typename Init>
-  void init(std::vector<unsigned> const& features, Init&& fn) {
-    utl::verify(!features.empty(),
-                "resource_pool: needs at least one resource");
-    entries_ = std::vector<entry>(features.size());
-    for (auto i = 0U; i != features.size(); ++i) {
-      entries_[i].features_ = features[i];
-      fn(entries_[i].res_, features[i]);
-    }
-  }
-
-  bool empty() const { return entries_.empty(); }
 
   bool has_features(unsigned const needed) const {
     return utl::any_of(entries_,
@@ -113,7 +107,7 @@ private:
   }
 
   mutable std::mutex mutex_;
-  mutable std::vector<entry> entries_;
+  mutable std::deque<entry> entries_;
   mutable std::deque<waiter*> waiting_;
 };
 

@@ -17,14 +17,13 @@ namespace motis {
 
 std::vector<unsigned> get_raptor_features(config::raptor_states const& s) {
   auto features = std::vector<unsigned>(s.total_, 0U);
-  auto const first_via = s.total_ - s.via_;
-  auto const first_mc = first_via - std::min(first_via, s.mc_);
   for (auto i = 0U; i != s.mc_; ++i) {
-    features[first_mc + i] |= kRaptorMc;
+    features[i] |= kRaptorMc;
   }
-  for (auto i = first_via; i != s.total_; ++i) {
+  for (auto i = s.total_ - s.via_; i != s.total_; ++i) {
     features[i] |= kRaptorVias;
   }
+  utl::sort(features);
   return features;
 }
 

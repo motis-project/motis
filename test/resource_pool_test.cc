@@ -1,12 +1,14 @@
 #include "gtest/gtest.h"
 
 #include <atomic>
+#include <chrono>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "utl/helpers/algorithm.h"
 
+#include "ctx/cancel.h"
 #include "ctx/ctx.h"
 
 #include "motis/ctx_data.h"
@@ -25,7 +27,8 @@ using namespace motis;
 // no operation is runnable, so a lost wakeup would leave acquisitions short.
 TEST(motis, resource_pool_operations) {
   auto pool = resource_pool<std::atomic_bool>{};
-  pool.init(2U, [](std::atomic_bool&) {});
+  pool.add();
+  pool.add();
   auto holders = std::atomic_uint{0U};
   auto acquisitions = std::atomic_uint{0U};
 
@@ -61,7 +64,7 @@ TEST(motis, resource_pool_operations) {
 // the holder does not overtake the ones that were already waiting.
 TEST(motis, resource_pool_first_come_first_served) {
   auto pool = resource_pool<int>{};
-  pool.init(1U, [](int&) {});
+  pool.add();
   auto order = std::vector<int>{};
 
   auto sched = ctx::scheduler<ctx_data>{};
@@ -92,12 +95,56 @@ TEST(motis, resource_pool_first_come_first_served) {
   EXPECT_EQ((std::vector{1, 2, 3, 4}), order);
 }
 
-// Scenario: pool without init(), like the pools of features that are turned
+// Scenario: one worker thread, one resource, held by an operation that starts
+// two requests, which both have to wait (started in reverse order, see
+// resource_pool_first_come_first_served). The time limit of request 1 expires
+// while it waits, request 2 has no time limit.
+// Expected: request 1 fails with a timeout as soon as it is its turn and does
+// not keep the resource: request 2 gets it.
+TEST(motis, resource_pool_cancelled_while_waiting) {
+  auto pool = resource_pool<int>{};
+  pool.add();
+  auto is_cancelled = false;
+  auto has_resource = false;
+
+  auto sched = ctx::scheduler<ctx_data>{};
+  sched.post_void_io(
+      ctx_data{},
+      [&]() {
+        auto held = std::optional<resource_pool<int>::lease>{};
+        held.emplace(pool);
+
+        auto const resume = ctx_call(ctx_data{}, []() { return 0; });
+        ctx_call(ctx_data{}, ([&]() {
+                   auto const r = pool.acquire();
+                   EXPECT_TRUE(is_cancelled);
+                   has_resource = true;
+                   return 0;
+                 }));
+        ctx_call(ctx_data{}, ([&]() {
+                   ctx::set_timeout(std::chrono::seconds{0});
+                   EXPECT_THROW(pool.acquire(), ctx::cancelled_exception);
+                   EXPECT_FALSE(has_resource);
+                   is_cancelled = true;
+                   return 0;
+                 }));
+        resume->val();
+        EXPECT_FALSE(is_cancelled);
+
+        held.reset();
+      },
+      CTX_LOCATION);
+  sched.run(1U);
+
+  EXPECT_TRUE(is_cancelled);
+  EXPECT_TRUE(has_resource);
+}
+
+// Scenario: pool without resources, like the pools of features that are turned
 // off. Expected: it has no resource for any request, and a request fails
 // instead of waiting forever.
 TEST(motis, resource_pool_empty) {
   auto const pool = resource_pool<int>{};
-  EXPECT_TRUE(pool.empty());
   EXPECT_FALSE(pool.has_features(0U));
   EXPECT_ANY_THROW(pool.acquire());
 }
@@ -108,8 +155,8 @@ TEST(motis, resource_pool_empty) {
 // resource has fails instead of waiting forever.
 TEST(motis, resource_pool_prefers_first_matching) {
   auto pool = resource_pool<unsigned>{};
-  pool.init(std::vector{0U, 1U},
-            [](unsigned& r, unsigned const features) { r = features; });
+  pool.add(0U) = 0U;
+  pool.add(1U) = 1U;
 
   {
     auto const first = pool.acquire();
@@ -137,8 +184,8 @@ TEST(motis, resource_pool_prefers_first_matching) {
 // others is done. (Whether 1 or 2 runs first is up to the scheduler.)
 TEST(motis, resource_pool_hands_over_to_first_matching_waiter) {
   auto pool = resource_pool<unsigned>{};
-  pool.init(std::vector{0U, 1U},
-            [](unsigned& r, unsigned const features) { r = features; });
+  pool.add(0U) = 0U;
+  pool.add(1U) = 1U;
   auto order = std::vector<std::pair<int, unsigned>>{};
 
   auto sched = ctx::scheduler<ctx_data>{};
@@ -193,6 +240,10 @@ TEST(motis, raptor_state_features) {
             get_raptor_features({.total_ = 2U, .mc_ = 2U, .via_ = 1U}));
   EXPECT_EQ((std::vector{kBoth, kBoth, kBoth}),
             get_raptor_features({.total_ = 3U, .mc_ = 3U, .via_ = 3U}));
+  // The state with both features is last: a via query takes the via state and
+  // leaves both multi-criteria states to multi-criteria queries.
+  EXPECT_EQ((std::vector{kRaptorMc, kRaptorVias, kBoth}),
+            get_raptor_features({.total_ = 3U, .mc_ = 2U, .via_ = 2U}));
 }
 
 // GPU states are in a resource_pool like the CPU states, which hands out the

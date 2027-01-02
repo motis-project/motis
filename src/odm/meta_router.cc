@@ -493,11 +493,7 @@ api::plan_response meta_router::run() {
         to_seconds(taxi_journeys.begin()->arrival_time() -
                    taxi_journeys.begin()->departure_time())));
   }
-  auto blocked =
-      std::optional<resource_pool<osr::bitvec<osr::node_idx_t>>::lease>{};
-  if (!r_.blocked_->empty()) {
-    blocked.emplace(*r_.blocked_);
-  }
+  auto const blocked = r_.blocked_->acquire();
   return {
       .from_ = bwd_compat_lvl_adjust(from_place_, api_version_),
       .to_ = bwd_compat_lvl_adjust(to_place_, api_version_),
@@ -511,7 +507,7 @@ api::plan_response meta_router::run() {
                 r_.w_, r_.l_, r_.pl_, *tt_, *r_.tags_, r_.fa_, e_,
                 annotation_rtt_, r_.matches_, r_.elevations_, r_.shapes_,
                 gbfs_rd_, r_.ae_, r_.tz_, j, start_, dest_, cache,
-                blocked.has_value() ? &**blocked : nullptr,
+                blocked.get(),
                 query_.requireCarTransport_ && use_routed_transfers(query_),
                 params, query_.pedestrianProfile_, query_.elevationCosts_,
                 query_.joinInterlinedLegs_, detailed_transfers,

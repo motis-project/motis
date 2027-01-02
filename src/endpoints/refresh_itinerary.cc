@@ -45,7 +45,6 @@ ep::routing make_routing(Endpoint const& ep) {
                      .odm_bounds_ = ep.odm_bounds_,
                      .ride_sharing_bounds_ = ep.ride_sharing_bounds_,
                      .metrics_ = ep.metrics_,
-                     .raptor_states_ = nullptr,
                      .blocked_ = ep.blocked_};
 }
 

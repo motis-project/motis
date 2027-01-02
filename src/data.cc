@@ -11,7 +11,6 @@
 #include "utl/helpers/algorithm.h"
 #include "utl/lookup.h"
 #include "utl/read_file.h"
-#include "utl/to_vec.h"
 #include "utl/verify.h"
 
 #include "adr/adr.h"
@@ -263,20 +262,17 @@ data::data(std::filesystem::path p, config const& c)
     return n.value_or(c.n_threads());
   };
   if (t_) {
-    guess_contexts_.init(n_states(c.get_states().geocoding_),
-                         [&](adr::guess_context& ctx) { ctx.resize(*t_); });
+    for (auto i = 0U; i != n_states(c.get_states().geocoding_); ++i) {
+      guess_contexts_.add().resize(*t_);
+    }
   }
   if (tt_) {
-    raptor_states_.init(
-        get_raptor_features(c.get_raptor_states()),
-        [&](n::routing::raptor_state& s, unsigned const features) {
-          init_raptor_state(*tt_, features, s);
-        });
+    for (auto const features : get_raptor_features(c.get_raptor_states())) {
+      init_raptor_state(*tt_, features, raptor_states_.add(features));
+    }
   }
-  if (w_ != nullptr) {
-    blocked_.init(
-        n_states(c.get_states().street_routing_),
-        [&](osr::bitvec<osr::node_idx_t>& b) { b.resize(w_->n_nodes()); });
+  for (auto i = 0U; i != n_states(c.get_states().street_routing_); ++i) {
+    blocked_.add().resize(w_ == nullptr ? 0U : w_->n_nodes());
   }
 
 #if defined(NIGIRI_CUDA)
@@ -287,16 +283,11 @@ data::data(std::filesystem::path p, config const& c)
           std::make_unique<n::routing::gpu::gpu_timetable>(
               *tt_, static_cast<int>(device), get_gpu_limits(c.get_limits())));
     }
-
-    auto const states = get_gpu_states(gpus);
-    gpu_raptor_states_.init(
-        utl::to_vec(states, [](gpu_state const& s) { return s.features_; }),
-        [&, it = begin(states)](ptr<n::routing::gpu::gpu_raptor_state>& s,
-                                unsigned const features) mutable {
-          s = std::make_unique<n::routing::gpu::gpu_raptor_state>(
-              *gpu_timetables_[it->device_], (features & kRaptorMc) != 0U);
-          ++it;
-        });
+    for (auto const& s : get_gpu_states(gpus)) {
+      gpu_raptor_states_.add(s.features_) =
+          std::make_unique<n::routing::gpu::gpu_raptor_state>(
+              *gpu_timetables_[s.device_], (s.features_ & kRaptorMc) != 0U);
+    }
   }
 #endif
 }

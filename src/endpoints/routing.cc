@@ -1,3 +1,7 @@
+#if defined(_MSC_VER)
+#include "boost/asio.hpp"
+#endif
+
 #include "motis/endpoints/routing.h"
 
 #include <algorithm>
@@ -1201,13 +1205,14 @@ api::plan_response routing::route(api::plan_params const& query,
       });
     };
 
+    [[maybe_unused]] auto use_gpu = true;
     auto gpu_used = false;
     auto gpu_journeys = std::optional<std::vector<nr::journey>>{};
     auto const run = [&]() {
       gpu_used = false;
       auto const needed_features = get_needed_raptor_features(q, is_mc);
 #if defined(NIGIRI_CUDA)
-      if (gpu_raptor_states_->has_features(needed_features) &&
+      if (use_gpu && gpu_raptor_states_->has_features(needed_features) &&
           nr::gpu::is_gpu_supported(q, rtt,
                                     get_gpu_limits(config_.get_limits())) &&
           (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty())) {
@@ -1227,43 +1232,41 @@ api::plan_response routing::route(api::plan_params const& query,
       }
     };
 
-    try {
+    auto const try_run = [&]() {
       try {
         run();
+        return true;
       } catch (std::exception const& e) {
         ctx::throw_if_cancelled();  // the request, not just the GPU timeout
-        if (!is_mc || (gpu_used && use_gpu_cpu_comparison_)) {
+
+        if (is_mc && !(gpu_used && use_gpu_cpu_comparison_)) {
+          std::cout << "MC SEARCH EXCEPTION: " << e.what() << "\n";
+          is_mc = false;
+          return false;
+        }
+
+        if (dynamic_cast<ctx::cancelled_exception const*>(&e) != nullptr) {
           throw;
         }
 
-        std::cout << "MC SEARCH EXCEPTION: " << e.what() << "\n";
-        metrics_->routing_fallbacks_.Increment();
-        is_mc = false;
-        run();
+        std::cout << "SEARCH EXCEPTION: " << e.what() << "\n";
+
+        // This has already been the fallback -> no retry.
+        if (!pongable && !gpu_used) {
+          throw;
+        }
+
+        // Make it a hard error for use_gpu_cpu_comparison (test mode)
+        utl::verify(!gpu_used || !use_gpu_cpu_comparison_, "GPU search failed");
+
+        // Try to recover from PONG/BMRAP/GPU failures with RRAPTOR.
+        pongable = false;
+        use_gpu = false;
+        return false;
       }
-    } catch (ctx::cancelled_exception const&) {
-      throw;
-    } catch (std::exception const& e) {
-      std::cout << "SEARCH EXCEPTION: " << e.what() << "\n";
-
-      // This has already been the fallback -> no retry.
-      if (!is_mc && !pongable && !gpu_used) {
-        throw;
-      }
-
-      // Make it a hard error for use_gpu_cpu_comparison (test mode)
-      utl::verify(!gpu_used || !use_gpu_cpu_comparison_, "GPU search failed");
-
+    };
+    while (!try_run()) {
       metrics_->routing_fallbacks_.Increment();
-
-      // Try to recover from PONG/BMRAP/GPU failures with RRAPTOR.
-      is_mc = false;
-      pongable = false;
-      gpu_used = false;
-
-      auto const state =
-          raptor_states_->acquire(get_needed_raptor_features(q, is_mc));
-      r = search(*state);
     }
     auto const sorted_criteria = [](std::vector<nr::journey> const& journeys) {
       auto c = utl::to_vec(journeys,
@@ -1324,17 +1327,13 @@ api::plan_response routing::route(api::plan_params const& query,
                                         query.arriveBy_, direct_cache}}
                                   : alternatives_context{};
     auto fares_time = std::chrono::nanoseconds{0};
-    auto blocked =
-        std::optional<resource_pool<osr::bitvec<osr::node_idx_t>>::lease>{};
-    if (!blocked_->empty()) {
-      blocked.emplace(*blocked_);
-    }
+    auto const blocked = blocked_->acquire();
     auto itineraries = utl::to_vec(
         journeys, [&, cache = street_routing_cache_t{}](auto&& j) mutable {
           auto itinerary = journey_to_response(
               w_, l_, pl_, *tt_, *tags_, fa_, e, annotation_rtt, matches_,
               elevations_, shapes_, gbfs_rd, ae_, tz_, j, start, dest, cache,
-              blocked.has_value() ? &**blocked : nullptr,
+              blocked.get(),
               query.requireCarTransport_ && use_routed_transfers(query),
               osr_params, query.pedestrianProfile_, query.elevationCosts_,
               query.joinInterlinedLegs_, detailed_transfers,
@@ -1409,8 +1408,8 @@ api::plan_response routing_post::operator()(
                          .odm_bounds_ = odm_bounds_,
                          .ride_sharing_bounds_ = ride_sharing_bounds_,
                          .metrics_ = metrics_,
-                         .raptor_states_ = raptor_states_,
-                         .blocked_ = blocked_
+                         .blocked_ = blocked_,
+                         .raptor_states_ = raptor_states_
 #if defined(NIGIRI_CUDA)
                          ,
                          .gpu_raptor_states_ = gpu_raptor_states_
