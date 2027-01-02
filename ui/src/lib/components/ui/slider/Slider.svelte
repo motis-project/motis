@@ -7,13 +7,15 @@
 		disabled,
 		step,
 		min,
-		max
+		max,
+		onValueChange
 	}: {
 		value: number;
 		disabled?: boolean;
 		step?: number;
 		min?: number;
 		max?: number;
+		onValueChange?: (value: number) => void;
 	} = $props();
 </script>
 
@@ -24,6 +26,7 @@
 		{max}
 		{step}
 		{disabled}
+		{onValueChange}
 		bind:value
 		class="relative bg-slate-200 flex rounded w-full touch-none select-none items-center"
 	>

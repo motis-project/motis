@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Fahrschein',
+	initialRequestError: {
+		title: 'Startposition der Karte und Servereinstellungen konnten nicht geladen werden',
+		requestFailed: 'Die Anfrage ist fehlgeschlagen. Bitte versuche es erneut.',
+		retry: 'Erneut versuchen'
+	},
 	ticketOptions: 'Fahrscheinoptionen',
 	includedInTicket: 'Im Fahrschein enthalten',
+	faresFor: 'für',
+	eligibility: 'Berechtigung',
+	moreTickets: '{n} weitere Fahrscheine, {min} bis {max}',
+	oneMoreTicket: '1 weiterer Fahrschein, {min}',
+	showFewerTickets: 'Weniger Fahrscheine anzeigen',
+	free: 'Kostenlos',
+	partialPrice: 'Teilstreckenpreis',
+	fareTotal: 'Gesamt',
 	journeyDetails: 'Verbindungsdetails',
 	refreshItinerary: 'Verbindung aktualisieren',
 	transfers: 'Umstiege',
@@ -37,10 +49,13 @@ const translations: Translations = {
 	departure: 'Abfahrt',
 	duration: 'Dauer',
 	arrivals: 'Ankünfte',
+	arrivalsAt: (stop) => `Ankünfte in ${stop}`,
 	connections: 'Verbindungen',
 	departures: 'Abfahrten',
+	departuresAt: (stop) => `Abfahrten in ${stop}`,
 	later: 'später',
 	earlier: 'früher',
+	onDate: (date: string) => `am ${date}`,
 	track: 'Gleis',
 	platform: 'Steig',
 	trackAbr: 'Gl.',
@@ -51,11 +66,11 @@ const translations: Translations = {
 	tripIntermediateStops: (n: number) => {
 		switch (n) {
 			case 0:
-				return 'Fahrt ohne Zwischenhalt';
+				return 'Ohne Zwischenhalt';
 			case 1:
-				return 'Fahrt eine Station';
+				return 'Ein Zwischenhalt';
 			default:
-				return `Fahrt ${n} Stationen`;
+				return `${n} Zwischenhalte`;
 		}
 	},
 	sharingProvider: 'Anbieter',
@@ -66,6 +81,9 @@ const translations: Translations = {
 		'Das Fahrzeug muss wieder an der Abfahrtsstation abgestellt werden.',
 	rentalStation: 'Station',
 	rentalGeofencingZone: 'Zone',
+	requestFailed: 'Anfrage fehlgeschlagen',
+	networkError: 'Prüfe deine Verbindung und lade die Seite erneut.',
+	noResults: 'Keine Ergebnisse',
 	noItinerariesFound: 'Keine Verbindungen gefunden.',
 	advancedSearchOptions: 'Optionen',
 	selectTransitModes: 'Öffentliche Verkehrsmittel auswählen',
@@ -142,12 +160,17 @@ const translations: Translations = {
 		transferTimeFactor: 'Umstiegszeitfaktor'
 	},
 	elevationCosts: { NONE: 'Keine Umwege', LOW: 'Kleine Umwege', HIGH: 'Große Umwege' },
+	minimize: {
+		nonTransitTime: 'Fußwege, Radfahren etc. minimieren',
+		modeSwitches: 'Verkehrsmittelwechsel minimieren',
+		avoidModes: 'Möglichst vermeiden',
+		noModes: 'keine Verkehrsmittel'
+	},
 	isochronesOpacity: 'Deckkraft der Isochronen',
 	isochrones: {
 		title: 'Isochronen',
 		styling: 'Darstellung der Isochronen',
-		noData: 'Keine Daten',
-		requestFailed: 'Anfrage fehlgeschlagen'
+		noData: 'Keine Daten'
 	},
 	alerts: {
 		validFrom: 'Gültig von',
@@ -191,7 +214,9 @@ const translations: Translations = {
 		route: 'Fahrplan: Linienfarben',
 		mode: 'Fahrplan: Verkehrsmittel'
 	},
-	resetToNorth: 'Reset to north',
+	resetToNorth: 'Nach Norden ausrichten',
+	debugModeTitle: 'Debug-Modus ein/aus',
+	routesOverlayTitle: 'Routenansicht ein/aus',
 	showMyLocation: 'Meinen Standort anzeigen',
 	toggleHillshades: 'Schummerung ein/aus',
 	routes: (n: number) => {
@@ -207,12 +232,12 @@ const translations: Translations = {
 	pageTitle: {
 		default: 'MOTIS',
 		fromTo: (from, to) => `${from} nach ${to}`,
-		departuresAt: (stop) => `Abfahrten in ${stop}`,
-		arrivalsAt: (stop) => `Ankünfte in ${stop}`,
 		isochronesFrom: (place) => `Isochronen von ${place}`
 	},
 	tickets: 'Tickets',
-	routeInformation: 'Mehr Informationen'
+	routeInformation: 'Mehr Informationen',
+	history: 'Verlauf',
+	clearHistory: 'Verlauf löschen'
 };
 
 export default translations;

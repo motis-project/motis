@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Билет',
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticketOptions: 'Опции за билет',
 	includedInTicket: 'Включено в билета',
+	faresFor: 'за',
+	eligibility: 'Условия за право',
+	moreTickets: 'Още {n} билета, от {min} до {max}',
+	oneMoreTicket: 'Още 1 билет, {min}',
+	showFewerTickets: 'Покажи по-малко билети',
+	free: 'Безплатно',
+	partialPrice: 'цена за част от маршрута',
+	fareTotal: 'Общо',
 	journeyDetails: 'Детайли за пътуването',
 	refreshItinerary: 'Обнови пътуването',
 	transfers: 'прекачвания',
@@ -37,10 +49,13 @@ const translations: Translations = {
 	departure: 'Заминаване',
 	duration: 'Продължителност',
 	arrivals: 'Пристигания',
+	arrivalsAt: (stop) => `Пристигания в ${stop}`,
 	later: 'по-късно',
 	earlier: 'по-рано',
+	onDate: (date: string) => `на ${date}`,
 	connections: 'Връзки',
 	departures: 'Заминавания',
+	departuresAt: (stop) => `Заминавания от ${stop}`,
 	switchToArrivals: 'Превключи към пристигания',
 	switchToDepartures: 'Превключи към заминавания',
 	track: 'Коловоз',
@@ -65,6 +80,9 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Превозното средство трябва да се върне на началната станция.',
 	rentalStation: 'Станция',
 	rentalGeofencingZone: 'Зона',
+	requestFailed: 'Заявката е неуспешна',
+	networkError: 'Check your connection and reload the page.',
+	noResults: 'Няма резултати',
 	noItinerariesFound: 'Не са намерени маршрути.',
 	advancedSearchOptions: 'Разширени настройки',
 	selectTransitModes: 'Изберете видове транспорт',
@@ -145,12 +163,17 @@ const translations: Translations = {
 		LOW: 'Лек наклон',
 		HIGH: 'Голям наклон'
 	},
+	minimize: {
+		nonTransitTime: 'Минимизиране на ходене, каране на колело и др.',
+		modeSwitches: 'Минимизиране на смените на вида транспорт',
+		avoidModes: 'По възможност избягвай',
+		noModes: 'никакъв вид транспорт'
+	},
 	isochronesOpacity: 'Непрозрачност на периметъра',
 	isochrones: {
 		title: 'Достъпен периметър',
 		styling: 'Стил',
-		noData: 'Няма данни',
-		requestFailed: 'Заявката е неуспешна'
+		noData: 'Няма данни'
 	},
 	alerts: {
 		validFrom: 'Валидно от',
@@ -196,6 +219,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Toggle hillshades overlay',
 	routes: (n: number) => {
 		switch (n) {
@@ -210,12 +235,12 @@ const translations: Translations = {
 	pageTitle: {
 		default: 'MOTIS',
 		fromTo: (from, to) => `${from} до ${to}`,
-		departuresAt: (stop) => `Заминавания от ${stop}`,
-		arrivalsAt: (stop) => `Пристигания в ${stop}`,
 		isochronesFrom: (place) => `Достъпен периметър от ${place}`
 	},
 	tickets: 'Билети',
-	routeInformation: 'Допълнителна информация'
+	routeInformation: 'Допълнителна информация',
+	history: 'История',
+	clearHistory: 'Изчистване на историята'
 };
 
 export default translations;

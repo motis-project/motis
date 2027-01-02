@@ -212,6 +212,8 @@ export const stopInfo = <ThrowOnError extends boolean = false>(options?: Options
 
 /**
  * Get all available levels for a map section
+ * The diagonal of the bounding box given by `min` and `max` must not exceed server config variable `levels_max_box_diagonal_meters`.
+ *
  */
 export const levels = <ThrowOnError extends boolean = false>(options: Options<LevelsData, ThrowOnError>) => {
     return (options?.client ?? client).get<LevelsResponse, LevelsError, ThrowOnError>({
@@ -223,7 +225,7 @@ export const levels = <ThrowOnError extends boolean = false>(options: Options<Le
 /**
  * Given an area frame (box defined by the top-right and bottom-left corners),
  * it returns all routes and their respective shapes that operate within this area.
- * Routes are filtered by zoom level. On low zoom levels, only long distance trains will be shown
+ * Routes are filtered by zoom level, unless `modes` is set. On low zoom levels, only long distance trains will be shown
  * while on high zoom levels, also metros, buses and trams will be returned.
  *
  */

@@ -17,7 +17,7 @@
 #include "motis-api/motis-api.h"
 #include "motis/adr_extend_tt.h"
 #include "motis/config.h"
-#include "motis/elevators/parse_elevator_id_osm_mapping.h"
+#include "motis/elevators/elevators.h"
 #include "motis/fwd.h"
 #include "motis/gbfs/data.h"
 #include "motis/match_platforms.h"
@@ -27,9 +27,6 @@
 namespace motis {
 
 struct elevators;
-
-template <typename T>
-struct point_rtree;
 
 template <typename T>
 using ptr = std::unique_ptr<T>;
@@ -45,13 +42,20 @@ struct gpu_search_pool {
     nigiri::routing::gpu::gpu_raptor_state& state_;
   };
 
-  gpu_search_pool(nigiri::routing::gpu::gpu_timetable const&, unsigned n);
+  gpu_search_pool(nigiri::timetable const&,
+                  std::vector<config::server::gpu> const&,
+                  config::limits const&);
   ~gpu_search_pool();
 
-  lease acquire();
+  //  mc: waits for a free slot with a device McRAPTOR state.
+  // !mc: prefers bi-criteria state but falls back to McRAPTOR state.
+  lease acquire(bool mc = false);
+
+  bool has_mc() const;
 
   std::mutex mutex_;
   std::condition_variable cv_;
+  std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_timetable>> gtts_;
   std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> states_;
   std::vector<nigiri::routing::gpu::gpu_raptor_state*> free_;
 };
@@ -84,7 +88,6 @@ struct data {
   void load_flex_areas();
   void load_shapes();
   void load_railviz();
-  void load_tbd();
   void load_geocoder();
   void load_matches();
   void load_way_matches();
@@ -98,15 +101,14 @@ struct data {
 
   auto cista_members() {
     // !!! Remember to add all new members !!!
-    return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, tc_,
-                    w_, pl_, l_, elevations_, tt_, tbd_, tags_, location_rtree_,
-                    elevator_nodes_, elevator_osm_mapping_, shapes_,
-                    railviz_static_, matches_, way_matches_, rt_, gbfs_,
-                    osm_rt_, odm_bounds_, ride_sharing_bounds_, flex_areas_, metrics_,
-                    auser_
+    return std::tie(config_, initial_response_, t_, adr_ext_, f_, tz_, r_, w_,
+                    pl_, l_, elevations_, tt_, tags_, elevator_nodes_,
+                    elevator_id_to_nodes_, shapes_, railviz_static_, matches_,
+                    way_matches_, rt_, gbfs_, odm_bounds_, ride_sharing_bounds_,
+                    flex_areas_, metrics_, auser_
 #if defined(NIGIRI_CUDA)
                     ,
-                    gpu_tt_, gpu_pool_
+                    gpu_pool_
 #endif
     );
   }
@@ -120,17 +122,14 @@ struct data {
   ptr<adr::formatter> f_;
   ptr<vector_map<adr_extra_place_idx_t, date::time_zone const*>> tz_;
   ptr<adr::reverse> r_;
-  ptr<adr::cache> tc_;
   ptr<osr::ways> w_;
   ptr<osr::platforms> pl_;
   ptr<osr::lookup> l_;
   ptr<osr::elevation_storage> elevations_;
   cista::wrapped<nigiri::timetable> tt_;
-  cista::wrapped<nigiri::routing::tb::tb_data> tbd_;
   cista::wrapped<tag_lookup> tags_;
-  ptr<point_rtree<nigiri::location_idx_t>> location_rtree_;
   ptr<hash_set<osr::node_idx_t>> elevator_nodes_;
-  ptr<elevator_id_osm_mapping_t> elevator_osm_mapping_;
+  ptr<elevator_id_to_nodes_t> elevator_id_to_nodes_;
   ptr<nigiri::shapes_storage> shapes_;
   ptr<railviz_static_index> railviz_static_;
   cista::wrapped<vector_map<nigiri::location_idx_t, osr::platform_idx_t>>
@@ -139,14 +138,12 @@ struct data {
   ptr<tiles_data> tiles_;
   std::shared_ptr<rt> rt_{std::make_shared<rt>()};
   std::shared_ptr<gbfs::gbfs_data> gbfs_{};
-  std::shared_ptr<osm_rt_data> osm_rt_{};
   ptr<odm::bounds> odm_bounds_;
   ptr<odm::ride_sharing_bounds> ride_sharing_bounds_;
   ptr<flex::flex_areas> flex_areas_;
   ptr<metrics_registry> metrics_;
   ptr<std::map<std::string, auser>> auser_;
 #if defined(NIGIRI_CUDA)
-  ptr<nigiri::routing::gpu::gpu_timetable> gpu_tt_;
   ptr<gpu_search_pool> gpu_pool_;
 #endif
 };

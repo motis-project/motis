@@ -19,6 +19,43 @@ info:
     * /api/v1/* all other endpoints
 
     If you use the JS client lib https://www.npmjs.com/package/@motis-project/motis-client, endpoint versions will be taken into account automatically (i.e. the newest one available will be used).
+
+    Selecting response fields with `withFields` / `withoutFields`:
+
+    All endpoints returning JSON accept two optional query parameters that reduce the response to the properties a client needs:
+
+    * `withFields`: comma-separated list of property names. Only these properties are written, wherever they appear in the response (at any nesting level), together with the objects and arrays that lead to them. A listed property keeps its complete value.
+    * `withoutFields`: comma-separated list of property names. These properties are removed wherever they appear, also inside a value kept by `withFields`. A removed property is removed with its complete value, including properties listed in `withFields` below it.
+
+    Without either parameter, the response is complete. Property names that do not exist are ignored.
+
+    **Warning:** the filter also removes properties that are marked as required in the response schemas of this specification. A filtered response does therefore not necessarily match these schemas, and clients that rely on required properties (e.g. generated client libraries) may fail to read it.
+
+    Example: the next departure near Darmstadt Willy-Brandt-Platz with only stop name, stop id, departure time, track, mode and display name:
+
+    https://test.motis-project.org/api/v6/stoptimes?center=49.876118,8.650175&radius=20&withFields=name,stopId,departure,mode,track,displayName&withoutFields=tripFrom,tripTo&n=1
+
+    ```json
+    {
+      "stopTimes": [
+        {
+          "place": {
+            "name": "Darmstadt Willy-Brandt-Platz",
+            "stopId": "de-DELFI_de:06411:24747:1:1",
+            "departure": "2026-12-26T23:10:00Z",
+            "track": "2"
+          },
+          "mode": "TRAM",
+          "displayName": "4"
+        }
+      ],
+      "place": {
+        "name": "center"
+      }
+    }
+    ```
+
+    `stopTimes` and both `place` objects are kept because they contain listed properties. `tripFrom` and `tripTo` (first and last stop of the trip) are places as well and would also be written with their `name` and `stopId`, so `withoutFields` removes them.
   contact:
     email: felix@triptix.tech
   license:
@@ -81,6 +118,7 @@ paths:
             for each of them is estimated from the crow-fly distance to the coordinate
             at walking speed (1.5 m/s), rounded down to whole minutes.
             Works without OSM/street routing data loaded.
+            Is limited by server config variable `plan_max_radius_meters`, larger values are capped to this limit.
           schema:
             type: number
             format: double
@@ -139,8 +177,7 @@ paths:
             If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
             send an empty `transitModes` parameter instead.
 
-            If not provided, the routing uses the server-side default value
-            which is hardcoded and very high to cover all use cases.
+            If not provided, the routing uses the default of 14.
             
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the fastest) journeys not being found.
@@ -151,6 +188,7 @@ paths:
             i.e. `maxTransfers=0` only returns non-transit connections.
           schema:
             type: integer
+            default: 14
 
         - name: maxTravelTime
           in: query
@@ -196,7 +234,7 @@ paths:
             Optional. Default is 1.0
             
             Factor to multiply minimum required transfer times with.
-            Values smaller than 1.0 are not supported.
+            For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
           schema:
             type: number
             default: 1.0
@@ -245,6 +283,7 @@ paths:
             Average speed for bike routing.
           schema:
             $ref: '#/components/schemas/CyclingSpeed'
+            default: 4.2
 
         - name: vehicleHeight
           in: query
@@ -252,6 +291,7 @@ paths:
           description: Vehicle height in meters used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleHeight"
+            default: 4.0
 
         - name: vehicleWidth
           in: query
@@ -259,6 +299,7 @@ paths:
           description: Vehicle width in meters used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleWidth"
+            default: 2.55
 
         - name: vehicleLength
           in: query
@@ -266,6 +307,7 @@ paths:
           description: Vehicle length in meters used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleLength"
+            default: 18.75
 
         - name: vehicleWeight
           in: query
@@ -273,6 +315,7 @@ paths:
           description: Vehicle gross weight in tons used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleWeight"
+            default: 40.0
 
         - name: vehicleHazmat
           in: query
@@ -280,6 +323,7 @@ paths:
           description: Whether the vehicle carries hazardous materials for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleHazmat"
+            default: false
 
         - name: vehicleHazmatWater
           in: query
@@ -287,6 +331,7 @@ paths:
           description: Whether the vehicle carries hazardous materials dangerous to water for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleHazmatWater"
+            default: false
 
         - name: vehicleAxleCount
           in: query
@@ -294,6 +339,7 @@ paths:
           description: Axle count used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleAxleCount"
+            default: 5
 
         - name: vehicleAxleLoad
           in: query
@@ -301,6 +347,7 @@ paths:
           description: Maximum axle load in tons used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleAxleLoad"
+            default: 11.5
 
         - name: vehicleTrailer
           in: query
@@ -308,6 +355,7 @@ paths:
           description: Whether the vehicle has a trailer for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleTrailer"
+            default: true
 
         - name: vehicleTopSpeed
           in: query
@@ -315,6 +363,7 @@ paths:
           description: Vehicle top speed in km/h used for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleTopSpeed"
+            default: 80
 
         - name: vehicleLezAccess
           in: query
@@ -322,6 +371,7 @@ paths:
           description: Whether the vehicle is allowed to use low-emission zones for `HGV` street routing.
           schema:
             $ref: "#/components/schemas/VehicleLezAccess"
+            default: true
 
         - name: elevationCosts
           in: query
@@ -480,6 +530,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
 
         - name: preTransitRentalFormFactors
@@ -497,6 +548,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
 
         - name: postTransitRentalFormFactors
@@ -514,6 +566,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
 
         - name: directRentalPropulsionTypes
@@ -531,6 +584,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
 
         - name: preTransitRentalPropulsionTypes
@@ -548,6 +602,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
 
         - name: postTransitRentalPropulsionTypes
@@ -565,6 +620,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
 
         - name: directRentalProviders
@@ -581,6 +637,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: directRentalProviderGroups
@@ -597,6 +654,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: preTransitRentalProviders
@@ -613,6 +671,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: preTransitRentalProviderGroups
@@ -629,6 +688,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: postTransitRentalProviders
@@ -645,6 +705,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: postTransitRentalProviderGroups
@@ -661,6 +722,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
 
         - name: ignoreDirectRentalReturnConstraints
@@ -758,13 +820,13 @@ paths:
             and the other is better on departure time (latest wins).
             In combination with arriveBy this parameter cover the following use cases:
             
-            `timetable=false` = waiting for the first transit departure/arrival is considered travel time:
+            `timetableView=false` = waiting for the first transit departure/arrival is considered travel time:
               - `arriveBy=true`: event (e.g. a meeting) starts at 10:00 am,
                 compute the best journeys that arrive by that time (maximizes departure time)
               - `arriveBy=false`: event (e.g. a meeting) ends at 11:00 am,
                 compute the best journeys that depart after that time
             
-            `timetable=true` = optimize "later departure" + "earlier arrival" and give all options over a time window:
+            `timetableView=true` = optimize "later departure" + "earlier arrival" and give all options over a time window:
               - `arriveBy=true`: the time window around `date` and `time` refers to the arrival time window
               - `arriveBy=false`: the time window around `date` and `time` refers to the departure time window
           schema:
@@ -879,10 +941,26 @@ paths:
             default: 10
             minimum: 0
 
+        - name: directFilter
+          in: query
+          required: false
+          description: |
+            Optional. Experimental. Default is `true`.
+            Removes transit itineraries whose first or last mile (or both
+            together) takes at least as long as the direct connection with the
+            same mode. `false` keeps them, e.g. to compare routing algorithms
+            on their raw results.
+          schema:
+            type: boolean
+            default: true
+
         - name: timeout
           in: query
           required: false
-          description: Optional. Query timeout in seconds.
+          description: |
+            Optional. Query timeout in seconds. Exceeding it fails the request with
+            the error `timeout` (no partial results). Is limited by server config
+            variable `routing_max_timeout_seconds`.
           schema:
             type: integer
             minimum: 0
@@ -893,6 +971,7 @@ paths:
           description: Optional. Experimental. Number of passengers (e.g. for ODM or price calculation)
           schema:
             type: integer
+            default: 1
             minimum: 1
 
         - name: luggage
@@ -902,7 +981,8 @@ paths:
             Optional. Experimental. Number of luggage pieces; base unit: airline cabin luggage (e.g. for ODM or price calculation)
           schema:
             type: integer
-            minimum: 1
+            default: 0
+            minimum: 0
 
         - name: slowDirect
           in: query
@@ -945,6 +1025,7 @@ paths:
             for the next transit leg / departing after the previous transit
             leg's arrival). Each alternative is a 3-leg sequence
             `[ingress footpath, transit, egress footpath]`.
+            Is limited by server config variable `plan_max_leg_alternatives`, larger values are capped to this limit.
           schema:
             type: integer
             default: 0
@@ -986,17 +1067,62 @@ paths:
               type: string
           explode: false
 
-        - name: algorithm
+        - name: minimizeNonTransit
           in: query
           required: false
-          description: algorithm to use
+          description: |
+            Add "minutes not on transit" (pre-/post-transit legs and transfer
+            footpaths) as an extra Pareto criterion, so the result also keeps
+            journeys that trade a little arrival time for less walking. Each of
+            these legs counts in full 5-minute steps (rounded down).
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
           schema:
-            type: string
-            enum:
-              - RAPTOR
-              - PONG
-              - TB
-            default: PONG
+            type: boolean
+            default: false
+
+        - name: minimizeModeSwitches
+          in: query
+          required: false
+          description: |
+            Add "number of switches between mode groups on consecutive trips" as an
+            extra Pareto criterion, rewarding journeys that stay within one group.
+            A change between groups counts (`BUS -> SUBWAY`), a change within a
+            group does not (`TRAM -> BUS`, `SUBURBAN -> SUBWAY`). Groups:
+
+            - `HIGHSPEED_RAIL`
+            - `LONG_DISTANCE`, `NIGHT_RAIL`
+            - `COACH`
+            - `REGIONAL_RAIL`
+            - `SUBURBAN`, `SUBWAY`
+            - `TRAM`, `BUS`
+            - all other modes
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
+          schema:
+            type: boolean
+            default: false
+
+        - name: avoidModes
+          in: query
+          required: false
+          description: |
+            Transit modes (as in `transitModes`) to add as a binary "avoid" Pareto
+            criterion: the result keeps both the fastest journey and the best one
+            that uses none of these modes, instead of filtering them out. Several
+            modes form one criterion - the result adds the best journey that uses
+            none of them, not one trade-off per mode. Street modes are ignored.
+
+            Setting this switches routing to the multi-criteria engine.
+            Not compatible with via-search.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Mode'
+            default: []
+          explode: false
       responses:
         '422':
           description: Unprocessable Entity
@@ -1069,11 +1195,13 @@ paths:
                     description: |
                       Use the cursor to get the previous page of results. Insert the cursor into the request and post it to get the previous page.
                       The previous page is a set of itineraries departing BEFORE the first itinerary in the result for a depart after search. When using the default sort order the previous set of itineraries is inserted before the current result.
+                      Empty for `timetableView=false`: it cannot be paged.
                     type: string
                   nextPageCursor:
                     description: |
                       Use the cursor to get the next page of results. Insert the cursor into the request and post it to get the next page.
                       The next page is a set of itineraries departing AFTER the last itinerary in this result.
+                      Empty for `timetableView=false`: it cannot be paged.
                     type: string
     post:
       tags:
@@ -1178,56 +1306,67 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHeight"
+            default: 4.0
         - name: vehicleWidth
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWidth"
+            default: 2.55
         - name: vehicleLength
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLength"
+            default: 18.75
         - name: vehicleWeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWeight"
+            default: 40.0
         - name: vehicleHazmat
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmat"
+            default: false
         - name: vehicleHazmatWater
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmatWater"
+            default: false
         - name: vehicleAxleCount
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleCount"
+            default: 5
         - name: vehicleAxleLoad
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleLoad"
+            default: 11.5
         - name: vehicleTrailer
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTrailer"
+            default: true
         - name: vehicleTopSpeed
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTopSpeed"
+            default: 80
         - name: vehicleLezAccess
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLezAccess"
+            default: true
         - name: elevationCosts
           in: query
           required: false
@@ -1388,6 +1527,7 @@ paths:
             The maximum travel time in minutes.
             If not provided, the routing uses the value
             hardcoded in the server which is usually quite high.
+            Larger values are capped to this hardcoded value.
 
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the least transfers) journeys not being found.
@@ -1395,6 +1535,7 @@ paths:
             it can lead to slow routing performance.
           schema:
             type: integer
+            minimum: 0
 
         - name: maxMatchingDistance
           in: query
@@ -1429,8 +1570,8 @@ paths:
             If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
             send an empty `transitModes` parameter instead.
 
-            If not provided, the routing uses the server-side default value
-            which is hardcoded and very high to cover all use cases.
+            If not provided, the routing uses the default of 14.
+            Larger values are capped to this hardcoded value.
 
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the fastest) journeys not being found.
@@ -1438,6 +1579,8 @@ paths:
             it can lead to slow routing performance.
           schema:
             type: integer
+            default: 14
+            minimum: 0
 
         - name: minTransferTime
           in: query
@@ -1468,7 +1611,7 @@ paths:
             Optional. Default is 1.0
 
             Factor to multiply minimum required transfer times with.
-            Values smaller than 1.0 are not supported.
+            For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
           schema:
             type: number
             default: 1.0
@@ -1515,72 +1658,84 @@ paths:
             Average speed for bike routing.
           schema:
             $ref: "#/components/schemas/CyclingSpeed"
+            default: 4.2
 
         - name: vehicleHeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHeight"
+            default: 4.0
 
         - name: vehicleWidth
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWidth"
+            default: 2.55
 
         - name: vehicleLength
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLength"
+            default: 18.75
 
         - name: vehicleWeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWeight"
+            default: 40.0
 
         - name: vehicleHazmat
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmat"
+            default: false
 
         - name: vehicleHazmatWater
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmatWater"
+            default: false
 
         - name: vehicleAxleCount
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleCount"
+            default: 5
 
         - name: vehicleAxleLoad
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleLoad"
+            default: 11.5
 
         - name: vehicleTrailer
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTrailer"
+            default: true
 
         - name: vehicleTopSpeed
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTopSpeed"
+            default: 80
 
         - name: vehicleLezAccess
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLezAccess"
+            default: true
 
         - name: elevationCosts
           in: query
@@ -1854,7 +2009,7 @@ paths:
         - name: maxTravelTime
           in: query
           required: true
-          description: The maximum travel time in minutes. Defaults to 90. The limit may be increased by the server administrator using `onetoall_max_travel_minutes` option in `config.yml`. See documentation for details.
+          description: The maximum travel time in minutes. The limit defaults to 90 and may be increased by the server administrator using `onetoall_max_travel_minutes` option in `config.yml`. See documentation for details.
           schema:
             type: integer
         - name: arriveBy
@@ -1876,8 +2031,7 @@ paths:
             If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
             send an empty `transitModes` parameter instead.
 
-            If not provided, the routing uses the server-side default value
-            which is hardcoded and very high to cover all use cases.
+            If not provided, the routing uses the default of 14.
             
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the fastest) journeys not being found.
@@ -1888,6 +2042,7 @@ paths:
             i.e. `maxTransfers=0` only returns non-transit connections.
           schema:
             type: integer
+            default: 14
         - name: minTransferTime
           in: query
           required: false
@@ -1917,7 +2072,7 @@ paths:
             Optional. Default is 1.0
 
             Factor to multiply minimum required transfer times with.
-            Values smaller than 1.0 are not supported.
+            For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
           schema:
             type: number
             default: 1.0
@@ -1976,72 +2131,84 @@ paths:
             Average speed for bike routing.
           schema:
             $ref: '#/components/schemas/CyclingSpeed'
+            default: 4.2
 
         - name: vehicleHeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHeight"
+            default: 4.0
 
         - name: vehicleWidth
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWidth"
+            default: 2.55
 
         - name: vehicleLength
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLength"
+            default: 18.75
 
         - name: vehicleWeight
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleWeight"
+            default: 40.0
 
         - name: vehicleHazmat
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmat"
+            default: false
 
         - name: vehicleHazmatWater
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleHazmatWater"
+            default: false
 
         - name: vehicleAxleCount
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleCount"
+            default: 5
 
         - name: vehicleAxleLoad
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleAxleLoad"
+            default: 11.5
 
         - name: vehicleTrailer
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTrailer"
+            default: true
 
         - name: vehicleTopSpeed
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleTopSpeed"
+            default: 80
 
         - name: vehicleLezAccess
           in: query
           required: false
           schema:
             $ref: "#/components/schemas/VehicleLezAccess"
+            default: true
 
         - name: elevationCosts
           in: query
@@ -2174,6 +2341,22 @@ paths:
             type: integer
             default: 900
             minimum: 0
+
+        - name: realtimeMode
+          in: query
+          required: false
+          description: |
+            Optional. Default is `REALTIME`.
+
+            Controls whether realtime data is used for routing.
+            - `REALTIME`: Use the realtime timetable (delays, cancellations,
+              added/changed trips).
+            - `REALTIME_ANNOTATION_ONLY`: behaves like `OFF` since this
+              endpoint does not annotate its response with realtime data.
+            - `OFF`: only the scheduled timetable is used.
+          schema:
+            $ref: '#/components/schemas/RealtimeMode'
+            default: REALTIME
 
       responses:
         '422':
@@ -2500,12 +2683,6 @@ paths:
           schema:
             type: boolean
             default: true
-        - name: withFares
-          in: query
-          required: false
-          schema:
-            type: boolean
-            default: false
         - name: withScheduledSkippedStops
           in: query
           required: false
@@ -2515,6 +2692,9 @@ paths:
         - name: numLegAlternatives
           in: query
           required: false
+          description: |
+            Maximum number of alternatives to return per transit leg, see `/plan`.
+            Is limited by server config variable `plan_max_leg_alternatives`, larger values are capped to this limit.
           schema:
             type: integer
             default: 0
@@ -2607,6 +2787,7 @@ paths:
           description: Average speed for bike routing on the first/last mile.
           schema:
             $ref: '#/components/schemas/CyclingSpeed'
+            default: 4.2
         - name: elevationCosts
           in: query
           required: false
@@ -2627,7 +2808,9 @@ paths:
         - name: maxPreTransitTime
           in: query
           required: false
-          description: Maximum time in seconds for the first (access) street leg.
+          description: |
+            Maximum time in seconds for the first (access) street leg.
+            Is limited by server config variable `street_routing_max_prepost_transit_seconds`.
           schema:
             type: integer
             default: 900
@@ -2635,7 +2818,9 @@ paths:
         - name: maxPostTransitTime
           in: query
           required: false
-          description: Maximum time in seconds for the last (egress) street leg.
+          description: |
+            Maximum time in seconds for the last (egress) street leg.
+            Is limited by server config variable `street_routing_max_prepost_transit_seconds`.
           schema:
             type: integer
             default: 900
@@ -2648,6 +2833,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
         - name: postTransitRentalFormFactors
           in: query
@@ -2657,6 +2843,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalFormFactor'
+            default: []
           explode: false
         - name: preTransitRentalPropulsionTypes
           in: query
@@ -2666,6 +2853,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
         - name: postTransitRentalPropulsionTypes
           in: query
@@ -2675,6 +2863,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/RentalPropulsionType'
+            default: []
           explode: false
         - name: preTransitRentalProviders
           in: query
@@ -2684,6 +2873,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
         - name: postTransitRentalProviders
           in: query
@@ -2693,6 +2883,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
         - name: preTransitRentalProviderGroups
           in: query
@@ -2702,6 +2893,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
         - name: postTransitRentalProviderGroups
           in: query
@@ -2711,6 +2903,7 @@ paths:
             type: array
             items:
               type: string
+            default: []
           explode: false
         - name: ignorePreTransitRentalReturnConstraints
           in: query
@@ -2906,6 +3099,8 @@ paths:
             If set, all stops at parent stations and their child stops in the specified radius
             are returned.
 
+            Is limited by server config variable `stop_max_radius_meters`, larger values are rejected.
+
         - name: exactRadius
           in: query
           schema:
@@ -3084,6 +3279,17 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: modes
+          in: query
+          required: false
+          description: |
+            Optional. Only return trips of these modes.
+            If set, the zoom level is ignored for filtering.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Mode'
+          explode: false
         - name: precision
           in: query
           required: false
@@ -3211,6 +3417,7 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/Mode'
+          explode: false
 
         - name: language
           in: query
@@ -3296,6 +3503,8 @@ paths:
             If set, all stops at parent stations and their child stops in the
             specified radius are returned. Required if stopId is not given.
 
+            Is limited by server config variable `stop_max_radius_meters`, larger values are rejected.
+
         - name: exactRadius
           in: query
           schema:
@@ -3369,6 +3578,8 @@ paths:
       tags:
         - map
       summary: Get all available levels for a map section
+      description: |
+        The diagonal of the bounding box given by `min` and `max` must not exceed server config variable `levels_max_box_diagonal_meters`.
       operationId: levels
       parameters:
         - name: min
@@ -3425,7 +3636,7 @@ paths:
       summary: |
         Given an area frame (box defined by the top-right and bottom-left corners),
         it returns all routes and their respective shapes that operate within this area.
-        Routes are filtered by zoom level. On low zoom levels, only long distance trains will be shown
+        Routes are filtered by zoom level, unless `modes` is set. On low zoom levels, only long distance trains will be shown
         while on high zoom levels, also metros, buses and trams will be returned.
       parameters:
         - name: zoom
@@ -3446,6 +3657,17 @@ paths:
           description: latitude,longitude pair of the upper left coordinate
           schema:
             type: string
+        - name: modes
+          in: query
+          required: false
+          description: |
+            Optional. Only return routes of these modes.
+            If set, the zoom level is ignored for filtering.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Mode'
+          explode: false
         - name: language
           in: query
           required: false
@@ -4363,6 +4585,22 @@ components:
         - NORMAL
         - NOT_ALLOWED
 
+    TimestampReason:
+      type: string
+      description: |
+        Reason for an arrival/departure timestamp, i.e. what the time is based on.
+        - `NO_RT_DATA` - no real-time data available, the time is the scheduled time
+        - `INCONSISTENT_RT` - no consistent real-time data available for this event, the time was changed by MOTIS, e.g. to prevent the vehicle from arriving before departing at a previous stop, or because the real-time data could not be matched unambiguously
+        - `OBSERVED` - the time is a real-time time that was observed/recorded by the real-time data source
+        - `PROPAGATED` - the time is a real-time time that was computed by propagating the real-time delay of a preceding event
+        - `PREDICTED` - the time is a real-time time that was predicted by the real-time data source
+      enum:
+        - NO_RT_DATA
+        - INCONSISTENT_RT
+        - OBSERVED
+        - PROPAGATED
+        - PREDICTED
+
     WheelchairAccessibility:
       type: string
       enum:
@@ -4374,6 +4612,69 @@ components:
       enum:
         - NONE
         - COMPULSORY
+
+    BookingType:
+      description: |
+        GTFS-Flex `booking_type`:
+          - `REAL_TIME`: real time booking
+          - `UP_TO_SAME_DAY`: up to same-day booking with advance notice
+          - `UP_TO_PRIOR_DAYS`: up to prior day(s) booking
+      type: string
+      enum:
+        - REAL_TIME
+        - UP_TO_SAME_DAY
+        - UP_TO_PRIOR_DAYS
+
+    BookingRule:
+      description: |
+        GTFS-Flex booking rule (`booking_rules.txt`).
+        Days before the day of travel are counted in the agency timezone (only days of `prior_notice_service_id` if set).
+        `prior_notice_start_time` and `prior_notice_last_time` are local times in the agency timezone
+        (see https://github.com/google/transit/issues/670).
+      type: object
+      required:
+        - bookingType
+      properties:
+        bookingType:
+          $ref: '#/components/schemas/BookingType'
+        priorNoticeDurationMin:
+          description: Minimum number of minutes before travel to make the booking request (`UP_TO_SAME_DAY`).
+          type: integer
+        priorNoticeDurationMax:
+          description: Maximum number of minutes before travel to make the booking request (`UP_TO_SAME_DAY`).
+          type: integer
+        earliestBookingTime:
+          description: |
+            Earliest time to make the booking request for this leg.
+              - `UP_TO_SAME_DAY`: `startTime` of the leg minus `priorNoticeDurationMax`
+              - `UP_TO_PRIOR_DAYS`: `prior_notice_start_time` on the day `prior_notice_start_day` days before the day of travel
+          type: string
+          format: date-time
+        latestBookingTime:
+          description: |
+            Latest time to make the booking request for this leg.
+              - `UP_TO_SAME_DAY`: `startTime` of the leg minus `priorNoticeDurationMin`
+              - `UP_TO_PRIOR_DAYS`: `prior_notice_last_time` on the day `prior_notice_last_day` days before the day of travel
+          type: string
+          format: date-time
+        message:
+          description: Message to riders utilizing service at a stop when booking on-demand pickup and drop off.
+          type: string
+        pickupMessage:
+          description: Message to riders utilizing service at a stop when booking on-demand pickup.
+          type: string
+        dropOffMessage:
+          description: Message to riders utilizing service at a stop when booking on-demand drop off.
+          type: string
+        phoneNumber:
+          description: Phone number to call to make the booking request.
+          type: string
+        infoUrl:
+          description: URL providing information about the booking rule.
+          type: string
+        bookingUrl:
+          description: URL to an online interface or app where the booking request can be made.
+          type: string
 
     Place:
       type: object
@@ -4455,6 +4756,16 @@ components:
         cancelled:
           description: Whether this stop is cancelled due to the realtime situation.
           type: boolean
+        arrivalTimestampReason:
+          description: |
+            Reason for the arrival timestamp, i.e. what the arrival time is based on.
+            Only set for stops of transit trips with an arrival.
+          $ref: '#/components/schemas/TimestampReason'
+        departureTimestampReason:
+          description: |
+            Reason for the departure timestamp, i.e. what the departure time is based on.
+            Only set for stops of transit trips with a departure.
+          $ref: '#/components/schemas/TimestampReason'
         alerts:
           description: Alerts for this stop.
           type: array
@@ -4474,6 +4785,12 @@ components:
           description: Time that on-demand service ends
           type: string
           format: date-time
+        pickupBookingRule:
+          description: for `FLEX` transports, the booking rule for boarding at this place (`from` of the leg)
+          $ref: '#/components/schemas/BookingRule'
+        dropOffBookingRule:
+          description: for `FLEX` transports, the booking rule for alighting at this place (`to` of the leg)
+          $ref: '#/components/schemas/BookingRule'
         modes:
           description: available transport modes for stops
           type: array
@@ -4550,7 +4867,7 @@ components:
           $ref: '#/components/schemas/Mode'
           description: Transport mode for this leg
         realTime:
-          description: Whether there is real-time data about this leg
+          description: Whether there is real-time data for this arrival/departure (i.e. `place.arrivalTimestampReason`/`place.departureTimestampReason` is neither `NO_RT_DATA` nor `INCONSISTENT_RT`)
           type: boolean
         headsign:
           description: |
@@ -4704,7 +5021,7 @@ components:
           type: string
           format: date-time
         realTime:
-          description: Whether there is real-time data about this leg
+          description: Whether there is real-time data for the departure or arrival of this leg
           type: boolean
         polyline:
           description: Google polyline encoded coordinate sequence (with precision 5) where the trip travels on this segment.
@@ -4778,9 +5095,11 @@ components:
         fromOsmNode:
           description: OpenStreetMap node ID where this segment starts
           type: integer
+          format: int64
         toOsmNode:
           description: OpenStreetMap node ID where this segment ends
           type: integer
+          format: int64
         polyline:
           $ref: '#/components/schemas/EncodedPolyline'
         streetName:
@@ -5131,6 +5450,16 @@ components:
           description: List of vehicle docks currently available at this station (vehicle type ID -> count)
           additionalProperties:
             type: integer
+        capacity:
+          type: integer
+          description: |
+            Number of docks or parking spots at this station.
+        numDocksAvailable:
+          type: integer
+          description: |
+            Total number of free docks at this station, for feeds that publish
+            the total instead of per vehicle type counts. Absent if the feed
+            does not publish num_docks_available.
         stationArea:
           $ref: '#/components/schemas/MultiPolygon'
         bbox:
@@ -5323,7 +5652,7 @@ components:
           format: date-time
           description: scheduled leg arrival time
         realTime:
-          description: Whether there is real-time data about this leg
+          description: Whether there is real-time data for the departure or arrival of this leg (i.e. `from.departureTimestampReason` or `to.arrivalTimestampReason` is neither `NO_RT_DATA` nor `INCONSISTENT_RT`)
           type: boolean
         scheduled:
           description: |
@@ -5408,16 +5737,19 @@ components:
             $ref: '#/components/schemas/StepInstruction'
         rental:
           $ref: '#/components/schemas/Rental'
-        fareTransferIndex:
+        feedFaresIndex:
           type: integer
           description: |
-            Index into `Itinerary.fareTransfers` array
-            to identify which fare transfer this leg belongs to
+            Index into the `Itinerary.feedFares` array
+            to identify the feed fares this leg belongs to.
+            Not set if no fares are available for the leg's feed; such legs are unpriced.
         effectiveFareLegIndex:
           type: integer
           description: |
-            Index into the `Itinerary.fareTransfers[fareTransferIndex].effectiveFareLegProducts` array
-            to identify which effective fare leg this itinerary leg belongs to
+            Position of the effective fare leg this itinerary leg belongs to within its feed fares:
+            index into `fareLegProducts` of each `FareProfile` of the feed fares.
+            Consecutive itinerary legs that are priced as one (e.g. interlined legs)
+            belong to the same effective fare leg.
         alerts:
           description: Alerts for this stop.
           type: array
@@ -5476,13 +5808,13 @@ components:
     RiderCategory:
       type: object
       required:
-        - riderCategoryName
-        - isDefaultFareCategory
+        - name
+        - isDefault
       properties:
-        riderCategoryName:
+        name:
           description: Rider category name as displayed to the rider.
           type: string
-        isDefaultFareCategory:
+        isDefault:
           description: Specifies if this category should be considered the default (i.e. the main category displayed to riders).
           type: boolean
         eligibilityUrl:
@@ -5502,22 +5834,31 @@ components:
     FareMedia:
       type: object
       required:
-        - fareMediaType
+        - type
       properties:
-        fareMediaName:
+        name:
           description: Name of the fare media. Required for transit cards and mobile apps.
           type: string
-        fareMediaType:
+        type:
           description: The type of fare media.
           $ref: '#/components/schemas/FareMediaType'
 
     FareProduct:
       type: object
+      description: |
+        A product that can be bought (e.g. a single ticket or a pass) for one rider category
+        and fare media, with its price.
       required:
+        - id
         - name
         - amount
         - currency
       properties:
+        id:
+          description: |
+            Identifier of the product in the source data (e.g. GTFS `fare_product_id`).
+            Products with the same id are the same product for different rider categories or fare media.
+          type: string
         name:
           description: The name of the fare product as displayed to riders.
           type: string
@@ -5532,57 +5873,97 @@ components:
         media:
           $ref: '#/components/schemas/FareMedia'
 
-    FareTransferRule:
-      type: string
-      enum:
-        - A_AB
-        - A_AB_B
-        - AB
+    FareLegProducts:
+      type: object
+      description: The products of one effective fare leg for a profile (see `FareProfile.fareLegProducts`).
+      required:
+        - picked
+        - alternatives
+      properties:
+        picked:
+          description: |
+            The products bought at this effective fare leg, as indices into `FeedFares.products`.
+            A product that also covers following effective fare legs (e.g. a transfer product)
+            is listed only at the leg where it is bought.
+            Empty if nothing is bought here: the leg is covered by products bought at previous legs
+            or has no product for this profile (see `unpriced`).
+          type: array
+          items:
+            type: integer
+        alternatives:
+          description: |
+            Other products that would also cover this effective fare leg for this profile
+            (e.g. day or monthly passes), as indices into `FeedFares.products`, sorted by price:
+            for each product the cheapest record this profile can buy. Not included in `totalAmount`.
+            Empty if the leg is covered by products bought at previous legs.
+          type: array
+          items:
+            type: integer
+        unpriced:
+          description: |
+            True if there is no product available for this (rider category, fare media) combination on this effective fare leg.
+          type: boolean
+          default: false
 
-    FareTransfer:
+    FareProfile:
+      type: object
+      description: A combination of rider category and fare media.
+      required:
+        - fareLegProducts
+      properties:
+        riderCategory:
+          description: |
+            Not set only if the feed has no default rider category: then the profile stands for
+            travelers without a specific rider category.
+          $ref: '#/components/schemas/RiderCategory'
+        media:
+          description: Not set if any fare media can be used.
+          $ref: '#/components/schemas/FareMedia'
+        totalAmount:
+          description: |
+            Sum of the `picked` products of all effective fare legs of these feed fares.
+            Not set if the products use different currencies.
+          type: number
+        currency:
+          description: |
+            ISO 4217 currency code of `totalAmount`.
+            Not set if no product has to be bought (`totalAmount` is 0)
+            or if the products use different currencies (`totalAmount` is not set either).
+          type: string
+        fareLegProducts:
+          description: |
+            One entry per effective fare leg of the feed fares (index: `Leg.effectiveFareLegIndex`):
+            the products applicable to this leg for this profile, split into `picked`
+            (included in `totalAmount`) and `alternatives` (not included).
+            A product that covers several effective fare legs is listed only at the leg where it is bought;
+            the legs it covers have empty lists.
+          type: array
+          items:
+            $ref: '#/components/schemas/FareLegProducts'
+
+    FeedFares:
       type: object
       description: |
-        The concept is derived from: https://gtfs.org/documentation/schedule/reference/#fare_transfer_rulestxt
+        Experimental (format might change).
 
-        Terminology:
-          - **Leg**: An itinerary leg as described by the `Leg` type of this API description.
-          - **Effective Fare Leg**: Itinerary legs can be joined together to form one *effective fare leg*.
-          - **Fare Transfer**: A fare transfer groups two or more effective fare legs.
-          - **A** is the first *effective fare leg* of potentially multiple consecutive legs contained in a fare transfer
-          - **B** is any *effective fare leg* following the first *effective fare leg* in this transfer
-          - **AB** are all changes between *effective fare legs* contained in this transfer
-
-        The fare transfer rule is used to derive the final set of products of the itinerary legs contained in this transfer:
-          - A_AB means that any product from the first effective fare leg combined with the product attached to the transfer itself (AB) which can be empty (= free). Note that all subsequent effective fare leg products need to be ignored in this case.
-          - A_AB_B mean that a product for each effective fare leg needs to be purchased in a addition to the product attached to the transfer itself (AB) which can be empty (= free)
-          - AB only the transfer product itself has to be purchased. Note that all fare products attached to the contained effective fare legs need to be ignored in this case.
-
-        An itinerary `Leg` references the index of the fare transfer and the index of the effective fare leg in this transfer it belongs to.
+        `FeedFares` contains the fare profiles of a run of consecutive transit legs from one feed.
       required:
-        - effectiveFareLegProducts
+        - profiles
+        - products
       properties:
-        rule:
-          $ref: '#/components/schemas/FareTransferRule'
-        transferProducts:
+        profiles:
+          description: |
+            One entry per (rider category, fare media) profile, each with the cheapest products for this profile.
+            The first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
+          type: array
+          items:
+            $ref: '#/components/schemas/FareProfile'
+        products:
+          description: |
+            The fare products referenced in `FareLegProducts.picked` and `FareLegProducts.alternatives` by their index, each product.
           type: array
           items:
             $ref: '#/components/schemas/FareProduct'
-        effectiveFareLegProducts:
-          description: |
-            Lists all valid fare products for the effective fare legs.
-            This is an `array<array<FareProduct>>` where the inner array
-            lists all possible fare products that would cover this effective fare leg.
-            Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
-            You can see the outer array as AND (you need one ticket for each effective fare leg (`A_AB_B`), the first effective fare leg (`A_AB`) or no fare leg at all but only the transfer product (`AB`)
-            and the inner array as OR (you can choose which ticket to buy)
-
-          type: array
-          items:
-            type: array
-            items:
-              type: array
-              items:
-                $ref: '#/components/schemas/FareProduct'
 
     LegId:
       type: object
@@ -5720,6 +6101,28 @@ components:
           items:
             $ref: '#/components/schemas/PlanOffset'
 
+    ItineraryCriteria:
+      description: |
+        Experimental. Debug output.
+
+        The values of the criteria the multi-criteria engine optimized for this itinerary.
+        Each value is only present if its criterion was requested (see plan parameters)
+        and the multi-criteria engine was supported.
+      type: object
+      properties:
+        nonTransit:
+          description: |
+            see `minimizeNonTransit`
+          type: integer
+        modeSwitches:
+          description: |
+            see `minimizeModeSwitches`
+          type: integer
+        usesAvoidedMode:
+          description: |
+            see `avoidModes`
+          type: boolean
+
     Itinerary:
       type: object
       required:
@@ -5754,11 +6157,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Leg'
-        fareTransfers:
-          description: Fare information
+        feedFares:
+          description: |
+            Experimental (format might change). Fare information, one entry per run of consecutive
+            transit legs from the same feed with fare data, in the order of the legs.
           type: array
           items:
-            $ref: '#/components/schemas/FareTransfer'
+            $ref: '#/components/schemas/FeedFares'
+        criteria:
+          $ref: '#/components/schemas/ItineraryCriteria'
 
     Transfer:
       description: transfer from one location to another
@@ -5913,6 +6320,7 @@ components:
             The maximum travel time in minutes.
             If not provided, the routing uses the value
             hardcoded in the server which is usually quite high.
+            Larger values are capped to this hardcoded value.
 
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the least transfers) journeys not being found.
@@ -5942,14 +6350,15 @@ components:
             If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
             send an empty `transitModes` parameter instead.
 
-            If not provided, the routing uses the server-side default value
-            which is hardcoded and very high to cover all use cases.
+            If not provided, the routing uses the default of 14.
+            Larger values are capped to this hardcoded value.
 
             *Warning*: Use with care. Setting this too low can lead to
             optimal (e.g. the fastest) journeys not being found.
             If this value is too low to reach the destination at all,
             it can lead to slow routing performance.
           type: integer
+          default: 14
         minTransferTime:
           description: |
             Optional. Default is 0 minutes.
@@ -5969,7 +6378,7 @@ components:
             Optional. Default is 1.0
 
             Factor to multiply minimum required transfer times with.
-            Values smaller than 1.0 are not supported.
+            For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
           type: number
           default: 1.0
         useRoutedTransfers:
@@ -5999,28 +6408,40 @@ components:
 
             Average speed for bike routing.
           $ref: "#/components/schemas/CyclingSpeed"
+          default: 4.2
         vehicleHeight:
           $ref: "#/components/schemas/VehicleHeight"
+          default: 4.0
         vehicleWidth:
           $ref: "#/components/schemas/VehicleWidth"
+          default: 2.55
         vehicleLength:
           $ref: "#/components/schemas/VehicleLength"
+          default: 18.75
         vehicleWeight:
           $ref: "#/components/schemas/VehicleWeight"
+          default: 40.0
         vehicleHazmat:
           $ref: "#/components/schemas/VehicleHazmat"
+          default: false
         vehicleHazmatWater:
           $ref: "#/components/schemas/VehicleHazmatWater"
+          default: false
         vehicleAxleCount:
           $ref: "#/components/schemas/VehicleAxleCount"
+          default: 5
         vehicleAxleLoad:
           $ref: "#/components/schemas/VehicleAxleLoad"
+          default: 11.5
         vehicleTrailer:
           $ref: "#/components/schemas/VehicleTrailer"
+          default: true
         vehicleTopSpeed:
           $ref: "#/components/schemas/VehicleTopSpeed"
+          default: 80
         vehicleLezAccess:
           $ref: "#/components/schemas/VehicleLezAccess"
+          default: true
         elevationCosts:
           description: |
             Optional. Default is `NONE`.

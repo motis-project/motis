@@ -466,9 +466,86 @@ export type VertexType = 'NORMAL' | 'BIKESHARE' | 'TRANSIT';
  */
 export type PickupDropoffType = 'NORMAL' | 'NOT_ALLOWED';
 
+/**
+ * Reason for an arrival/departure timestamp, i.e. what the time is based on.
+ * - `NO_RT_DATA` - no real-time data available, the time is the scheduled time
+ * - `INCONSISTENT_RT` - no consistent real-time data available for this event, the time was changed by MOTIS, e.g. to prevent the vehicle from arriving before departing at a previous stop, or because the real-time data could not be matched unambiguously
+ * - `OBSERVED` - the time is a real-time time that was observed/recorded by the real-time data source
+ * - `PROPAGATED` - the time is a real-time time that was computed by propagating the real-time delay of a preceding event
+ * - `PREDICTED` - the time is a real-time time that was predicted by the real-time data source
+ *
+ */
+export type TimestampReason = 'NO_RT_DATA' | 'INCONSISTENT_RT' | 'OBSERVED' | 'PROPAGATED' | 'PREDICTED';
+
 export type WheelchairAccessibility = 'ACCESSIBLE' | 'NOT_ACCESSIBLE';
 
 export type Reservation = 'NONE' | 'COMPULSORY';
+
+/**
+ * GTFS-Flex `booking_type`:
+ * - `REAL_TIME`: real time booking
+ * - `UP_TO_SAME_DAY`: up to same-day booking with advance notice
+ * - `UP_TO_PRIOR_DAYS`: up to prior day(s) booking
+ *
+ */
+export type BookingType = 'REAL_TIME' | 'UP_TO_SAME_DAY' | 'UP_TO_PRIOR_DAYS';
+
+/**
+ * GTFS-Flex booking rule (`booking_rules.txt`).
+ * Days before the day of travel are counted in the agency timezone (only days of `prior_notice_service_id` if set).
+ * `prior_notice_start_time` and `prior_notice_last_time` are local times in the agency timezone
+ * (see https://github.com/google/transit/issues/670).
+ *
+ */
+export type BookingRule = {
+    bookingType: BookingType;
+    /**
+     * Minimum number of minutes before travel to make the booking request (`UP_TO_SAME_DAY`).
+     */
+    priorNoticeDurationMin?: number;
+    /**
+     * Maximum number of minutes before travel to make the booking request (`UP_TO_SAME_DAY`).
+     */
+    priorNoticeDurationMax?: number;
+    /**
+     * Earliest time to make the booking request for this leg.
+     * - `UP_TO_SAME_DAY`: `startTime` of the leg minus `priorNoticeDurationMax`
+     * - `UP_TO_PRIOR_DAYS`: `prior_notice_start_time` on the day `prior_notice_start_day` days before the day of travel
+     *
+     */
+    earliestBookingTime?: string;
+    /**
+     * Latest time to make the booking request for this leg.
+     * - `UP_TO_SAME_DAY`: `startTime` of the leg minus `priorNoticeDurationMin`
+     * - `UP_TO_PRIOR_DAYS`: `prior_notice_last_time` on the day `prior_notice_last_day` days before the day of travel
+     *
+     */
+    latestBookingTime?: string;
+    /**
+     * Message to riders utilizing service at a stop when booking on-demand pickup and drop off.
+     */
+    message?: string;
+    /**
+     * Message to riders utilizing service at a stop when booking on-demand pickup.
+     */
+    pickupMessage?: string;
+    /**
+     * Message to riders utilizing service at a stop when booking on-demand drop off.
+     */
+    dropOffMessage?: string;
+    /**
+     * Phone number to call to make the booking request.
+     */
+    phoneNumber?: string;
+    /**
+     * URL providing information about the booking rule.
+     */
+    infoUrl?: string;
+    /**
+     * URL to an online interface or app where the booking request can be made.
+     */
+    bookingUrl?: string;
+};
 
 export type Place = {
     /**
@@ -559,6 +636,18 @@ export type Place = {
      */
     cancelled?: boolean;
     /**
+     * Reason for the arrival timestamp, i.e. what the arrival time is based on.
+     * Only set for stops of transit trips with an arrival.
+     *
+     */
+    arrivalTimestampReason?: TimestampReason;
+    /**
+     * Reason for the departure timestamp, i.e. what the departure time is based on.
+     * Only set for stops of transit trips with a departure.
+     *
+     */
+    departureTimestampReason?: TimestampReason;
+    /**
      * Alerts for this stop.
      */
     alerts?: Array<Alert>;
@@ -578,6 +667,14 @@ export type Place = {
      * Time that on-demand service ends
      */
     flexEndPickupDropOffWindow?: string;
+    /**
+     * for `FLEX` transports, the booking rule for boarding at this place (`from` of the leg)
+     */
+    pickupBookingRule?: BookingRule;
+    /**
+     * for `FLEX` transports, the booking rule for alighting at this place (`to` of the leg)
+     */
+    dropOffBookingRule?: BookingRule;
     /**
      * available transport modes for stops
      */
@@ -637,7 +734,7 @@ export type StopTime = {
      */
     mode: Mode;
     /**
-     * Whether there is real-time data about this leg
+     * Whether there is real-time data for this arrival/departure (i.e. `place.arrivalTimestampReason`/`place.departureTimestampReason` is neither `NO_RT_DATA` nor `INCONSISTENT_RT`)
      */
     realTime: boolean;
     /**
@@ -773,7 +870,7 @@ export type TripSegment = {
      */
     scheduledArrival: string;
     /**
-     * Whether there is real-time data about this leg
+     * Whether there is real-time data for the departure or arrival of this leg
      */
     realTime: boolean;
     /**
@@ -1139,6 +1236,18 @@ export type RentalStation = {
     vehicleDocksAvailable: {
         [key: string]: (number);
     };
+    /**
+     * Number of docks or parking spots at this station.
+     *
+     */
+    capacity?: number;
+    /**
+     * Total number of free docks at this station, for feeds that publish
+     * the total instead of per vehicle type counts. Absent if the feed
+     * does not publish num_docks_available.
+     *
+     */
+    numDocksAvailable?: number;
     stationArea?: MultiPolygon;
     /**
      * Bounding box of the area covered by this station,
@@ -1300,7 +1409,7 @@ export type Leg = {
      */
     scheduledEndTime: string;
     /**
-     * Whether there is real-time data about this leg
+     * Whether there is real-time data for the departure or arrival of this leg (i.e. `from.departureTimestampReason` or `to.arrivalTimestampReason` is neither `NO_RT_DATA` nor `INCONSISTENT_RT`)
      */
     realTime: boolean;
     /**
@@ -1377,14 +1486,17 @@ export type Leg = {
     steps?: Array<StepInstruction>;
     rental?: Rental;
     /**
-     * Index into `Itinerary.fareTransfers` array
-     * to identify which fare transfer this leg belongs to
+     * Index into the `Itinerary.feedFares` array
+     * to identify the feed fares this leg belongs to.
+     * Not set if no fares are available for the leg's feed; such legs are unpriced.
      *
      */
-    fareTransferIndex?: number;
+    feedFaresIndex?: number;
     /**
-     * Index into the `Itinerary.fareTransfers[fareTransferIndex].effectiveFareLegProducts` array
-     * to identify which effective fare leg this itinerary leg belongs to
+     * Position of the effective fare leg this itinerary leg belongs to within its feed fares:
+     * index into `fareLegProducts` of each `FareProfile` of the feed fares.
+     * Consecutive itinerary legs that are priced as one (e.g. interlined legs)
+     * belong to the same effective fare leg.
      *
      */
     effectiveFareLegIndex?: number;
@@ -1448,11 +1560,11 @@ export type RiderCategory = {
     /**
      * Rider category name as displayed to the rider.
      */
-    riderCategoryName: string;
+    name: string;
     /**
      * Specifies if this category should be considered the default (i.e. the main category displayed to riders).
      */
-    isDefaultFareCategory: boolean;
+    isDefault: boolean;
     /**
      * URL to a web page providing detailed information about the rider category and/or its eligibility criteria.
      */
@@ -1473,14 +1585,25 @@ export type FareMedia = {
     /**
      * Name of the fare media. Required for transit cards and mobile apps.
      */
-    fareMediaName?: string;
+    name?: string;
     /**
      * The type of fare media.
      */
-    fareMediaType: FareMediaType;
+    type: FareMediaType;
 };
 
+/**
+ * A product that can be bought (e.g. a single ticket or a pass) for one rider category
+ * and fare media, with its price.
+ *
+ */
 export type FareProduct = {
+    /**
+     * Identifier of the product in the source data (e.g. GTFS `fare_product_id`).
+     * Products with the same id are the same product for different rider categories or fare media.
+     *
+     */
+    id: string;
     /**
      * The name of the fare product as displayed to riders.
      */
@@ -1497,40 +1620,90 @@ export type FareProduct = {
     media?: FareMedia;
 };
 
-export type FareTransferRule = 'A_AB' | 'A_AB_B' | 'AB';
-
 /**
- * The concept is derived from: https://gtfs.org/documentation/schedule/reference/#fare_transfer_rulestxt
- *
- * Terminology:
- * - **Leg**: An itinerary leg as described by the `Leg` type of this API description.
- * - **Effective Fare Leg**: Itinerary legs can be joined together to form one *effective fare leg*.
- * - **Fare Transfer**: A fare transfer groups two or more effective fare legs.
- * - **A** is the first *effective fare leg* of potentially multiple consecutive legs contained in a fare transfer
- * - **B** is any *effective fare leg* following the first *effective fare leg* in this transfer
- * - **AB** are all changes between *effective fare legs* contained in this transfer
- *
- * The fare transfer rule is used to derive the final set of products of the itinerary legs contained in this transfer:
- * - A_AB means that any product from the first effective fare leg combined with the product attached to the transfer itself (AB) which can be empty (= free). Note that all subsequent effective fare leg products need to be ignored in this case.
- * - A_AB_B mean that a product for each effective fare leg needs to be purchased in a addition to the product attached to the transfer itself (AB) which can be empty (= free)
- * - AB only the transfer product itself has to be purchased. Note that all fare products attached to the contained effective fare legs need to be ignored in this case.
- *
- * An itinerary `Leg` references the index of the fare transfer and the index of the effective fare leg in this transfer it belongs to.
- *
+ * The products of one effective fare leg for a profile (see `FareProfile.fareLegProducts`).
  */
-export type FareTransfer = {
-    rule?: FareTransferRule;
-    transferProducts?: Array<FareProduct>;
+export type FareLegProducts = {
     /**
-     * Lists all valid fare products for the effective fare legs.
-     * This is an `array<array<FareProduct>>` where the inner array
-     * lists all possible fare products that would cover this effective fare leg.
-     * Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
-     * You can see the outer array as AND (you need one ticket for each effective fare leg (`A_AB_B`), the first effective fare leg (`A_AB`) or no fare leg at all but only the transfer product (`AB`)
-     * and the inner array as OR (you can choose which ticket to buy)
+     * The products bought at this effective fare leg, as indices into `FeedFares.products`.
+     * A product that also covers following effective fare legs (e.g. a transfer product)
+     * is listed only at the leg where it is bought.
+     * Empty if nothing is bought here: the leg is covered by products bought at previous legs
+     * or has no product for this profile (see `unpriced`).
      *
      */
-    effectiveFareLegProducts: Array<Array<Array<FareProduct>>>;
+    picked: Array<(number)>;
+    /**
+     * Other products that would also cover this effective fare leg for this profile
+     * (e.g. day or monthly passes), as indices into `FeedFares.products`, sorted by price:
+     * for each product the cheapest record this profile can buy. Not included in `totalAmount`.
+     * Empty if the leg is covered by products bought at previous legs.
+     *
+     */
+    alternatives: Array<(number)>;
+    /**
+     * True if there is no product available for this (rider category, fare media) combination on this effective fare leg.
+     *
+     */
+    unpriced?: boolean;
+};
+
+/**
+ * A combination of rider category and fare media.
+ */
+export type FareProfile = {
+    /**
+     * Not set only if the feed has no default rider category: then the profile stands for
+     * travelers without a specific rider category.
+     *
+     */
+    riderCategory?: RiderCategory;
+    /**
+     * Not set if any fare media can be used.
+     */
+    media?: FareMedia;
+    /**
+     * Sum of the `picked` products of all effective fare legs of these feed fares.
+     * Not set if the products use different currencies.
+     *
+     */
+    totalAmount?: number;
+    /**
+     * ISO 4217 currency code of `totalAmount`.
+     * Not set if no product has to be bought (`totalAmount` is 0)
+     * or if the products use different currencies (`totalAmount` is not set either).
+     *
+     */
+    currency?: string;
+    /**
+     * One entry per effective fare leg of the feed fares (index: `Leg.effectiveFareLegIndex`):
+     * the products applicable to this leg for this profile, split into `picked`
+     * (included in `totalAmount`) and `alternatives` (not included).
+     * A product that covers several effective fare legs is listed only at the leg where it is bought;
+     * the legs it covers have empty lists.
+     *
+     */
+    fareLegProducts: Array<FareLegProducts>;
+};
+
+/**
+ * Experimental (format might change).
+ *
+ * `FeedFares` contains the fare profiles of a run of consecutive transit legs from one feed.
+ *
+ */
+export type FeedFares = {
+    /**
+     * One entry per (rider category, fare media) profile, each with the cheapest products for this profile.
+     * The first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
+     *
+     */
+    profiles: Array<FareProfile>;
+    /**
+     * The fare products referenced in `FareLegProducts.picked` and `FareLegProducts.alternatives` by their index, each product.
+     *
+     */
+    products: Array<FareProduct>;
 };
 
 export type LegId = {
@@ -1643,6 +1816,32 @@ export type PlanPostBody = {
     toOffsets?: Array<PlanOffset>;
 };
 
+/**
+ * Experimental. Debug output.
+ *
+ * The values of the criteria the multi-criteria engine optimized for this itinerary.
+ * Each value is only present if its criterion was requested (see plan parameters)
+ * and the multi-criteria engine was supported.
+ *
+ */
+export type ItineraryCriteria = {
+    /**
+     * see `minimizeNonTransit`
+     *
+     */
+    nonTransit?: number;
+    /**
+     * see `minimizeModeSwitches`
+     *
+     */
+    modeSwitches?: number;
+    /**
+     * see `avoidModes`
+     *
+     */
+    usesAvoidedMode?: boolean;
+};
+
 export type Itinerary = {
     /**
      * journey duration in seconds
@@ -1671,9 +1870,12 @@ export type Itinerary = {
      */
     legs: Array<Leg>;
     /**
-     * Fare information
+     * Experimental (format might change). Fare information, one entry per run of consecutive
+     * transit legs from the same feed with fare data, in the order of the legs.
+     *
      */
-    fareTransfers?: Array<FareTransfer>;
+    feedFares?: Array<FeedFares>;
+    criteria?: ItineraryCriteria;
 };
 
 /**
@@ -1824,6 +2026,7 @@ export type OneToManyIntermodalParams = {
      * The maximum travel time in minutes.
      * If not provided, the routing uses the value
      * hardcoded in the server which is usually quite high.
+     * Larger values are capped to this hardcoded value.
      *
      * *Warning*: Use with care. Setting this too low can lead to
      * optimal (e.g. the least transfers) journeys not being found.
@@ -1854,8 +2057,8 @@ export type OneToManyIntermodalParams = {
      * If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
      * send an empty `transitModes` parameter instead.
      *
-     * If not provided, the routing uses the server-side default value
-     * which is hardcoded and very high to cover all use cases.
+     * If not provided, the routing uses the default of 14.
+     * Larger values are capped to this hardcoded value.
      *
      * *Warning*: Use with care. Setting this too low can lead to
      * optimal (e.g. the fastest) journeys not being found.
@@ -1882,7 +2085,7 @@ export type OneToManyIntermodalParams = {
      * Optional. Default is 1.0
      *
      * Factor to multiply minimum required transfer times with.
-     * Values smaller than 1.0 are not supported.
+     * For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
      *
      */
     transferTimeFactor?: number;
@@ -2166,10 +2369,6 @@ export type PlanData = {
          */
         additionalTransferTime?: number;
         /**
-         * algorithm to use
-         */
-        algorithm?: 'RAPTOR' | 'PONG' | 'TB';
-        /**
          * Optional. Default is `false`.
          *
          * - `arriveBy=true`: the parameters `date` and `time` refer to the arrival time
@@ -2177,6 +2376,18 @@ export type PlanData = {
          *
          */
         arriveBy?: boolean;
+        /**
+         * Transit modes (as in `transitModes`) to add as a binary "avoid" Pareto
+         * criterion: the result keeps both the fastest journey and the best one
+         * that uses none of these modes, instead of filtering them out. Several
+         * modes form one criterion - the result adds the best journey that uses
+         * none of them, not one trade-off per mode. Street modes are ignored.
+         *
+         * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
+         *
+         */
+        avoidModes?: Array<Mode>;
         /**
          * Optional
          *
@@ -2200,6 +2411,15 @@ export type PlanData = {
          *
          */
         detailedTransfers?: boolean;
+        /**
+         * Optional. Experimental. Default is `true`.
+         * Removes transit itineraries whose first or last mile (or both
+         * together) takes at least as long as the direct connection with the
+         * same mode. `false` keeps them, e.g. to compare routing algorithms
+         * on their raw results.
+         *
+         */
+        directFilter?: boolean;
         /**
          * Optional. Default is `WALK` which will compute walking routes as direct connections.
          *
@@ -2411,8 +2631,7 @@ export type PlanData = {
          * If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
          * send an empty `transitModes` parameter instead.
          *
-         * If not provided, the routing uses the server-side default value
-         * which is hardcoded and very high to cover all use cases.
+         * If not provided, the routing uses the default of 14.
          *
          * *Warning*: Use with care. Setting this too low can lead to
          * optimal (e.g. the fastest) journeys not being found.
@@ -2436,6 +2655,36 @@ export type PlanData = {
          *
          */
         maxTravelTime?: number;
+        /**
+         * Add "number of switches between mode groups on consecutive trips" as an
+         * extra Pareto criterion, rewarding journeys that stay within one group.
+         * A change between groups counts (`BUS -> SUBWAY`), a change within a
+         * group does not (`TRAM -> BUS`, `SUBURBAN -> SUBWAY`). Groups:
+         *
+         * - `HIGHSPEED_RAIL`
+         * - `LONG_DISTANCE`, `NIGHT_RAIL`
+         * - `COACH`
+         * - `REGIONAL_RAIL`
+         * - `SUBURBAN`, `SUBWAY`
+         * - `TRAM`, `BUS`
+         * - all other modes
+         *
+         * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
+         *
+         */
+        minimizeModeSwitches?: boolean;
+        /**
+         * Add "minutes not on transit" (pre-/post-transit legs and transfer
+         * footpaths) as an extra Pareto criterion, so the result also keeps
+         * journeys that trade a little arrival time for less walking. Each of
+         * these legs counts in full 5-minute steps (rounded down).
+         *
+         * Setting this switches routing to the multi-criteria engine.
+         * Not compatible with via-search.
+         *
+         */
+        minimizeNonTransit?: boolean;
         /**
          * Optional. Default is 0 minutes.
          *
@@ -2466,6 +2715,7 @@ export type PlanData = {
          * for the next transit leg / departing after the previous transit
          * leg's arrival). Each alternative is a 3-leg sequence
          * `[ingress footpath, transit, egress footpath]`.
+         * Is limited by server config variable `plan_max_leg_alternatives`, larger values are capped to this limit.
          *
          */
         numLegAlternatives?: number;
@@ -2600,6 +2850,7 @@ export type PlanData = {
          * for each of them is estimated from the crow-fly distance to the coordinate
          * at walking speed (1.5 m/s), rounded down to whole minutes.
          * Works without OSM/street routing data loaded.
+         * Is limited by server config variable `plan_max_radius_meters`, larger values are capped to this limit.
          *
          */
         radius?: number;
@@ -2651,7 +2902,10 @@ export type PlanData = {
          */
         time?: string;
         /**
-         * Optional. Query timeout in seconds.
+         * Optional. Query timeout in seconds. Exceeding it fails the request with
+         * the error `timeout` (no partial results). Is limited by server config
+         * variable `routing_max_timeout_seconds`.
+         *
          */
         timeout?: number;
         /**
@@ -2663,13 +2917,13 @@ export type PlanData = {
          * and the other is better on departure time (latest wins).
          * In combination with arriveBy this parameter cover the following use cases:
          *
-         * `timetable=false` = waiting for the first transit departure/arrival is considered travel time:
+         * `timetableView=false` = waiting for the first transit departure/arrival is considered travel time:
          * - `arriveBy=true`: event (e.g. a meeting) starts at 10:00 am,
          * compute the best journeys that arrive by that time (maximizes departure time)
          * - `arriveBy=false`: event (e.g. a meeting) ends at 11:00 am,
          * compute the best journeys that depart after that time
          *
-         * `timetable=true` = optimize "later departure" + "earlier arrival" and give all options over a time window:
+         * `timetableView=true` = optimize "later departure" + "earlier arrival" and give all options over a time window:
          * - `arriveBy=true`: the time window around `date` and `time` refers to the arrival time window
          * - `arriveBy=false`: the time window around `date` and `time` refers to the departure time window
          *
@@ -2690,7 +2944,7 @@ export type PlanData = {
          * Optional. Default is 1.0
          *
          * Factor to multiply minimum required transfer times with.
-         * Values smaller than 1.0 are not supported.
+         * For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
          *
          */
         transferTimeFactor?: number;
@@ -2810,12 +3064,14 @@ export type PlanResponse = ({
     /**
      * Use the cursor to get the previous page of results. Insert the cursor into the request and post it to get the previous page.
      * The previous page is a set of itineraries departing BEFORE the first itinerary in the result for a depart after search. When using the default sort order the previous set of itineraries is inserted before the current result.
+     * Empty for `timetableView=false`: it cannot be paged.
      *
      */
     previousPageCursor: string;
     /**
      * Use the cursor to get the next page of results. Insert the cursor into the request and post it to get the next page.
      * The next page is a set of itineraries departing AFTER the last itinerary in this result.
+     * Empty for `timetableView=false`: it cannot be paged.
      *
      */
     nextPageCursor: string;
@@ -2856,12 +3112,14 @@ export type PlanPostResponse = ({
     /**
      * Use the cursor to get the previous page of results. Insert the cursor into the request and post it to get the previous page.
      * The previous page is a set of itineraries departing BEFORE the first itinerary in the result for a depart after search. When using the default sort order the previous set of itineraries is inserted before the current result.
+     * Empty for `timetableView=false`: it cannot be paged.
      *
      */
     previousPageCursor: string;
     /**
      * Use the cursor to get the next page of results. Insert the cursor into the request and post it to get the next page.
      * The next page is a set of itineraries departing AFTER the last itinerary in this result.
+     * Empty for `timetableView=false`: it cannot be paged.
      *
      */
     nextPageCursor: string;
@@ -3054,8 +3312,8 @@ export type OneToManyIntermodalData = {
          * If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
          * send an empty `transitModes` parameter instead.
          *
-         * If not provided, the routing uses the server-side default value
-         * which is hardcoded and very high to cover all use cases.
+         * If not provided, the routing uses the default of 14.
+         * Larger values are capped to this hardcoded value.
          *
          * *Warning*: Use with care. Setting this too low can lead to
          * optimal (e.g. the fastest) journeys not being found.
@@ -3068,6 +3326,7 @@ export type OneToManyIntermodalData = {
          * The maximum travel time in minutes.
          * If not provided, the routing uses the value
          * hardcoded in the server which is usually quite high.
+         * Larger values are capped to this hardcoded value.
          *
          * *Warning*: Use with care. Setting this too low can lead to
          * optimal (e.g. the least transfers) journeys not being found.
@@ -3148,7 +3407,7 @@ export type OneToManyIntermodalData = {
          * Optional. Default is 1.0
          *
          * Factor to multiply minimum required transfer times with.
-         * Values smaller than 1.0 are not supported.
+         * For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
          *
          */
         transferTimeFactor?: number;
@@ -3276,8 +3535,7 @@ export type OneToAllData = {
          * If you want to search only for non-transit connections (`FOOT`, `CAR`, etc.),
          * send an empty `transitModes` parameter instead.
          *
-         * If not provided, the routing uses the server-side default value
-         * which is hardcoded and very high to cover all use cases.
+         * If not provided, the routing uses the default of 14.
          *
          * *Warning*: Use with care. Setting this too low can lead to
          * optimal (e.g. the fastest) journeys not being found.
@@ -3290,7 +3548,7 @@ export type OneToAllData = {
          */
         maxTransfers?: number;
         /**
-         * The maximum travel time in minutes. Defaults to 90. The limit may be increased by the server administrator using `onetoall_max_travel_minutes` option in `config.yml`. See documentation for details.
+         * The maximum travel time in minutes. The limit defaults to 90 and may be increased by the server administrator using `onetoall_max_travel_minutes` option in `config.yml`. See documentation for details.
          */
         maxTravelTime: number;
         /**
@@ -3352,6 +3610,18 @@ export type OneToAllData = {
          */
         preTransitModes?: Array<Mode>;
         /**
+         * Optional. Default is `REALTIME`.
+         *
+         * Controls whether realtime data is used for routing.
+         * - `REALTIME`: Use the realtime timetable (delays, cancellations,
+         * added/changed trips).
+         * - `REALTIME_ANNOTATION_ONLY`: behaves like `OFF` since this
+         * endpoint does not annotate its response with realtime data.
+         * - `OFF`: only the scheduled timetable is used.
+         *
+         */
+        realtimeMode?: RealtimeMode;
+        /**
          * Optional. Default is `false`.
          *
          * If set to `true`, all used transit trips are required to allow bike carriage.
@@ -3376,7 +3646,7 @@ export type OneToAllData = {
          * Optional. Default is 1.0
          *
          * Factor to multiply minimum required transfer times with.
-         * Values smaller than 1.0 are not supported.
+         * For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
          *
          */
         transferTimeFactor?: number;
@@ -3573,13 +3843,22 @@ export type RefreshItineraryData = {
         maxMatchingDistance?: number;
         /**
          * Maximum time in seconds for the last (egress) street leg.
+         * Is limited by server config variable `street_routing_max_prepost_transit_seconds`.
+         *
          */
         maxPostTransitTime?: number;
         /**
          * Maximum time in seconds for the first (access) street leg.
+         * Is limited by server config variable `street_routing_max_prepost_transit_seconds`.
+         *
          */
         maxPreTransitTime?: number;
         noCompulsoryReservation?: boolean;
+        /**
+         * Maximum number of alternatives to return per transit leg, see `/plan`.
+         * Is limited by server config variable `plan_max_leg_alternatives`, larger values are capped to this limit.
+         *
+         */
         numLegAlternatives?: number;
         pedestrianProfile?: PedestrianProfile;
         /**
@@ -3637,7 +3916,6 @@ export type RefreshItineraryData = {
         requireDisplayNameMatch?: boolean;
         transitModes?: Array<Mode>;
         useRoutedTransfers?: boolean;
-        withFares?: boolean;
         withScheduledSkippedStops?: boolean;
     };
 };
@@ -3745,6 +4023,8 @@ export type StoptimesData = {
          * If set, all stops at parent stations and their child stops in the specified radius
          * are returned.
          *
+         * Is limited by server config variable `stop_max_radius_meters`, larger values are rejected.
+         *
          */
         radius?: number;
         /**
@@ -3833,6 +4113,12 @@ export type TripsData = {
          * latitude,longitude pair of the lower right coordinate
          */
         min: string;
+        /**
+         * Optional. Only return trips of these modes.
+         * If set, the zoom level is ignored for filtering.
+         *
+         */
+        modes?: Array<Mode>;
         /**
          * precision of returned polylines. Recommended to set based on zoom: `zoom >= 11 ? 5 : zoom >= 8 ? 4 : zoom >= 5 ? 3 : 2`
          */
@@ -3933,6 +4219,8 @@ export type StopInfoData = {
          * If set, all stops at parent stations and their child stops in the
          * specified radius are returned. Required if stopId is not given.
          *
+         * Is limited by server config variable `stop_max_radius_meters`, larger values are rejected.
+         *
          */
         radius?: number;
         /**
@@ -3988,6 +4276,12 @@ export type RoutesData = {
          * latitude,longitude pair of the lower right coordinate
          */
         min: string;
+        /**
+         * Optional. Only return routes of these modes.
+         * If set, the zoom level is ignored for filtering.
+         *
+         */
+        modes?: Array<Mode>;
         /**
          * current zoom level
          */

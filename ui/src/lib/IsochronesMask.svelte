@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/translation';
 	import { LocateFixed } from '@lucide/svelte';
-	import maplibregl from 'maplibre-gl';
+	import type * as maplibregl from 'maplibre-gl';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { Label } from '$lib/components/ui/label';
@@ -12,7 +12,6 @@
 		type PedestrianProfile,
 		type ServerConfig
 	} from '@motis-project/motis-client';
-	import type { IsochronesOptions } from '$lib/map/IsochronesShared';
 	import { PLASMA } from '$lib/map/IsochronesLayer';
 	import AddressTypeahead from '$lib/AddressTypeahead.svelte';
 	import AdvancedOptions from '$lib/AdvancedOptions.svelte';
@@ -49,7 +48,7 @@
 		elevationCosts = $bindable(),
 		ignorePreTransitRentalReturnConstraints = $bindable(),
 		ignorePostTransitRentalReturnConstraints = $bindable(),
-		options = $bindable(),
+		opacity = $bindable(),
 		preTransitProviderGroups = $bindable(),
 		postTransitProviderGroups = $bindable(),
 		directProviderGroups = $bindable(),
@@ -84,14 +83,14 @@
 		additionalTransferTime: number | undefined;
 		transferTimeFactor: number;
 		cyclingSpeed: CyclingSpeed;
-		pedestrianSpeed: PedestrianSpeed;
+		pedestrianSpeed: PedestrianSpeed | undefined;
 		maxPreTransitTime: number;
 		maxPostTransitTime: number;
 		arriveBy: boolean;
 		elevationCosts: ElevationCosts;
 		ignorePreTransitRentalReturnConstraints: boolean;
 		ignorePostTransitRentalReturnConstraints: boolean;
-		options: IsochronesOptions;
+		opacity: number;
 		preTransitProviderGroups: string[];
 		postTransitProviderGroups: string[];
 		directProviderGroups: string[];
@@ -154,7 +153,7 @@
 {#snippet additionalComponents()}
 	<div class="grid grid-cols-2 items-center text-sm gap-2">
 		<span>{t.isochronesOpacity}</span>
-		<Slider min={0} max={1000} bind:value={options.opacity} />
+		<Slider min={0} max={1000} bind:value={opacity} />
 	</div>
 {/snippet}
 

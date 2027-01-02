@@ -1,23 +1,23 @@
 [adr]
   url=git@github.com:triptix-tech/adr.git
   branch=master
-  commit=af7aa0a652b0e74b011671ff8a4883bce9ab8380
+  commit=e4cabf28cb5689ff5354ba689b88ceb0791adc4c
 [boost]
   url=git@github.com:motis-project/boost.git
-  branch=boost-1.89.0
-  commit=b050b3988ba25ea7757462d26a38d225bfe20f75
+  branch=boost-1.93.0
+  commit=f4b0a837ec0dfa13d32175a1a83b5b508a3a7911
 [cista]
   url=git@github.com:felixguendling/cista.git
   branch=master
-  commit=427f0a873be43f1de94289bd53d5678e07cd243f
+  commit=2c4a79cef59685994a83ddb247f26a09704c7ff7
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
-  commit=9b495bdd798520007a4f1c13e51766a26f10ef10
+  commit=182505df4115074a3ea2d34fe7ce46887d7aa6b1
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
-  commit=7c78f91a7ae9a9fdb9ed29ce5ba2e8c19acc8cb1
+  commit=558fb92c0cd4ff128a8737d5f991eca97c252c6e
 [googletest]
   url=git@github.com:motis-project/googletest.git
   branch=master
@@ -33,39 +33,35 @@
 [net]
   url=git@github.com:motis-project/net.git
   branch=master
-  commit=d1d445326a5d3ec77e14394fee60962d08894ba0
+  commit=4f3191242acb92fd0cdbb96975f4428c8bf4b3ce
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=b27ad6b65c9b239a453764111b1aaafc2af03e5a
+  commit=20af79b7a589573baa1adc04a13fbca9115102d3
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
-  commit=3c162a21ccb37f167574750a6be7d7c339c93afe
+  commit=650e9f540d5f47724e2f87355243c2571236fe6a
 [opentelemetry-cpp]
   url=git@github.com:motis-project/opentelemetry-cpp.git
   branch=main
   commit=f2240dc890f3bf68fe6fa5a80450e93aab09578e
 [osr]
   url=git@github.com:motis-project/osr.git
-  branch=memfix
-  commit=7aa61fd8683653c4940fe087e512583694e23994
+  branch=master
+  commit=1897467ee8562d130d34b7a7516407573aa6db61
 [prometheus-cpp]
   url=git@github.com:motis-project/prometheus-cpp.git
   branch=master
   commit=e420cd7cf3995a994220b40a36c987ac8e67c0bf
-[reflect-cpp]
-  url=git@github.com:motis-project/reflect-cpp.git
-  branch=main
-  commit=86fdcdd09a54b0f55de97110e1911d27f60e498a
 [tg]
   url=git@github.com:triptix-tech/tg.git
   branch=main
-  commit=20c0f298b8ce58de29a790290f44dca7c4ecc364
+  commit=bb7f74e8a0f4c1545f37f11e7c198f32f8d0126a
 [tiles]
   url=git@github.com:motis-project/tiles.git
   branch=master
-  commit=89184bed3a6940665bd6a87e8f08e07b9b4fe57d
+  commit=4559d0247334d44b48e0d615202e7c1a4e91107a
 [unordered_dense]
   url=git@github.com:motis-project/unordered_dense.git
   branch=main
@@ -73,4 +69,8 @@
 [utl]
   url=git@github.com:motis-project/utl.git
   branch=master
-  commit=df0527f591cd1c80d7ff5442dfdab3eafe51386c
+  commit=5a4b48a2ebc07088cd7874cc574648a034945ed3
+[glaze]
+  url=git@github.com:motis-project/glaze.git
+  branch=main
+  commit=0bb872bee293e0a4524bd155c7bb36178a72c3bd

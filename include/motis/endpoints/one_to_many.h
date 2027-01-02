@@ -24,7 +24,6 @@
 #include "motis/osr/parameters.h"
 #include "motis/parse_location.h"
 #include "motis/place.h"
-#include "motis/point_rtree.h"
 
 namespace motis::ep {
 
@@ -108,11 +107,9 @@ struct one_to_many_intermodal {
   std::shared_ptr<rt> const& rt_;
   tag_lookup const& tags_;
   flex::flex_areas const* fa_;
-  point_rtree<nigiri::location_idx_t> const* loc_tree_;
   platform_matches_t const* matches_;
   way_matches_storage const* way_matches_;
   std::shared_ptr<gbfs::gbfs_data> const& gbfs_;
-  std::shared_ptr<osm_rt_data> const& osm_rt_;
   metrics_registry* metrics_;
 };
 

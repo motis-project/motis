@@ -3,8 +3,12 @@ name: GPU Validation
 on:
   push:
     branches: [ master, gouda ]
+    paths-ignore:
+      - 'ui/**'
   pull_request:
     branches: [ master ]
+    paths-ignore:
+      - 'ui/**'
   workflow_dispatch:
 
 concurrency:
@@ -28,7 +32,7 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:abort_on_error=1:print_stacktrace=1
       COMPUTE_SANITIZER: /usr/local/cuda/bin/compute-sanitizer --tool memcheck --error-exitcode 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Get deps
         run: mkdir -p ~/deps && mv ~/deps .
@@ -43,7 +47,7 @@ jobs:
         run: |
           ./build/cuda/buildcache/bin/buildcache -z
           cmake --build --preset cuda-sanitizer --target motis -j 12 # try not to OOM
-          cmake --build --preset cuda --target motis nigiri-test
+          cmake --build --preset cuda --target motis nigiri-test motis-test
           cmake --build --preset cpu  --target motis
           ./build/cuda/buildcache/bin/buildcache -s
 
@@ -56,6 +60,9 @@ jobs:
             --error-exitcode 1 --launch-timeout 120 \
             ./build/cuda/deps/nigiri/nigiri-test
 
+      - name: motis-test
+        run: ./build/cuda/motis-test
+
       - name: Save deps
         if: always()
         run: mv deps ~
@@ -64,6 +71,26 @@ jobs:
         run: |
           cd "$HOME/ci-data/ger"
           "$GITHUB_WORKSPACE/build/cpu/motis" import -c config_de.yml -d data
+
+      - name: Import Germany wheelchair
+        run: |
+          # all DE feeds of config_de.yml (DELFI lacks VBB), every trip
+          # wheelchair accessible; reuses the osr data of the Germany import
+          cd "$HOME/ci-data/ger"
+          python3 - <<'EOF'
+          import yaml
+          with open("config_de.yml") as f:
+              c = yaml.safe_load(f)
+          for d in c["timetable"]["datasets"].values():
+              d["script"] = "scripts/wheelchair.lua"
+          with open("config_de_wheelchair.yml", "w") as f:
+              yaml.safe_dump(c, f, sort_keys=False)
+          EOF
+          mkdir -p data-wheelchair/meta
+          ln -sfn ../data/osr data-wheelchair/osr
+          cp data/meta/osr.json data-wheelchair/meta/osr.json
+          "$GITHUB_WORKSPACE/build/cpu/motis" import -c config_de_wheelchair.yml \
+            -d data-wheelchair
 
       - name: Import Europe
         run: |
@@ -74,6 +101,9 @@ jobs:
         run: |
           cd "$HOME/ci-data/ch"
           "$GITHUB_WORKSPACE/build/cpu/motis" import -c config_ch.yml -d data
+
+      - name: Transfer rule checker test
+        run: python3 tools/test_check_transfer_rules.py
 
       - name: Validate Germany
         run: |
@@ -86,6 +116,15 @@ jobs:
           python3 tools/validate.py ./build/cuda-san/motis $GER --n 25
           python3 tools/validate.py ./build/cuda/motis $GER --n 3 \
             --launcher "$COMPUTE_SANITIZER"
+
+      - name: Validate Germany elevators
+        run: |
+          # wheelchair routing (td footpaths) with random elevator outages on
+          # the query day
+          python3 tools/validate.py ./build/cpu/motis ./build/cuda/motis \
+            --data $HOME/ci-data/ger/data-wheelchair --name germany-elevators \
+            --date 2026-07-10 --intermodal --wheelchair --only wheelchair \
+            --elevators $HOME/ci-data/ger/fasta.json --n 1000
 
       - name: Validate Europe
         run: |

@@ -17,6 +17,7 @@
 #include "gtfsrt/gtfs-realtime.pb.h"
 
 #include "utl/init_from.h"
+#include "utl/to_vec.h"
 
 #include "nigiri/rt/gtfsrt_update.h"
 
@@ -98,8 +99,8 @@ TEST(motis, stop_times) {
   d.init_rtt(date::sys_days{2019_y / May / 1});
 
   auto const stats =
-      n::rt::gtfsrt_update_msg(
-          *d.tt_, *d.rt_->rtt_, n::source_idx_t{0}, "test",
+      test::gtfsrt_update(
+          d,
           to_feed_msg({trip_update{
                            .trip_ = {.trip_id_ = "ICE",
                                      .start_time_ = {"00:35:00"},
@@ -162,7 +163,13 @@ TEST(motis, stop_times) {
     EXPECT_EQ("2019-04-30 22:45",
               format_time(ice.place_.scheduledArrival_.value()));
     EXPECT_EQ(true, ice.realTime_);
+    EXPECT_EQ(api::TimestampReasonEnum::PREDICTED,
+              ice.place_.arrivalTimestampReason_);
+    EXPECT_FALSE(ice.place_.departureTimestampReason_.has_value());
     EXPECT_EQ(1, ice.previousStops_->size());
+    // The update starts at the second stop -> no real-time data for DA.
+    EXPECT_EQ(api::TimestampReasonEnum::NO_RT_DATA,
+              ice.previousStops_->at(0).departureTimestampReason_);
     EXPECT_EQ(1, ice.place_.alerts_->size());
 
     auto const& sbahn = res.stopTimes_[2];
@@ -179,6 +186,8 @@ TEST(motis, stop_times) {
     EXPECT_EQ("2019-04-30 23:20",
               format_time(sbahn.place_.scheduledArrival_.value()));
     EXPECT_EQ(false, sbahn.realTime_);
+    EXPECT_EQ(api::TimestampReasonEnum::NO_RT_DATA,
+              sbahn.place_.arrivalTimestampReason_);
     EXPECT_EQ(2, sbahn.previousStops_->size());
   }
 
@@ -429,6 +438,52 @@ service_id,date,exception_type
 S1,20190501,1
 )";
 
+TEST(motis, stop_times_alert_only_no_rt_data) {
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data_rt_state_alert", ec);
+
+  auto const c = config{.timetable_ = config::timetable{
+                            .first_day_ = "2019-05-01",
+                            .num_days_ = 2,
+                            .datasets_ = {{"test", {.path_ = kGTFS}}}}};
+  import(c, "test/data_rt_state_alert");
+  auto d = data{"test/data_rt_state_alert", c};
+  d.init_rtt(date::sys_days{2019_y / May / 1});
+
+  // An alert for the ICE creates an RT transport without any real-time times.
+  auto const stats = test::gtfsrt_update(
+      d,
+      to_feed_msg({alert{.header_ = "Hello",
+                         .description_ = "World",
+                         .entities_ = {{.trip_ = {{.trip_id_ = "ICE",
+                                                   .start_time_ = {"00:35:00"},
+                                                   .date_ = {"20190501"}}}}}}},
+                  date::sys_days{2019_y / May / 1} + 9h));
+  EXPECT_EQ(1U, stats.alert_total_resolve_success_);
+
+  {
+    auto const stop_times = utl::init_from<ep::stop_times>(d).value();
+    auto const res = stop_times(
+        "/api/v5/stoptimes?stopId=test_DA_10"
+        "&time=2019-04-30T22:30:00.000Z"
+        "&n=1"
+        "&fetchStops=true");
+    ASSERT_EQ(1, res.stopTimes_.size());
+
+    auto const& ice = res.stopTimes_[0];
+    EXPECT_EQ("20190501_00:35_test_ICE", ice.tripId_);
+    EXPECT_TRUE(ice.place_.alerts_.has_value());
+    EXPECT_FALSE(ice.realTime_);
+    EXPECT_EQ(api::TimestampReasonEnum::NO_RT_DATA,
+              ice.place_.departureTimestampReason_);
+    EXPECT_FALSE(ice.place_.arrivalTimestampReason_.has_value());
+    EXPECT_EQ(ice.place_.scheduledDeparture_, ice.place_.departure_);
+    ASSERT_EQ(1, ice.nextStops_->size());
+    EXPECT_EQ(api::TimestampReasonEnum::NO_RT_DATA,
+              ice.nextStops_->at(0).arrivalTimestampReason_);
+  }
+}
+
 TEST(motis, stop_times_reservation) {
   auto ec = std::error_code{};
   std::filesystem::remove_all("test/data-reservation", ec);
@@ -490,6 +545,66 @@ TEST(motis, stop_times_reservation) {
     EXPECT_EQ("test_A",
               (*t2.previousStops_)[0].stopId_);  // reaches into T1's leg
     EXPECT_EQ("test_B", (*t2.previousStops_)[1].stopId_);
+  }
+}
+
+// Query times outside of the timetable interval (2019-05-01 + 2 days).
+// kGTFS_RESERVATION has a single service day (2019-05-01): T1 departs at A
+// at 08:00 local time, T2 arrives at C at 08:20 local time.
+// The day index of a query time outside of the interval wraps around (16 bit),
+// so iterating the days from there also reaches the days of the timetable.
+// Only events on the requested side of the query time may be returned.
+TEST(motis, stop_times_outside_timetable) {
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data-outside-tt", ec);
+
+  auto const c =
+      config{.timetable_ = config::timetable{
+                 .first_day_ = "2019-05-01",
+                 .num_days_ = 2,
+                 .datasets_ = {{"test", {.path_ = kGTFS_RESERVATION}}}}};
+  import(c, "test/data-outside-tt");
+  auto d = data{"test/data-outside-tt", c};
+  d.init_rtt(date::sys_days{2019_y / May / 1});
+
+  auto const stop_times = utl::init_from<ep::stop_times>(d).value();
+
+  // Departures after the timetable: all departures (T1 at A) are earlier
+  // than the query time, so there is nothing to return.
+  EXPECT_TRUE(stop_times("/api/v5/stoptimes?stopId=test_A"
+                         "&time=2026-01-28T06:00:00.000Z"
+                         "&n=1")
+                  .stopTimes_.empty());
+
+  // Arrivals before the timetable (arriveBy searches backwards in time): all
+  // arrivals (T2 at C) are later than the query time -> nothing to return.
+  EXPECT_TRUE(stop_times("/api/v5/stoptimes?stopId=test_C"
+                         "&time=2018-01-01T06:00:00.000Z"
+                         "&arriveBy=true"
+                         "&n=1")
+                  .stopTimes_.empty());
+
+  {
+    // Departures before the timetable: the next departure at A is T1 on
+    // 2019-05-01, the first day of the timetable.
+    auto const res = stop_times(
+        "/api/v5/stoptimes?stopId=test_A"
+        "&time=2018-01-01T06:00:00.000Z"
+        "&n=1");
+    ASSERT_EQ(1, res.stopTimes_.size());
+    EXPECT_EQ("20190501_08:00_test_T1", res.stopTimes_[0].tripId_);
+  }
+
+  {
+    // Arrivals after the timetable: the previous arrival at C is T2 on
+    // 2019-05-01.
+    auto const res = stop_times(
+        "/api/v5/stoptimes?stopId=test_C"
+        "&time=2026-01-28T06:00:00.000Z"
+        "&arriveBy=true"
+        "&n=1");
+    ASSERT_EQ(1, res.stopTimes_.size());
+    EXPECT_EQ("20190501_08:10_test_T2", res.stopTimes_[0].tripId_);
   }
 }
 
@@ -612,15 +727,14 @@ TEST(motis, stop_times_skipped_stop) {
   auto d = data{"test/data-skipped-stop", c};
   d.init_rtt(date::sys_days{2019_y / May / 1});
 
-  auto const stats = n::rt::gtfsrt_update_msg(
-      *d.tt_, *d.rt_->rtt_, n::source_idx_t{0}, "test",
-      to_feed_msg({trip_update{.trip_ = {.trip_id_ = "T1",
-                                         .start_time_ = {"08:00:00"},
-                                         .date_ = {"20190501"}},
-                               .stop_updates_ = {{.stop_id_ = "B",
-                                                  .seq_ = std::optional{1U},
-                                                  .skip_ = true}}}},
-                  date::sys_days{2019_y / May / 1} + 5h));
+  auto const stats = test::gtfsrt_update(
+      d, to_feed_msg({trip_update{.trip_ = {.trip_id_ = "T1",
+                                            .start_time_ = {"08:00:00"},
+                                            .date_ = {"20190501"}},
+                                  .stop_updates_ = {{.stop_id_ = "B",
+                                                     .seq_ = std::optional{1U},
+                                                     .skip_ = true}}}},
+                     date::sys_days{2019_y / May / 1} + 5h));
   EXPECT_EQ(1U, stats.total_entities_success_);
 
   auto const stop_times = utl::init_from<ep::stop_times>(d).value();
@@ -725,4 +839,130 @@ TEST(motis, stop_times_looped_calendar_since) {
     EXPECT_EQ("2019-05-10 00:00",
               format_time(res.stopTimes_[0].loopedCalendarSince_.value()));
   }
+}
+
+// Train AB (A -> B) splits at B: BC continues to C, BD continues to D
+// (transfer_type=4 = stay seated). The section A -> B is part of two
+// transports: A -> B -> C and A -> B -> D.
+constexpr auto const kGTFS_SPLIT_TRAIN = R"(
+# agency.txt
+agency_id,agency_name,agency_url,agency_timezone
+DB,Deutsche Bahn,https://deutschebahn.com,Europe/Berlin
+
+# stops.txt
+stop_id,stop_name,stop_lat,stop_lon
+A,A,49.00000,8.00000
+B,B,49.10000,8.10000
+C,C,49.20000,8.20000
+D,D,49.20000,8.00000
+
+# routes.txt
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type
+R1,DB,1,,,106
+
+# trips.txt
+route_id,service_id,trip_id,trip_headsign
+R1,S1,AB,
+R1,S1,BC,
+R1,S1,BD,
+
+# stop_times.txt
+trip_id,arrival_time,departure_time,stop_id,stop_sequence
+AB,10:00:00,10:00:00,A,0
+AB,10:20:00,10:20:00,B,1
+BC,10:25:00,10:25:00,B,0
+BC,10:45:00,10:45:00,C,1
+BD,10:25:00,10:25:00,B,0
+BD,10:50:00,10:50:00,D,1
+
+# transfers.txt
+transfer_type,from_trip_id,to_trip_id,from_stop_id,to_stop_id,min_transfer_time
+4,AB,BC,,,
+4,AB,BD,,,
+
+# calendar_dates.txt
+service_id,date,exception_type
+S1,20190501,1
+)";
+
+TEST(motis, stop_times_split_train) {
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data-split-train", ec);
+
+  auto const c =
+      config{.timetable_ = config::timetable{
+                 .first_day_ = "2019-05-01",
+                 .num_days_ = 2,
+                 .datasets_ = {{"test", {.path_ = kGTFS_SPLIT_TRAIN}}}}};
+  import(c, "test/data-split-train");
+  auto d = data{"test/data-split-train", c};
+  d.init_rtt(date::sys_days{2019_y / May / 1});
+
+  auto const stop_times = utl::init_from<ep::stop_times>(d).value();
+  auto const get_trip_ids = [&](std::string_view const url) {
+    return utl::to_vec(stop_times(url).stopTimes_,
+                       [](api::StopTime const& x) { return x.tripId_; });
+  };
+
+  // Departures at A: AB is part of two transports but is shown only once.
+  EXPECT_EQ((std::vector<std::string>{"20190501_10:00_test_AB"}),
+            get_trip_ids("/api/v5/stoptimes?stopId=test_A"
+                         "&time=2019-05-01T07:55:00.000Z"
+                         "&n=10"));
+
+  // Departures at B: both portions leave in the same minute and are two
+  // different trips, both are shown.
+  EXPECT_EQ((std::vector<std::string>{"20190501_10:25_test_BC",
+                                      "20190501_10:25_test_BD"}),
+            get_trip_ids("/api/v5/stoptimes?stopId=test_B"
+                         "&time=2019-05-01T07:55:00.000Z"
+                         "&n=10"));
+}
+
+TEST(motis, stop_times_additional_trips_in_same_minute) {
+  auto ec = std::error_code{};
+  std::filesystem::remove_all("test/data-additional-same-minute", ec);
+
+  auto const c =
+      config{.timetable_ = config::timetable{
+                 .first_day_ = "2019-05-01",
+                 .num_days_ = 2,
+                 .datasets_ = {{"test", {.path_ = kGTFS_SPLIT_TRAIN}}}}};
+  import(c, "test/data-additional-same-minute");
+  auto d = data{"test/data-additional-same-minute", c};
+  d.init_rtt(date::sys_days{2019_y / May / 1});
+
+  // Two additional trips in opposite directions, both stop at B at 12:20 UTC:
+  // X1 from A (12:00) to C (12:40), X2 from C (12:05) to A (12:35).
+  auto const t = [](int const m) {
+    return date::sys_seconds{date::sys_days{2019_y / May / 1} + 12h +
+                             std::chrono::minutes{m}};
+  };
+  auto const stats = test::gtfsrt_update(
+      d, to_feed_msg(
+             {trip_update{.trip_ = {.trip_id_ = "X1", .route_id_ = {"R1"}},
+                          .stop_updates_ = {{.stop_id_ = "A", .time_ = t(0)},
+                                            {.stop_id_ = "B", .time_ = t(20)},
+                                            {.stop_id_ = "C", .time_ = t(40)}},
+                          .added_ = true},
+              trip_update{.trip_ = {.trip_id_ = "X2", .route_id_ = {"R1"}},
+                          .stop_updates_ = {{.stop_id_ = "C", .time_ = t(5)},
+                                            {.stop_id_ = "B", .time_ = t(20)},
+                                            {.stop_id_ = "A", .time_ = t(35)}},
+                          .added_ = true}},
+             date::sys_days{2019_y / May / 1} + 11h));
+  ASSERT_EQ(2U, stats.total_entities_success_);
+
+  // Departures at B: both additional trips are shown, X1 (A -> C) and
+  // X2 (C -> A).
+  auto const stop_times = utl::init_from<ep::stop_times>(d).value();
+  auto const res = stop_times(
+      "/api/v5/stoptimes?stopId=test_B"
+      "&time=2019-05-01T12:15:00.000Z"
+      "&n=10");
+  ASSERT_EQ(2U, res.stopTimes_.size());
+  EXPECT_EQ("A", res.stopTimes_[0].tripFrom_.name_);
+  EXPECT_EQ("C", res.stopTimes_[0].tripTo_.name_);
+  EXPECT_EQ("C", res.stopTimes_[1].tripFrom_.name_);
+  EXPECT_EQ("A", res.stopTimes_[1].tripTo_.name_);
 }

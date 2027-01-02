@@ -10,7 +10,6 @@
 #include "motis-api/motis-api.h"
 #include "motis/fwd.h"
 #include "motis/match_platforms.h"
-#include "motis/point_rtree.h"
 #include "motis/types.h"
 
 namespace motis::ep {
@@ -24,16 +23,13 @@ struct refresh_itinerary {
   osr::platforms const* pl_;
   osr::elevation_storage const* elevations_;
   nigiri::timetable const& tt_;
-  nigiri::routing::tb::tb_data const* tbd_;
   tag_lookup const& tags_;
-  point_rtree<nigiri::location_idx_t> const& loc_tree_;
   flex::flex_areas const* fa_;
   platform_matches_t const* matches_;
   way_matches_storage const* way_matches_;
   std::shared_ptr<rt> const& rt_;
   nigiri::shapes_storage const* shapes_;
   std::shared_ptr<gbfs::gbfs_data> const& gbfs_;
-  std::shared_ptr<osm_rt_data> const& osm_rt_;
   adr::typeahead const* t_;
   adr_ext const* ae_;
   tz_map_t const* tz_;
@@ -52,16 +48,13 @@ struct refresh_itinerary_post {
   osr::platforms const* pl_;
   osr::elevation_storage const* elevations_;
   nigiri::timetable const& tt_;
-  nigiri::routing::tb::tb_data const* tbd_;
   tag_lookup const& tags_;
-  point_rtree<nigiri::location_idx_t> const& loc_tree_;
   flex::flex_areas const* fa_;
   platform_matches_t const* matches_;
   way_matches_storage const* way_matches_;
   std::shared_ptr<rt> const& rt_;
   nigiri::shapes_storage const* shapes_;
   std::shared_ptr<gbfs::gbfs_data> const& gbfs_;
-  std::shared_ptr<osm_rt_data> const& osm_rt_;
   adr::typeahead const* t_;
   adr_ext const* ae_;
   tz_map_t const* tz_;

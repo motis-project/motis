@@ -7,9 +7,6 @@
 #include "conf/configuration.h"
 
 #include "boost/json/parse.hpp"
-#include "boost/json/serialize.hpp"
-#include "boost/json/value_from.hpp"
-#include "boost/json/value_to.hpp"
 
 #include "fmt/std.h"
 
@@ -36,6 +33,7 @@ namespace motis {
 
 int compare(int ac, char** av) {
   auto subset_check = false;
+  auto ontrip = false;
   auto queries_path = fs::path{"queries.txt"};
   auto responses_paths = std::vector<std::string>{};
   auto fails_path = fs::path{"fail"};
@@ -46,6 +44,8 @@ int compare(int ac, char** av) {
        "queries file")  //
       ("subset_check", po::value(&subset_check)->default_value(subset_check),
        "only check subset ([1...N] <= [0])")  //
+      ("ontrip", po::value(&ontrip)->default_value(ontrip),
+       "only compare the optimized end (arriveBy: departure, else arrival)")  //
       ("responses,r",
        po::value(&responses_paths)
            ->multitoken()
@@ -107,8 +107,8 @@ int compare(int ac, char** av) {
       }
 
       mismatch = true;
-      std::cout << "QUERY=" << x.id_ << " ["
-                << x.params_->to_url(kPlanPath) << "]";
+      std::cout << "QUERY=" << x.id_ << " [" << x.params_->to_url(kPlanPath)
+                << "]";
       if (is_incomplete) {
         std::cout << " [INCOMPLETE!!]";
       }
@@ -152,8 +152,7 @@ int compare(int ac, char** av) {
           continue;
         }
         std::ofstream{fails_path / fmt::format("{}_{}.json", x.id_, i)}
-            << json::serialize(json::value_from(x.responses_[i].value()))
-            << "\n";
+            << to_json(x.responses_[i].value()) << "\n";
       }
     }
   };
@@ -182,7 +181,13 @@ int compare(int ac, char** av) {
           auto val = boost::json::parse(*r);
           if (val.is_object() &&
               val.as_object().contains("requestParameters")) {
-            auto res = json::value_to<api::plan_response>(val);
+            auto res = api::plan_response{};
+            from_json(*r, res);
+            if (ontrip) {
+              for (auto& x : res.itineraries_) {
+                (nfo.params_->arriveBy_ ? x.endTime_ : x.startTime_) = {};
+              }
+            }
             utl::sort(res.itineraries_, [&](auto&& a, auto&& b) {
               return params(a) < params(b);
             });

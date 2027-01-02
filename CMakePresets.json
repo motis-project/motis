@@ -40,6 +40,8 @@
       "binaryDir": "${sourceDir}/build/amd64-release",
       "toolchainFile": "/opt/x86_64-multilib-linux-musl/toolchain-amd64.cmake",
       "cacheVariables": {
+        "CMAKE_C_FLAGS": "-flto=auto",
+        "CMAKE_CXX_FLAGS": "-flto=auto",
         "CMAKE_EXE_LINKER_FLAGS": "-B/opt/mold",
         "CMAKE_BUILD_TYPE": "Release",
         "MOTIS_MIMALLOC": "ON"
@@ -56,8 +58,8 @@
       "toolchainFile": "/opt/aarch64-unknown-linux-musl/toolchain-arm64.cmake",
       "cacheVariables": {
         "CMAKE_CROSSCOMPILING_EMULATOR": "qemu-aarch64-static",
-        "CMAKE_C_FLAGS": "-mcpu=neoverse-n1",
-        "CMAKE_CXX_FLAGS": "-mcpu=neoverse-n1",
+        "CMAKE_C_FLAGS": "-mcpu=neoverse-n1 -Wno-psabi -flto=auto",
+        "CMAKE_CXX_FLAGS": "-mcpu=neoverse-n1 -Wno-psabi -flto=auto",
         "CMAKE_EXE_LINKER_FLAGS": "-B/opt/mold",
         "CMAKE_BUILD_TYPE": "Release",
         "MOTIS_MIMALLOC": "ON"
@@ -124,10 +126,20 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "NIGIRI_CUDA": "ON",
-        "CMAKE_C_COMPILER": "gcc-15",
-        "CMAKE_CXX_COMPILER": "g++-15",
+        "CMAKE_CUDA_ARCHITECTURES": "native",
+        "MOTIS_MIMALLOC": "ON",
+        "CMAKE_C_FLAGS": "-march=x86-64-v3 -mpclmul -maes -flto=auto",
+        "CMAKE_CXX_FLAGS": "-march=x86-64-v3 -mpclmul -maes -flto=auto",
+        "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O3 -g -DNDEBUG",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O3 -g -DNDEBUG",
+        "CMAKE_CUDA_FLAGS": "-Xcompiler=-march=x86-64-v3,-mpclmul,-maes",
+        "CMAKE_C_COMPILER": "gcc-14",
+        "CMAKE_CXX_COMPILER": "g++-14",
         "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
-        "CMAKE_CUDA_HOST_COMPILER": "g++-15"
+        "CMAKE_CUDA_HOST_COMPILER": "g++-14"
+      },
+      "environment": {
+        "NVCC_CCBIN": "g++-14"
       }
     },
     {
@@ -138,8 +150,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "NIGIRI_CUDA": "OFF",
-        "CMAKE_C_COMPILER": "gcc-15",
-        "CMAKE_CXX_COMPILER": "g++-15"
+        "CMAKE_C_COMPILER": "gcc-14",
+        "CMAKE_CXX_COMPILER": "g++-14"
       }
     },
     {
@@ -150,10 +162,11 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "NIGIRI_CUDA": "ON",
-        "CMAKE_C_COMPILER": "gcc-15",
-        "CMAKE_CXX_COMPILER": "g++-15",
+        "CMAKE_CUDA_ARCHITECTURES": "native",
+        "CMAKE_C_COMPILER": "gcc-14",
+        "CMAKE_CXX_COMPILER": "g++-14",
         "CMAKE_CUDA_COMPILER": "/usr/local/cuda/bin/nvcc",
-        "CMAKE_CUDA_HOST_COMPILER": "g++-15",
+        "CMAKE_CUDA_HOST_COMPILER": "g++-14",
         "CTX_ASAN": "ON",
         "CMAKE_C_FLAGS": "-fsanitize=address -fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",

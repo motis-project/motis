@@ -1,26 +1,31 @@
 <script lang="ts">
-	import { t } from '$lib/i18n/translation';
-	import { LoaderCircle } from '@lucide/svelte';
+	import type { CreateQueryResult } from '@tanstack/svelte-query';
+	import { Card } from '$lib/components/ui/card';
+	import ApiErrorMessage from '$lib/ApiErrorMessage.svelte';
 	import ErrorMessage from '$lib/ErrorMessage.svelte';
-	import type { IsochronesOptions } from '$lib/map/IsochronesShared';
+	import Spinner from '$lib/Spinner.svelte';
+	import { t } from '$lib/i18n/translation';
+	import Control from '$lib/map/Control.svelte';
+	import type { IsochronesPos } from '$lib/map/IsochronesShared';
 
-	let {
-		options
-	}: {
-		options: IsochronesOptions;
-	} = $props();
+	let { request }: { request: CreateQueryResult<IsochronesPos[]> } = $props();
+
+	const empty = $derived(request.isSuccess && request.data.length === 0);
 </script>
 
-<div>
-	{#if options.status == 'WORKING'}
-		<div class="flex items-center justify-center w-full">
-			<LoaderCircle class="animate-spin w-12 h-12 m-4" />
-		</div>
-	{/if}
-	{#if options.status == 'EMPTY'}
-		<ErrorMessage message={t.isochrones.noData} status={204} />
-	{/if}
-	{#if options.status == 'FAILED'}
-		<ErrorMessage message={options.errorMessage!} status={options.errorCode} />
-	{/if}
-</div>
+{#if request.isFetching || request.isError || empty}
+	<Control class="min-h-0 md:mb-2">
+		<Card class="w-[520px] overflow-y-auto overflow-x-hidden bg-background rounded-lg">
+			{#if request.isFetching}
+				<Spinner class="m-4" />
+			{:else if request.error}
+				<ApiErrorMessage
+					error={request.error}
+					title={`${t.isochrones.title}: ${t.requestFailed}`}
+				/>
+			{:else}
+				<ErrorMessage message={t.isochrones.noData} title={t.noResults} />
+			{/if}
+		</Card>
+	</Control>
+{/if}

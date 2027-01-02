@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+
+#include "geo/latlng.h"
 
 #include "osr/routing/parameters.h"
 #include "osr/routing/profile.h"
@@ -11,6 +14,7 @@ namespace motis {
 
 struct osr_parameters {
   constexpr static auto const kFootSpeed = 1.2F;
+  constexpr static auto const kMaxFootSpeed = 3.0F;
   constexpr static auto const kWheelchairSpeed = 0.8F;
   constexpr static auto const kBikeSpeed = 4.2F;
   constexpr static auto const kCarSpeed = 28.0F;
@@ -59,6 +63,8 @@ osr_parameters get_osr_parameters(api::oneToManyIntermodal_params const&);
 
 osr_parameters get_osr_parameters(api::OneToManyIntermodalParams const&);
 
-osr::profile_parameters to_profile_parameters(osr::search_profile,
-                                              osr_parameters const&);
+osr::profile_parameters to_profile_parameters(
+    osr::search_profile,
+    osr_parameters const&,
+    std::function<bool(geo::latlng const&)> vehicle_return_allowed = {});
 }  // namespace motis

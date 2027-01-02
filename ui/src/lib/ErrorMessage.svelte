@@ -3,18 +3,18 @@
 
 	let {
 		message,
-		status
+		status,
+		title
 	}: {
 		message: string;
-		status: number | undefined;
+		status?: number;
+		title?: string;
 	} = $props();
 
 	const getErrorType = (status: number) => {
 		switch (status) {
 			case 200:
 				return 'OK';
-			case 204:
-				return 'No results';
 			case 400:
 				return 'Bad Request';
 			case 404:
@@ -32,8 +32,6 @@
 		switch (status) {
 			case 200:
 				return CircleCheck;
-			case 204:
-				return SearchX;
 			case 400:
 				return CircleAlert;
 			case 404:
@@ -45,7 +43,8 @@
 				return SearchX;
 		}
 	};
-	let Icon = $state(getErrorIcon(status ?? 0));
+	const errorStatus = $derived(status ?? 0);
+	const Icon = $derived(getErrorIcon(errorStatus));
 </script>
 
 <div
@@ -54,7 +53,8 @@
 	<div class="flex items-center gap-4 mx-auto">
 		<Icon class="h-7 w-7 text-destructive" />
 		<h2 class="text-xl font-semibold text-destructive">
-			{getErrorType(status ?? 0)}
+			{#if errorStatus > 0}{errorStatus}{/if}
+			{title ?? getErrorType(errorStatus)}
 		</h2>
 	</div>
 	<p class="text-lg text-muted-foreground max-w-[40ch] break-words">

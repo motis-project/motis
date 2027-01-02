@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Jízdenka',
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticketOptions: 'Možnosti jízdenky',
 	includedInTicket: 'Zahrnuté v jízdence',
+	faresFor: 'pro',
+	eligibility: 'Podmínky nároku',
+	moreTickets: 'Další jízdenky ({n}), {min} až {max}',
+	oneMoreTicket: '1 další jízdenka, {min}',
+	showFewerTickets: 'Zobrazit méně jízdenek',
+	free: 'Zdarma',
+	partialPrice: 'cena za část trasy',
+	fareTotal: 'Celkem',
 	journeyDetails: 'Detail cesty',
 	refreshItinerary: 'Obnovit cestu',
 	transfers: 'přestupy',
@@ -37,9 +49,12 @@ const translations: Translations = {
 	departure: 'Odjezd',
 	duration: 'Čas cesty',
 	arrivals: 'Příjezdy',
+	arrivalsAt: (stop) => `Příjezdy do ${stop}`,
 	later: 'později',
 	earlier: 'dřive',
+	onDate: (date: string) => `dne ${date}`,
 	departures: 'Odjezdy',
+	departuresAt: (stop) => `Odjezdy ze ${stop}`,
 	connections: 'Spoje',
 	switchToArrivals: 'Přepni na příjezdy',
 	switchToDepartures: 'Přepni na odjezdy',
@@ -67,6 +82,9 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Pojezd musí být vrácen k počáteční stanice',
 	rentalStation: 'Stanice',
 	rentalGeofencingZone: 'Zóna',
+	requestFailed: 'Chyba žádosti',
+	networkError: 'Check your connection and reload the page.',
+	noResults: 'Žádné výsledky',
 	noItinerariesFound: 'Spojení nebylo nalezeno.',
 	advancedSearchOptions: 'Možnosti',
 	selectTransitModes: 'Vyber dopravní prostředky',
@@ -147,12 +165,17 @@ const translations: Translations = {
 		LOW: 'Malé odklony',
 		HIGH: 'Velké odklony'
 	},
+	minimize: {
+		nonTransitTime: 'Minimalizovat chůzi, jízdu na kole atd.',
+		modeSwitches: 'Minimalizovat změny dopravního prostředku',
+		avoidModes: 'Pokud možno se vyhnout',
+		noModes: 'žádným dopravním prostředkům'
+	},
 	isochronesOpacity: 'Krytí izochron',
 	isochrones: {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
-		noData: 'Žádné data',
-		requestFailed: 'Chyba žádosti'
+		noData: 'Žádné data'
 	},
 	alerts: {
 		validFrom: 'Platí od',
@@ -198,6 +221,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Toggle hillshades overlay',
 	routes: (n: number) => {
 		switch (n) {
@@ -216,12 +241,12 @@ const translations: Translations = {
 	pageTitle: {
 		default: 'MOTIS',
 		fromTo: (from, to) => `${from} do ${to}`,
-		departuresAt: (stop) => `Odjezdy ze ${stop}`,
-		arrivalsAt: (stop) => `Příjezdy do ${stop}`,
 		isochronesFrom: (place) => `Izochrony z ${place}`
 	},
 	tickets: 'Vstupenky',
-	routeInformation: 'Další informace'
+	routeInformation: 'Další informace',
+	history: 'Historie',
+	clearHistory: 'Vymazat historii'
 };
 
 export default translations;

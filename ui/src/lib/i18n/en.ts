@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Ticket',
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticketOptions: 'Ticket Options',
 	includedInTicket: 'Included in ticket',
+	faresFor: 'for',
+	eligibility: 'Eligibility',
+	moreTickets: '{n} more tickets, {min} to {max}',
+	oneMoreTicket: '1 more ticket, {min}',
+	showFewerTickets: 'Show fewer tickets',
+	free: 'Free',
+	partialPrice: 'partial price',
+	fareTotal: 'Total',
 	journeyDetails: 'Journey Details',
 	refreshItinerary: 'Refresh journey',
 	transfers: 'transfers',
@@ -38,9 +50,12 @@ const translations: Translations = {
 	connections: 'Connections',
 	duration: 'Duration',
 	arrivals: 'Arrivals',
+	arrivalsAt: (stop) => `Arrivals at ${stop}`,
 	later: 'later',
 	earlier: 'earlier',
+	onDate: (date: string) => `on ${date}`,
 	departures: 'Departures',
+	departuresAt: (stop) => `Departures at ${stop}`,
 	switchToArrivals: 'Switch to arrivals',
 	switchToDepartures: 'Switch to departures',
 	track: 'Platform',
@@ -65,6 +80,9 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'The vehicle must be returned to the departure station.',
 	rentalStation: 'Station',
 	rentalGeofencingZone: 'Zone',
+	requestFailed: 'Request failed',
+	networkError: 'Check your connection and reload the page.',
+	noResults: 'No results',
 	noItinerariesFound: 'No itineraries found.',
 	advancedSearchOptions: 'Options',
 	selectTransitModes: 'Select transit modes',
@@ -155,12 +173,17 @@ const translations: Translations = {
 		LOW: 'Small detours',
 		HIGH: 'Large detours'
 	},
+	minimize: {
+		nonTransitTime: 'Minimize walking, cycling, etc.',
+		modeSwitches: 'Minimize mode switches',
+		avoidModes: 'Avoid if possible',
+		noModes: 'no modes'
+	},
 	isochronesOpacity: 'Isochrones Opacity',
 	isochrones: {
 		title: 'Isochrones',
 		styling: 'Isochrones styling',
-		noData: 'No data',
-		requestFailed: 'Request failed'
+		noData: 'No data'
 	},
 	alerts: {
 		validFrom: 'Valid from',
@@ -194,6 +217,8 @@ const translations: Translations = {
 		route: 'Timetable: Line Colors',
 		mode: 'Timetable: Transport Modes'
 	},
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
 	toggleHillshades: 'Toggle hillshades overlay',
@@ -210,12 +235,12 @@ const translations: Translations = {
 	pageTitle: {
 		default: 'MOTIS',
 		fromTo: (from, to) => `${from} to ${to}`,
-		departuresAt: (stop) => `Departures in ${stop}`,
-		arrivalsAt: (stop) => `Arrivals in ${stop}`,
 		isochronesFrom: (place) => `Isochrones from ${place}`
 	},
 	tickets: 'Tickets',
-	routeInformation: 'More Information'
+	routeInformation: 'More Information',
+	history: 'History',
+	clearHistory: 'Clear history'
 };
 
 export default translations;

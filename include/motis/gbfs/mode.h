@@ -1,7 +1,6 @@
 #pragma once
 
-#include <optional>
-#include <vector>
+#include <span>
 
 #include "motis/gbfs/data.h"
 
@@ -19,8 +18,7 @@ api::RentalReturnConstraintEnum to_api_return_constraint(return_constraint);
 
 bool products_match(
     provider_products const& prod,
-    std::optional<std::vector<api::RentalFormFactorEnum>> const& form_factors,
-    std::optional<std::vector<api::RentalPropulsionTypeEnum>> const&
-        propulsion_types);
+    std::span<api::RentalFormFactorEnum const> form_factors,
+    std::span<api::RentalPropulsionTypeEnum const> propulsion_types);
 
 }  // namespace motis::gbfs

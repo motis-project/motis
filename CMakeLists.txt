@@ -115,7 +115,7 @@ endif ()
 
 
 # --- OPENAPI ---
-openapi_generate(openapi.yaml motis-api motis::api)
+openapi_generate(openapi.yaml motis-api motis::api plan_response)
 
 # --- ITINERARY ID PROTOBUF ---
 add_custom_command(
@@ -137,34 +137,12 @@ target_compile_features(itinerary-id-proto PUBLIC cxx_std_23)
 target_link_libraries(itinerary-id-proto protobuf::libprotobuf)
 
 
-# --- OSM-RT PROTOBUF ---
-add_custom_command(
-    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/osm_rt/osm-rt.pb.h
-    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/osm_rt/osm-rt.pb.cc
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-    ${CMAKE_CURRENT_BINARY_DIR}/generated/osm_rt
-    COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:protoc>
-    --cpp_out=${CMAKE_CURRENT_BINARY_DIR}/generated/osm_rt
-    --proto_path=${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/osm-rt.proto
-    DEPENDS protoc
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/osm-rt.proto
-    COMMENT "Generating OSM-RT protocol buffers C++ code"
-)
-add_library(osm-rt-proto
-    ${CMAKE_CURRENT_BINARY_DIR}/generated/osm_rt/osm-rt.pb.cc)
-target_compile_features(osm-rt-proto PUBLIC cxx_std_23)
-target_link_libraries(osm-rt-proto protobuf::libprotobuf)
-
-
 # --- LIB ---
 file(GLOB_RECURSE motislib-files src/*.cc)
 add_library(motislib ${motislib-files})
 target_include_directories(motislib PUBLIC include)
 target_include_directories(
     motislib PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/itinerary_id)
-target_include_directories(
-    motislib PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/osm_rt)
 target_compile_features(motislib PUBLIC cxx_std_23)
 target_compile_options(motislib PRIVATE ${motis-compile-options})
 target_link_libraries(motislib
@@ -175,10 +153,10 @@ target_link_libraries(motislib
     boost-json
     motis-api
     itinerary-id-proto
-    osm-rt-proto
-    reflectcpp
+    glaze::glaze
     web-server
     tiles
+    tiles-import-library
     ssl
     crypto
     tg
@@ -187,7 +165,6 @@ target_link_libraries(motislib
     web-server
     prometheus-cpp::core
     opentelemetry_trace
-    opentelemetry_exporter_otlp_http
     lmdb
     Boost::stacktrace
     "$<${_MOTIS_STACKTRACE_ON}:Boost::stacktrace_from_exception>"
@@ -209,7 +186,6 @@ set_source_files_properties(exe/main.cc PROPERTIES COMPILE_DEFINITIONS MOTIS_VER
 target_link_libraries(motis
     motislib
     ianatzdb-res
-    tiles_server_res-res
     address_formatting_res-res
 )
 
@@ -236,15 +212,12 @@ target_link_libraries(motis-test
 target_compile_options(motis-test PRIVATE ${motis-compile-options})
 
 # --- TILES ---
-set_property(
-    TARGET motis tiles tiles-import-library
-    APPEND PROPERTY COMPILE_DEFINITIONS TILES_GLOBAL_PROGRESS_TRACKER=1)
 file (CREATE_LINK ${CMAKE_SOURCE_DIR}/deps/tiles/profile ${CMAKE_BINARY_DIR}/tiles-profiles SYMBOLIC)
 
 # --- MIMALLOC ---
 if (MOTIS_MIMALLOC)
     target_link_libraries(motis ${motis-mimalloc-lib})
-    target_compile_definitions(motis PUBLIC USE_MIMALLOC=1)
+    target_compile_definitions(motislib PUBLIC MOTIS_USE_MIMALLOC=1)
     if(WIN32)
         add_custom_command(
                 TARGET motis POST_BUILD

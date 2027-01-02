@@ -1,9 +1,21 @@
 import type { Translations } from './translation';
 
 const translations: Translations = {
-	ticket: 'Bilet',
+	initialRequestError: {
+		title: 'Could not load the initial map position and server settings',
+		requestFailed: 'The request failed. Please try again.',
+		retry: 'Retry'
+	},
 	ticketOptions: 'Opcje biletu',
 	includedInTicket: 'Zawarte w ramach biletu',
+	faresFor: 'dla',
+	eligibility: 'Uprawnienia',
+	moreTickets: 'Jeszcze {n} bilety, od {min} do {max}',
+	oneMoreTicket: 'Jeszcze 1 bilet, {min}',
+	showFewerTickets: 'Pokaż mniej biletów',
+	free: 'Bezpłatnie',
+	partialPrice: 'cena za część trasy',
+	fareTotal: 'Razem',
 	journeyDetails: 'Szczegóły podróży',
 	refreshItinerary: 'Odśwież podróż',
 	transfers: 'przesiadki',
@@ -37,9 +49,12 @@ const translations: Translations = {
 	departure: 'Odjazd',
 	duration: 'Czas trwania',
 	arrivals: 'Przyjazdy',
+	arrivalsAt: (stop) => `Przyjazdy do ${stop}`,
 	later: 'później',
 	earlier: 'wcześniej',
+	onDate: (date: string) => `dnia ${date}`,
 	departures: 'Odjazdy',
+	departuresAt: (stop) => `Odjazdy z ${stop}`,
 	connections: 'Połączenia',
 	switchToArrivals: 'Przełącz na przyjazdy',
 	switchToDepartures: 'Przełącz na odjazdy',
@@ -67,6 +82,9 @@ const translations: Translations = {
 	roundtripStationReturnConstraint: 'Pojazd musi zostać zwrócony do stacji początkowej.',
 	rentalStation: 'Stacja',
 	rentalGeofencingZone: 'Strefa',
+	requestFailed: 'Błąd zapytania',
+	networkError: 'Check your connection and reload the page.',
+	noResults: 'Brak wyników',
 	noItinerariesFound: 'Nie znaleziono połączeń.',
 	advancedSearchOptions: 'Opcje',
 	selectTransitModes: 'Wybierz środki transportu',
@@ -147,12 +165,17 @@ const translations: Translations = {
 		LOW: 'Małe odchylenia od trasy',
 		HIGH: 'Duże odchylenia od trasy'
 	},
+	minimize: {
+		nonTransitTime: 'Minimalizuj chodzenie, jazdę rowerem itp.',
+		modeSwitches: 'Minimalizuj zmiany środka transportu',
+		avoidModes: 'W miarę możliwości unikaj',
+		noModes: 'żadnych środków transportu'
+	},
 	isochronesOpacity: 'Krycie izochron',
 	isochrones: {
 		title: 'Izochrony',
 		styling: 'Styl izochron',
-		noData: 'Brak danych',
-		requestFailed: 'Błąd zapytania'
+		noData: 'Brak danych'
 	},
 	alerts: {
 		validFrom: 'Ważne od',
@@ -198,6 +221,8 @@ const translations: Translations = {
 	},
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
+	debugModeTitle: 'Toggle debug mode',
+	routesOverlayTitle: 'Toggle routes overlay',
 	toggleHillshades: 'Toggle hillshades overlay',
 	routes: (n: number) => {
 		switch (n) {
@@ -212,12 +237,12 @@ const translations: Translations = {
 	pageTitle: {
 		default: 'MOTIS',
 		fromTo: (from, to) => `${from} do ${to}`,
-		departuresAt: (stop) => `Odjazdy z ${stop}`,
-		arrivalsAt: (stop) => `Przyjazdy do ${stop}`,
 		isochronesFrom: (place) => `Izochrony z ${place}`
 	},
 	tickets: 'Bilety',
-	routeInformation: 'Więcej informacji'
+	routeInformation: 'Więcej informacji',
+	history: 'Historia',
+	clearHistory: 'Wyczyść historię'
 };
 
 export default translations;

@@ -24,12 +24,13 @@
 		oneToAll,
 		plan,
 		type ElevationCosts,
-		type PlanResponse,
 		type Itinerary,
 		type Mode,
 		type PedestrianProfile,
 		type Place,
+		type OneToAllData,
 		type PlanData,
+		type Reachable,
 		type ReachablePlace,
 		type RentalFormFactor,
 		type ServerConfig,
@@ -42,9 +43,10 @@
 	import ConnectionDetail from '$lib/ConnectionDetail.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import ItineraryGeoJson from '$lib/map/itineraries/ItineraryGeoJSON.svelte';
-	import maplibregl from 'maplibre-gl';
+	import * as maplibregl from 'maplibre-gl';
 	import { browser } from '$app/environment';
 	import { getUrlArray, onClickStop, onClickTrip, pushStateWithQueryString } from '$lib/utils';
+	import { safeUrl } from '$lib/safeUrl';
 	import Debug from '$lib/Debug.svelte';
 	import Marker from '$lib/map/Marker.svelte';
 	import Popup from '$lib/map/Popup.svelte';
@@ -54,7 +56,7 @@
 	import { client } from '@motis-project/motis-client';
 	import StopTimes from '$lib/StopTimes.svelte';
 	import { onMount, tick, untrack } from 'svelte';
-	import { language, t } from '$lib/i18n/translation';
+	import { initialRequestError, language, t } from '$lib/i18n/translation';
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { preprocessItinerary, updateItinerary } from '$lib/preprocessItinerary';
@@ -63,8 +65,10 @@
 	import DeparturesMask from '$lib/DeparturesMask.svelte';
 	import Isochrones from '$lib/map/Isochrones.svelte';
 	import IsochronesInfo from '$lib/IsochronesInfo.svelte';
-	import type { IsochronesOptions, IsochronesPos } from '$lib/map/IsochronesShared';
+	import type { IsochronesPos } from '$lib/map/IsochronesShared';
 	import IsochronesMask from '$lib/IsochronesMask.svelte';
+	import { createApiQuery, createPagedApiQuery } from '$lib/createApiQuery';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import Rentals from '$lib/map/rentals/Rentals.svelte';
 	import Routes from '$lib/map/routes/Routes.svelte';
 	import {
@@ -74,7 +78,7 @@
 		prePostModesToModes,
 		type PrePostDirectMode
 	} from '$lib/Modes';
-	import { defaultQuery, omitDefaults } from '$lib/defaults';
+	import { defaultQuery } from '$lib/defaults';
 	import { LEVEL_MIN_ZOOM } from '$lib/constants';
 	import StopGeoJSON from '$lib/map/stops/StopsGeoJSON.svelte';
 	import RailViz from '$lib/RailViz.svelte';
@@ -112,10 +116,10 @@
 	];
 	let showMap = $state(!isSmallScreen.current);
 	let showRoutes = $state(false);
-	let lastOneToAllQuery: Parameters<typeof oneToAll>[0] | undefined = undefined;
 	let lastPlanQuery: PlanData | undefined = undefined;
 	let serverConfig: ServerConfig | undefined = $state();
 	let dataLoaded: boolean = $state(false);
+	let initialRequest = $state<Promise<void>>();
 	$effect(() => {
 		if (!isSmallScreen.current) {
 			showMap = true;
@@ -173,28 +177,33 @@
 		geolocate.trigger();
 	};
 
-	onMount(async () => {
-		initial().then((d) => {
-			if (d.response.headers.has('Link')) {
-				dataAttributionLink = d.response.headers
-					.get('Link')!
-					.replace(/^<(.*)>; rel="license"$/, '$1');
-			}
-			const r = d.data;
-			if (r) {
-				center = [r.lon, r.lat];
-				zoom = r.zoom;
-				serverConfig = r.serverConfig;
-			}
-			dataLoaded = true;
+	const loadInitialData = async () => {
+		const { data, error, response } = await initial().catch((error) => {
+			console.error('Failed to load initial map data (/api/v1/map/initial):', error);
+			throw { message: initialRequestError.requestFailed, status: undefined };
 		});
+		if (error || !data) {
+			throw {
+				message:
+					(typeof error === 'string' ? error : error?.error) || initialRequestError.requestFailed,
+				status: response?.status
+			};
+		}
+		if (response?.headers.has('Link')) {
+			dataAttributionLink = response.headers.get('Link')!.replace(/^<(.*)>; rel="license"$/, '$1');
+		}
+		if (!dataLoaded) {
+			center = [data.lon, data.lat];
+			zoom = data.zoom;
+		}
+		serverConfig = data.serverConfig;
+	};
+
+	onMount(async () => {
+		initialRequest = loadInitialData().finally(() => (dataLoaded = true));
 		await tick();
 		applyPageStateFromURL();
 	});
-
-	// Drops undefined values so they don't end up as the string "undefined" in the URL.
-	const definedOnly = <T extends Record<string, unknown>>(obj: T): T =>
-		Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
 
 	// Navigate to the connection detail of an itinerary. Reflects the itinerary ID
 	// and all parameters used to reconstruct (refresh) it in the URL query string
@@ -202,7 +211,7 @@
 	const onSelectItinerary = (itinerary: Itinerary, replace: boolean = false) => {
 		pushStateWithQueryString(
 			itinerary.id
-				? definedOnly({
+				? {
 						itineraryId: itinerary.id,
 						fromName: from.label || undefined,
 						toName: to.label || undefined,
@@ -211,11 +220,10 @@
 						joinInterlinedLegs: false,
 						detailedLegs: true,
 						detailedTransfers: true,
-						withFares: true,
 						numLegAlternatives: 3,
 						language: [language],
 						...refreshLegAlternativeParams
-					})
+					}
 				: {},
 			{
 				selectedItinerary: itinerary,
@@ -240,20 +248,18 @@
 			return a.length ? a : undefined; // absent = undefined
 		};
 		const transitModesUrl = getUrlArray('transitModes');
-		const query = definedOnly({
+		const query = {
 			itineraryId,
 			requireDisplayNameMatch: boolParam('requireDisplayNameMatch'),
 			joinInterlinedLegs: boolParam('joinInterlinedLegs'),
 			detailedTransfers: boolParam('detailedTransfers'),
 			detailedLegs: boolParam('detailedLegs'),
-			withFares: boolParam('withFares'),
 			withScheduledSkippedStops: boolParam('withScheduledSkippedStops'),
 			numLegAlternatives: parseIntOr(urlParams?.get('numLegAlternatives'), undefined),
 			language: getUrlArray('language', [language]),
 			transitModes: transitModesUrl.length ? (transitModesUrl as Mode[]) : undefined,
 			pedestrianProfile: (urlParams?.get('pedestrianProfile') ?? undefined) as
-				| PedestrianProfile
-				| undefined,
+				PedestrianProfile | undefined,
 			useRoutedTransfers: boolParam('useRoutedTransfers'),
 			requireBikeTransport: boolParam('requireBikeTransport'),
 			requireCarTransport: boolParam('requireCarTransport'),
@@ -261,11 +267,9 @@
 			preTransitModes: arrParam('preTransitModes') as Mode[] | undefined,
 			postTransitModes: arrParam('postTransitModes') as Mode[] | undefined,
 			preTransitRentalFormFactors: arrParam('preTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			postTransitRentalFormFactors: arrParam('postTransitRentalFormFactors') as
-				| RentalFormFactor[]
-				| undefined,
+				RentalFormFactor[] | undefined,
 			preTransitRentalProviderGroups: arrParam('preTransitRentalProviderGroups'),
 			postTransitRentalProviderGroups: arrParam('postTransitRentalProviderGroups'),
 			ignorePreTransitRentalReturnConstraints: boolParam('ignorePreTransitRentalReturnConstraints'),
@@ -273,13 +277,13 @@
 				'ignorePostTransitRentalReturnConstraints'
 			),
 			elevationCosts: (urlParams?.get('elevationCosts') ?? undefined) as ElevationCosts | undefined,
-			cyclingSpeed: parseIntOr(urlParams?.get('cyclingSpeed'), undefined),
-			pedestrianSpeed: parseIntOr(urlParams?.get('pedestrianSpeed'), undefined),
+			cyclingSpeed: parseFloatOr(urlParams?.get('cyclingSpeed'), undefined),
+			pedestrianSpeed: parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined),
 			maxMatchingDistance: parseIntOr(urlParams?.get('maxMatchingDistance'), undefined),
 			maxPreTransitTime: parseIntOr(urlParams?.get('maxPreTransitTime'), undefined),
 			maxPostTransitTime: parseIntOr(urlParams?.get('maxPostTransitTime'), undefined),
 			maxDirectTime: parseIntOr(urlParams?.get('maxDirectTime'), undefined)
-		});
+		};
 
 		const { data: itinerary, error } = await refreshItinerary({ query });
 		if (error) {
@@ -310,20 +314,20 @@
 			});
 			from = placeToLocation(legs[0].from);
 			to = placeToLocation(legs[legs.length - 1].to);
-			time = new Date(arriveBy ? itinerary!.endTime : itinerary!.startTime);
+			time = wholeMinute(new Date(arriveBy ? itinerary!.endTime : itinerary!.startTime));
 
 			// Suppress the initial auto-search.
 			lastPlanQuery = baseQuery;
 		}
 
 		pushStateWithQueryString(
-			definedOnly({
+			{
 				...query,
 				fromName: from.label || undefined,
 				toName: to.label || undefined,
 				fromPos: toPosString(from),
 				toPos: toPosString(to)
-			}),
+			},
 			{
 				selectedItinerary: itinerary,
 				selectedStop: replace ? undefined : page.state.selectedStop,
@@ -379,6 +383,8 @@
 		}
 	}
 
+	const wholeMinute = (d: Date) => new Date(Math.floor(d.getTime() / 60000) * 60000);
+
 	let advancedOptionsOpen = $state<boolean>(false);
 	let isochronesAdvancedOptionsOpen = $state<boolean>(false);
 	let fromMarker = $state<maplibregl.Marker>();
@@ -410,13 +416,17 @@
 	);
 	let via = $state(
 		urlParams?.has('via')
-			? viaParam.map((str, i) => parseLocation(str, viaLabels[`viaLabel${i}`]))
+			? viaParam.map((str, i) =>
+					parseLocation(str, viaLabels[`viaLabel${i}`], urlParams?.get(`viaPos${i}`))
+				)
 			: undefined
 	);
+	// Old URLs carry no position for via stops -> no marker.
+	const hasPosition = (l: Location) => !!l.match && (l.match.lat !== 0 || l.match.lon !== 0);
 	let viaMinimumStay = $state(
 		urlParams?.has('via') ? getUrlArray('viaMinimumStay').map((s) => parseIntOr(s, 0)) : undefined
 	);
-	let time = $state<Date>(new Date(urlParams?.get('time') || Date.now()));
+	let time = $state<Date>(wholeMinute(new Date(urlParams?.get('time') || Date.now())));
 	let timetableView = $state(urlParams?.get('timetableView') != 'false');
 	let searchWindow = $state(
 		urlParams?.get('searchWindow')
@@ -434,9 +444,6 @@
 			: undefined
 	);
 	let arriveBy = $state<boolean>(urlParams?.get('arriveBy') == 'true');
-	let algorithm = $state<PlanData['query']['algorithm']>(
-		(urlParams?.get('algorithm') ?? 'PONG') as PlanData['query']['algorithm']
-	);
 	let useRoutedTransfers = $state(
 		urlParams?.get('useRoutedTransfers') == 'true' || defaultQuery.useRoutedTransfers
 	);
@@ -445,15 +452,17 @@
 			? urlParams.get('pedestrianProfile')
 			: defaultQuery.pedestrianProfile) as PedestrianProfile
 	);
-	let pedestrianSpeed = $state(
-		parseIntOr(urlParams?.get('pedestrianSpeed'), defaultQuery.pedestrianSpeed)
-	) as PedestrianSpeed;
+	let pedestrianSpeed = $state(parseFloatOr(urlParams?.get('pedestrianSpeed'), undefined)) as
+		PedestrianSpeed | undefined;
 	let cyclingSpeed = $state(
-		parseIntOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
+		parseFloatOr(urlParams?.get('cyclingSpeed'), defaultQuery.cyclingSpeed)
 	) as CyclingSpeed;
 	let requireBikeTransport = $state(urlParams?.get('requireBikeTransport') == 'true');
 	let requireCarTransport = $state(urlParams?.get('requireCarTransport') == 'true');
 	let noCompulsoryReservation = $state(urlParams?.get('noCompulsoryReservation') == 'true');
+	let minimizeNonTransit = $state(urlParams?.get('minimizeNonTransit') != 'false');
+	let minimizeModeSwitches = $state(urlParams?.get('minimizeModeSwitches') != 'false');
+	let avoidModes = $state<Mode[]>(getUrlArray('avoidModes') as Mode[]);
 	let transitModes = $state<Mode[]>(
 		getUrlArray('transitModes', defaultQuery.transitModes) as Mode[]
 	);
@@ -485,13 +494,14 @@
 		parseIntOr(urlParams?.get('maxTransfers'), defaultQuery.maxTransfers)
 	);
 	let maxTravelTime = $derived<number>(
-		parseIntOr(
-			urlParams?.get('maxTravelTime'),
-			Math.min(
-				defaultQuery.maxTravelTime,
-				60 * (serverConfig?.maxOneToAllTravelTimeLimit ?? Infinity)
+		60 *
+			parseIntOr(
+				urlParams?.get('maxTravelTime'),
+				Math.min(
+					defaultQuery.isochronesMaxTravelTime,
+					serverConfig?.maxOneToAllTravelTimeLimit ?? Infinity
+				)
 			)
-		)
 	);
 	let maxPreTransitTime = $derived<number>(
 		parseIntOr(
@@ -515,7 +525,7 @@
 		)
 	);
 	let transferTimeFactor = $state(
-		parseIntOr(urlParams?.get('transferTimeFactor'), defaultQuery.transferTimeFactor)
+		parseFloatOr(urlParams?.get('transferTimeFactor'), defaultQuery.transferTimeFactor)
 	);
 	let additionalTransferTime = $state(
 		parseIntOr(urlParams?.get('additionalTransferTime'), defaultQuery.additionalTransferTime)
@@ -564,13 +574,10 @@
 	);
 	let slowDirect = $state(urlParams?.get('slowDirect') == 'true');
 
-	let isochronesData = $state<IsochronesPos[]>([]);
-	let isochronesOptions = $state<IsochronesOptions>({
-		opacity: parseIntOr(urlParams?.get('isochronesOpacity'), defaultQuery.isochronesOpacity),
-		status: 'DONE',
-		errorMessage: undefined,
-		errorCode: undefined
-	});
+	let stopsTransitModes = $state<Mode[]>(possibleTransitModes);
+	let isochronesOpacity = $state(
+		parseIntOr(urlParams?.get('isochronesOpacity'), defaultQuery.isochronesOpacity)
+	);
 
 	const toPlaceString = (l: Location) => {
 		if (l.match?.type === 'STOP') {
@@ -599,10 +606,16 @@
 	const includeHgvOptions = (...modeGroups: Array<PrePostDirectMode[] | undefined>) =>
 		modeGroups.some((modes) => modes?.includes('HGV'));
 
+	let queryTransitModes = $derived(
+		(transitModes.length == possibleTransitModes.length
+			? defaultQuery.transitModes
+			: transitModes) as Mode[]
+	);
+
 	let baseQuery = $derived(
 		from.match && to.match && !advancedOptionsOpen
 			? ({
-					query: omitDefaults({
+					query: {
 						time: time.toISOString(),
 						fromPlace: toPlaceString(from),
 						toPlace: toPlaceString(to),
@@ -617,10 +630,7 @@
 						fastestDirectFactor: 10,
 						pedestrianProfile,
 						joinInterlinedLegs: false,
-						transitModes:
-							transitModes.length == possibleTransitModes.length
-								? defaultQuery.transitModes
-								: transitModes,
+						transitModes: queryTransitModes,
 						preTransitModes: prePostModesToModes(preTransitModes),
 						postTransitModes: prePostModesToModes(postTransitModes),
 						directModes: prePostModesToModes(directModes),
@@ -639,6 +649,9 @@
 						requireBikeTransport,
 						requireCarTransport,
 						noCompulsoryReservation,
+						minimizeNonTransit,
+						minimizeModeSwitches,
+						avoidModes,
 						elevationCosts,
 						useRoutedTransfers,
 						maxTransfers: maxTransfers,
@@ -668,18 +681,15 @@
 									vehicleLezAccess
 								}
 							: {}),
-						algorithm,
 						via: via ? via.map((v) => v.match?.id) : undefined,
 						viaMinimumStay
-					} as PlanData['query'])
+					} as PlanData['query']
 				} as PlanData)
 			: undefined
 	);
 
 	let refreshLegAlternativeParams = $derived({
-		transitModes: (transitModes.length == possibleTransitModes.length
-			? defaultQuery.transitModes
-			: transitModes) as Mode[],
+		transitModes: queryTransitModes,
 		pedestrianProfile,
 		useRoutedTransfers,
 		requireBikeTransport,
@@ -714,7 +724,7 @@
 						one: toPlaceString(one),
 						maxTravelTime: Math.ceil(maxTravelTime / 60),
 						time: time.toISOString(),
-						transitModes,
+						transitModes: queryTransitModes,
 						maxTransfers,
 						arriveBy,
 						cyclingSpeed,
@@ -754,9 +764,30 @@
 			: undefined
 	);
 
-	let searchDebounceTimer: number;
-	let baseResponse = $state<Promise<PlanResponse>>();
-	let routingResponses = $state<Array<Promise<PlanResponse>>>([]);
+	const searchDebounceMs = 400;
+	const toIsochronesPos = (data: Reachable, query: OneToAllData['query']) =>
+		data.all!.map(
+			(place: ReachablePlace) =>
+				({
+					lat: place.place?.lat,
+					lng: place.place?.lon,
+					seconds: 60 * query.maxTravelTime - 60 * (place.duration ?? 0),
+					name: place.place?.name
+				}) as IsochronesPos
+		);
+	const isochronesRequest = createApiQuery(
+		'oneToAll',
+		oneToAll,
+		() => (activeTab == 'isochrones' ? isochronesQuery?.query : undefined),
+		{ debounceMs: searchDebounceMs, map: toIsochronesPos }
+	);
+	const isochronesData = $derived(isochronesRequest.data ?? []);
+	let planQuery = $state.raw<PlanData['query']>();
+	const routingRequest = createPagedApiQuery('plan', plan, () => planQuery, {
+		debounceMs: searchDebounceMs,
+		map: (data) => preprocessItinerary(data, from, to)
+	});
+	const queryClient = useQueryClient();
 	let stopNameFromResponse = $state<string>('');
 	let refreshingItinerary = $state(false);
 	let pageTitle = $derived(
@@ -789,7 +820,6 @@
 					joinInterlinedLegs: false,
 					detailedLegs: true,
 					detailedTransfers: true,
-					withFares: true,
 					numLegAlternatives: 3,
 					language: [language],
 					...refreshLegAlternativeParams
@@ -817,83 +847,43 @@
 	};
 
 	const baseSearch = (baseQuery: PlanData) => {
-		const base = plan(baseQuery).then(preprocessItinerary(from, to));
 		const q = baseQuery.query;
-		baseResponse = base;
-		routingResponses = [base];
+		planQuery = q;
 		pushStateWithQueryString(
 			{
 				...q,
 				...(q.fromPlace == from.label ? {} : { fromName: from.label }),
 				...(q.toPlace == to.label ? {} : { toName: to.label }),
-				...definedOnly({ fromPos: toPosString(from), toPos: toPosString(to) }),
-				...viaLabels
+				fromPos: toPosString(from),
+				toPos: toPosString(to),
+				...viaLabels,
+				...Object.fromEntries((via ?? []).map((v, i) => [`viaPos${i}`, toPosString(v)]))
 			},
 			{ activeTab: 'connections' },
 			true
 		);
 	};
 
+	const sameQuery = (a: { query: unknown } | undefined, b: { query: unknown } | undefined) =>
+		JSON.stringify(a?.query) === JSON.stringify(b?.query);
+
 	$effect(() => {
-		const eq = (a: PlanData | undefined, b: PlanData | undefined) =>
-			JSON.stringify(a?.query) === JSON.stringify(b?.query);
-		if (baseQuery && !eq(baseQuery, lastPlanQuery) && activeTab == 'connections') {
-			const q = baseQuery;
-			const timeChanged = lastPlanQuery != undefined && lastPlanQuery.query.time != q.query.time;
-			lastPlanQuery = q;
-			clearTimeout(searchDebounceTimer);
-			if (timeChanged) {
-				searchDebounceTimer = setTimeout(() => baseSearch(q), 400);
-			} else {
-				baseSearch(q);
-			}
+		if (baseQuery && !sameQuery(baseQuery, lastPlanQuery) && activeTab == 'connections') {
+			lastPlanQuery = baseQuery;
+			baseSearch(baseQuery);
 		}
 	});
-	let isochronesQueryTimeout: number;
 	$effect(() => {
-		if (isochronesQuery && activeTab == 'isochrones') {
-			const isochronesOpacity = isochronesOptions.opacity;
-			if (lastOneToAllQuery != isochronesQuery) {
-				lastOneToAllQuery = isochronesQuery;
-				clearTimeout(isochronesQueryTimeout);
-				isochronesOptions.status = 'WORKING';
-				isochronesOptions.errorMessage = undefined;
-				isochronesQueryTimeout = setTimeout(async () => {
-					try {
-						const { data, error, response } = await oneToAll(isochronesQuery);
-						if (error) {
-							isochronesOptions.status = 'FAILED';
-							isochronesOptions.errorCode = response.status;
-							isochronesOptions.errorMessage = error.error;
-							return;
-						}
-						const all = data!.all!.map((p: ReachablePlace) => {
-							return {
-								lat: p.place?.lat,
-								lng: p.place?.lon,
-								seconds: maxTravelTime - 60 * (p.duration ?? 0),
-								name: p.place?.name
-							} as IsochronesPos;
-						});
-
-						isochronesData = [...all];
-						isochronesOptions.status = isochronesData.length == 0 ? 'EMPTY' : 'DONE';
-					} catch (e) {
-						isochronesOptions.status = 'FAILED';
-						isochronesOptions.errorMessage = String(e);
-						isochronesOptions.errorCode = 404;
-					}
-				}, 60);
-			}
+		if (dataLoaded && isochronesQuery && activeTab == 'isochrones') {
+			const opacity = isochronesOpacity;
 			untrack(() => {
 				const q = isochronesQuery.query;
 				pushStateWithQueryString(
 					{
 						...q,
 						...(q.one == one.label ? {} : { oneName: one.label }),
-						...definedOnly({ onePos: toPosString(one) }),
-						maxTravelTime: q.maxTravelTime * 60,
-						isochronesOpacity
+						onePos: toPosString(one),
+						isochronesOpacity: opacity === defaultQuery.isochronesOpacity ? undefined : opacity
 					},
 					{ activeTab: 'isochrones' },
 					true
@@ -903,17 +893,18 @@
 	});
 
 	if (browser) {
-		addEventListener('paste', (event: ClipboardEvent) => {
+		addEventListener('paste', async (event: ClipboardEvent) => {
 			const paste = event.clipboardData!.getData('text');
 			const json = JSON.parse(paste);
 			console.log('paste: ', json);
-			const response = new Promise<PlanResponse>((resolve, _) => {
-				resolve(json as PlanResponse);
-			});
-			baseResponse = response;
-			routingResponses = [response];
+			await queryClient.cancelQueries({ queryKey: ['plan'] });
+			planQuery = baseQuery?.query;
+			queryClient.setQueryData(['plan', planQuery], { pages: [json], pageParams: [undefined] });
 		});
 	}
+
+	const isInView = (box: maplibregl.LngLatBounds, map: maplibregl.Map) =>
+		map.getBounds().intersects(box);
 
 	const flyToItineraries = (itineraries: Itinerary[], map: maplibregl.Map) => {
 		const start = maplibregl.LngLat.convert(itineraries[0].legs[0].from);
@@ -927,6 +918,9 @@
 				});
 			});
 		});
+		if (isInView(box, map)) {
+			return;
+		}
 		map.flyTo({
 			...map.cameraForBounds(box, {
 				padding: {
@@ -941,11 +935,15 @@
 
 	let lastFlownTo: Match | undefined = undefined;
 	const flyToLocation = (location: Location, zoom: number = 18) => {
-		if (location.match == lastFlownTo) {
+		if (!map || !location.match || location.match == lastFlownTo) {
 			return;
 		}
 		lastFlownTo = location.match;
-		map?.flyTo({ center: location.match, zoom });
+		const center = maplibregl.LngLat.convert(location.match);
+		if (isInView(new maplibregl.LngLatBounds(center, center), map)) {
+			return;
+		}
+		map.flyTo({ center, zoom });
 	};
 
 	// Show the whole reachable area instead of zooming onto the start position.
@@ -972,6 +970,9 @@
 		}
 		lastFittedIsochrones = data;
 		const box = isochronesBounds(data);
+		if (isInView(box, map)) {
+			return;
+		}
 		const camera = map.cameraForBounds(box, {
 			maxZoom: 15, // keeps a single reachable place from zooming to street level
 			padding: {
@@ -1007,7 +1008,7 @@
 			} else if (activeTab == 'isochrones' && one && one.match) {
 				if (isochronesData.length != 0) {
 					flyToIsochrones(isochronesData, map);
-				} else if (isochronesOptions.status == 'EMPTY' || isochronesOptions.status == 'FAILED') {
+				} else if (isochronesRequest.isError || isochronesRequest.isSuccess) {
 					// Nothing to fit: at least show the surroundings of the start.
 					flyToLocation(one, 13);
 				}
@@ -1019,14 +1020,10 @@
 		if (!map || activeTab != 'connections' || !baseQuery) {
 			return;
 		}
-		Promise.all(routingResponses).then((responses) => {
-			if (map) {
-				let it = responses.flatMap((response) => response.itineraries);
-				if (it.length !== 0) {
-					flyToItineraries(it, map);
-				}
-			}
-		});
+		const itineraries = routingRequest.data?.pages.flatMap((page) => page.itineraries) ?? [];
+		if (itineraries.length !== 0) {
+			flyToItineraries(itineraries, map);
+		}
 	});
 	type CloseFn = () => void;
 </script>
@@ -1079,7 +1076,9 @@
 		>
 			<Tabs.List class="grid shrink-0 grid-cols-3">
 				<Tabs.Trigger value="connections">{t.connections}</Tabs.Trigger>
-				<Tabs.Trigger value="departures">{t.departures}</Tabs.Trigger>
+				<Tabs.Trigger value="departures">
+					{page.state.stopArriveBy ? t.arrivals : t.departures}
+				</Tabs.Trigger>
 				<Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="connections" class="min-h-0 overflow-hidden">
@@ -1098,6 +1097,9 @@
 						bind:requireCarTransport
 						bind:requireBikeTransport
 						bind:noCompulsoryReservation
+						bind:minimizeNonTransit
+						bind:minimizeModeSwitches
+						bind:avoidModes
 						bind:transitModes
 						bind:preTransitModes
 						bind:postTransitModes
@@ -1138,7 +1140,7 @@
 				<Card
 					class="max-h-[calc(97dvh-2.5rem)] overflow-y-auto overflow-x-hidden bg-background rounded-lg"
 				>
-					<DeparturesMask bind:time />
+					<DeparturesMask bind:modes={stopsTransitModes} />
 				</Card>
 			</Tabs.Content>
 			<Tabs.Content value="isochrones" class="min-h-0 overflow-hidden">
@@ -1169,7 +1171,7 @@
 						bind:elevationCosts
 						bind:ignorePreTransitRentalReturnConstraints
 						bind:ignorePostTransitRentalReturnConstraints
-						bind:options={isochronesOptions}
+						bind:opacity={isochronesOpacity}
 						bind:preTransitProviderGroups
 						bind:postTransitProviderGroups
 						bind:directProviderGroups
@@ -1191,7 +1193,7 @@
 		</Tabs.Root>
 	</Control>
 
-	{#if activeTab == 'connections' && routingResponses.length !== 0 && !page.state.selectedItinerary}
+	{#if activeTab == 'connections' && (planQuery || routingRequest.data) && !page.state.selectedItinerary}
 		<Control class="min-h-0 md:flex md:flex-col md:mb-2} ">
 			<Card
 				class="scrollable w-[520px] h-full md:h-[70vh] {isSmallScreen.current
@@ -1199,32 +1201,28 @@
 					: ''} overflow-x-hidden bg-background rounded-lg mb-2"
 			>
 				<ItineraryList
-					{baseResponse}
-					{routingResponses}
+					request={routingRequest}
 					{baseQuery}
 					selectItinerary={(selectedItinerary) => {
 						onSelectItinerary(selectedItinerary);
 					}}
-					updateStartDest={preprocessItinerary(from, to)}
 				/>
 			</Card>
 		</Control>
 		{#if showMap && !page.state.selectedItinerary}
-			{#each routingResponses as r, rI (rI)}
-				{#await r then r}
-					{#each r.itineraries as it, i (i)}
-						<ItineraryGeoJson
-							itinerary={it}
-							id="{rI}-{i}"
-							selected={false}
-							selectItinerary={() => {
-								onSelectItinerary(it);
-							}}
-							{level}
-							{theme}
-						/>
-					{/each}
-				{/await}
+			{#each routingRequest.data?.pages as r, rI (rI)}
+				{#each r.itineraries as it, i (i)}
+					<ItineraryGeoJson
+						itinerary={it}
+						id="{rI}-{i}"
+						selected={false}
+						selectItinerary={() => {
+							onSelectItinerary(it);
+						}}
+						{level}
+						{theme}
+					/>
+				{/each}
 			{/each}
 		{/if}
 	{/if}
@@ -1284,12 +1282,10 @@
 				<div class="w-full flex justify-between items-center shadow-md pl-1 mb-1">
 					<h2 class="ml-2 text-base font-semibold">
 						{#if page.state.stopArriveBy}
-							{t.arrivals}
+							{t.arrivalsAt(stopNameFromResponse)}
 						{:else}
-							{t.departures}
+							{t.departuresAt(stopNameFromResponse)}
 						{/if}
-						in
-						{stopNameFromResponse}
 					</h2>
 					<Button
 						variant="ghost"
@@ -1303,13 +1299,13 @@
 				<div class="p-2 md:p-4 overflow-y-auto overflow-x-hidden min-h-0 md:max-h-[60vh]">
 					<StopTimes
 						stopId={page.state.selectedStop.stopId}
-						stopName={page.state.selectedStop.name}
 						time={page.state.selectedStop.time}
 						bind:stop
 						bind:stopMarker
 						bind:stopNameFromResponse
 						arriveBy={page.state.stopArriveBy}
 						exactRadius={page.state.exactRadius}
+						modes={stopsTransitModes}
 					/>
 				</div>
 			</Card>
@@ -1317,13 +1313,24 @@
 	{/if}
 
 	{#if activeTab == 'isochrones' && one.match}
-		<Control class="min-h-0 md:mb-2 {isochronesOptions.status == 'DONE' ? 'hide' : ''}">
-			<Card class="w-[520px] overflow-y-auto overflow-x-hidden bg-background rounded-lg">
-				<IsochronesInfo options={isochronesOptions} />
-			</Card>
-		</Control>
+		<IsochronesInfo request={isochronesRequest} />
 	{/if}
 {/snippet}
+{#await initialRequest catch initialError}
+	<div
+		role="alert"
+		class="fixed bottom-8 right-2 z-50 w-[min(24rem,calc(100%-1rem))] rounded-md border border-destructive/20 bg-background p-4 shadow-lg"
+	>
+		<p class="font-semibold text-destructive">
+			{initialRequestError.title}{initialError.status ? ` (${initialError.status})` : ''}
+		</p>
+		<p class="my-2 break-words text-sm text-muted-foreground">{initialError.message}</p>
+		<Button variant="outline" onclick={() => (initialRequest = loadInitialData())}>
+			<RefreshCw />
+			{initialRequestError.retry}
+		</Button>
+	</div>
+{/await}
 {#if dataLoaded}
 	<Map
 		bind:map
@@ -1333,6 +1340,8 @@
 		bind:bearing
 		class="h-dvh pt-2 overflow-clip"
 		style={showMap ? style : undefined}
+		shieldFill={theme === 'dark' ? 'hsl(0, 0%, 16%)' : 'hsl(0, 0%, 98%)'}
+		shieldStroke={theme === 'dark' ? 'hsl(0, 0%, 30%)' : 'hsl(0, 0%, 75%)'}
 		attribution={false}
 	>
 		{#if hasDebug}
@@ -1341,7 +1350,9 @@
 				<Button
 					size="icon"
 					variant={showRoutes ? 'default' : 'outline'}
-					aria-label="Toggle routes overlay"
+					aria-label={t.routesOverlayTitle}
+					aria-pressed={showRoutes}
+					title={t.routesOverlayTitle}
 					onclick={() => {
 						showRoutes = !showRoutes;
 					}}
@@ -1373,7 +1384,7 @@
 						| <a href="https://mapterhorn.com/attribution" target="_blank">Mapterhorn</a>
 					{/if}
 					{#if dataAttributionLink}
-						| <a href={dataAttributionLink} target="_blank">{t.timetableSources}</a>
+						| <a href={safeUrl(dataAttributionLink)} target="_blank">{t.timetableSources}</a>
 					{/if}
 				</div>
 			</div>
@@ -1417,6 +1428,7 @@
 					<Button
 						size="icon"
 						title={t.toggleHillshades}
+						aria-pressed={withHillshades}
 						variant={withHillshades ? 'default' : 'outline'}
 						onclick={() => (withHillshades = !withHillshades)}
 					>
@@ -1460,7 +1472,7 @@
 				maxAllTime={arriveBy ? maxPreTransitTime : maxPostTransitTime}
 				{maxTravelTime}
 				active={activeTab == 'isochrones'}
-				options={isochronesOptions}
+				opacity={isochronesOpacity}
 			/>
 
 			<Popup trigger="contextmenu" children={contextMenu} />
@@ -1487,6 +1499,14 @@
 
 			{#if to && activeTab == 'connections'}
 				<Marker color="red" draggable={true} {level} bind:location={to} bind:marker={toMarker} />
+			{/if}
+
+			{#if via && activeTab == 'connections'}
+				{#each via as v, i (`${i}-${v.match?.id}`)}
+					{#if hasPosition(v)}
+						<Marker color="#f59e0b" draggable={false} {level} location={v} title={v.label} />
+					{/if}
+				{/each}
 			{/if}
 
 			{#if one && activeTab == 'isochrones'}

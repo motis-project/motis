@@ -7,53 +7,62 @@
 #include "fmt/std.h"
 
 #include "utl/erase.h"
-#include "utl/overloaded.h"
 #include "utl/read_file.h"
 #include "utl/verify.h"
+#include "utl/visit.h"
 
 #include "nigiri/clasz.h"
+#include "nigiri/footpath.h"
 #include "nigiri/routing/limits.h"
 
-#include "rfl.hpp"
-#include "rfl/yaml.hpp"
+#include "glaze/glaze.hpp"
+#include "glaze/yaml.hpp"
 
 namespace fs = std::filesystem;
 
-namespace motis {
+template <typename T>
+concept motis_config_type = glz::type_name<T>.starts_with("motis::config");
 
-template <rfl::internal::StringLiteral Name>
-consteval auto drop_last() {
-  return []<size_t... Is>(std::index_sequence<Is...>) {
-    return rfl::internal::StringLiteral<Name.arr_.size() - 1>(Name.arr_[Is]...);
-  }(std::make_index_sequence<Name.arr_.size() - 2>{});
-}
-
-struct drop_trailing {
-public:
-  template <typename StructType>
-  static auto process(auto&& named_tuple) {
-    auto const handle_one = []<typename FieldType>(FieldType&& f) {
-      if constexpr (FieldType::name() != "xml_content" &&
-                    !rfl::internal::is_rename_v<typename FieldType::Type>) {
-        return handle_one_field(std::move(f));
-      } else {
-        return std::move(f);
-      }
-    };
-    return named_tuple.transform(handle_one);
-  }
-
-private:
-  template <typename FieldType>
-  static auto handle_one_field(FieldType&& _f) {
-    using NewFieldType =
-        rfl::Field<drop_last<FieldType::name_>(), typename FieldType::Type>;
-    return NewFieldType(_f.value());
+template <motis_config_type T>
+  requires std::is_aggregate_v<T>
+struct glz::meta<T> {
+  static constexpr auto rename_key(std::string_view const k) {
+    return k.ends_with('_') ? k.substr(0, k.size() - 1) : k;
   }
 };
 
+template <>
+struct glz::from<glz::YAML, std::optional<std::map<std::string, bool>>> {
+  template <auto Opts>
+  static void op(auto&& value, auto&& ctx, auto&& it, auto end) {
+    glz::from<glz::YAML, std::map<std::string, bool>>::template op<Opts>(
+        value.emplace(), ctx, it, end);
+  }
+};
+
+template <typename T, int... Is>
+consteval auto enumerate_all() {
+  constexpr auto kNext = static_cast<int>(sizeof...(Is));
+  if constexpr (glz::get_name<static_cast<T>(kNext)>().contains(')')) {
+    return glz::enumerate(static_cast<T>(Is)...);
+  } else {
+    return enumerate_all<T, Is..., kNext>();
+  }
+}
+
+template <motis_config_type T>
+  requires std::is_enum_v<T>
+struct glz::meta<T> {
+  static constexpr auto value = enumerate_all<T>();
+};
+
+namespace motis {
+
 std::ostream& operator<<(std::ostream& out, config const& c) {
-  return out << rfl::yaml::write<drop_trailing>(c);
+  auto s = std::string{};
+  auto const ec = glz::write<glz::yaml::yaml_opts{}>(c, s);
+  utl::verify(!ec, "could not write config");
+  return out << s;
 }
 
 config config::read_simple(std::vector<std::string> const& args) {
@@ -62,7 +71,7 @@ config config::read_simple(std::vector<std::string> const& args) {
     auto const p = fs::path{arg};
     utl::verify(fs::exists(p), "path {} does not exist", p);
     if (fs::is_regular_file(p) && p.generic_string().ends_with("osm.pbf")) {
-      c.osm_ = p;
+      c.osm_ = p.generic_string();
       c.street_routing_ = true;
       c.geocoding_ = true;
       c.reverse_geocoding_ = true;
@@ -89,8 +98,13 @@ config config::read(std::filesystem::path const& p) {
 }
 
 config config::read(std::string const& s) {
-  auto c =
-      rfl::yaml::read<config, drop_trailing, rfl::DefaultIfMissing>(s).value();
+  constexpr auto kByteOrderMark = std::string_view{"\xEF\xBB\xBF"};
+  auto const yaml = std::string_view{s}.substr(
+      s.starts_with(kByteOrderMark) ? kByteOrderMark.size() : 0U);
+  auto c = config{};
+  auto const ec =
+      glz::read<glz::yaml::yaml_opts{.error_on_unknown_keys = false}>(c, yaml);
+  utl::verify(!ec, "config: {}", glz::format_error(ec, yaml));
   if (!c.limits_.has_value()) {
     c.limits_.emplace(limits{});
   }
@@ -144,16 +158,37 @@ void config::verify() const {
               "feature ODM requires feature STREET_ROUTING");
   utl::verify(!has_elevators() || osr_footpath_,
               "feature ELEVATORS requires feature OSR_FOOTPATHS");
+  utl::verify(
+      !has_elevators() || (!get_elevators().feeds_.empty() &&
+                           utl::all_of(get_elevators().feeds_,
+                                       [](auto&& f) {
+                                         return f.second.url_.has_value() ||
+                                                f.second.init_.has_value();
+                                       })),
+      "feature ELEVATORS requires feeds, each with url or init");
   utl::verify(limits_.value().plan_max_search_window_minutes_ <=
                   nigiri::routing::kMaxSearchIntervalSize.count(),
               "plan_max_search_window_minutes limit cannot be above {}",
               nigiri::routing::kMaxSearchIntervalSize.count());
+  utl::verify(!timetable_ || timetable_->max_footpath_length_ <=
+                                 nigiri::footpath::kMax.count(),
+              "max_footpath_length cannot be above {}",
+              nigiri::footpath::kMax.count());
   utl::verify(limits_.value().geocode_max_suggestions_ >= 1U,
               "geocode_max_suggestions must be >= 1");
+  utl::verify(limits_.value().gpu_timeout_ms_ >= 1U,
+              "gpu_timeout_ms must be >= 1");
   utl::verify(limits_.value().reverse_geocode_max_results_ >= 1U,
               "reverse_geocode_max_results must be >= 1");
-  utl::verify(!server_ || server_->gpu_states_ >= 1U,
-              "server.gpu_states must be >= 1");
+  utl::verify(!gbfs_ || gbfs_->cache_size_ >= 1U,
+              "gbfs.cache_size must be >= 1");
+  auto const gpus = get_gpus();
+  utl::verify(!gpus.empty(), "server.gpus must not be empty");
+  for (auto const& g : gpus) {
+    utl::verify(g.states_ >= 1U, "server.gpus: states must be >= 1");
+    utl::verify(g.mc_states_ <= g.states_,
+                "server.gpus: mc_states must be <= states");
+  }
 
   if (timetable_) {
     utl::verify(!timetable_->route_shapes_.has_value() ||
@@ -180,8 +215,7 @@ void config::verify() const {
 
 void config::verify_input_files_exist() const {
   utl::verify(!osm_ || fs::is_regular_file(*osm_),
-              "OpenStreetMap file does not exist: {}",
-              osm_.value_or(fs::path{}));
+              "OpenStreetMap file does not exist: {}", osm_.value_or(""));
 
   utl::verify(!tiles_ || fs::is_regular_file(tiles_->profile_),
               "tiles profile {} does not exist",
@@ -233,7 +267,9 @@ void config::verify_input_files_exist() const {
 
 bool config::requires_rt_timetable_updates() const {
   return timetable_.has_value() &&
-         ((has_elevators() && get_elevators()->url_.has_value()) ||
+         ((has_elevators() &&
+           utl::any_of(get_elevators().feeds_,
+                       [](auto&& f) { return f.second.url_.has_value(); })) ||
           has_rt_feeds());
 }
 
@@ -256,21 +292,19 @@ unsigned config::n_threads() const {
       .value_or(std::thread::hardware_concurrency());
 }
 
-std::optional<config::elevators> const& config::get_elevators() const {
+config::elevators const& config::get_elevators() const {
   utl::verify(has_elevators(),
               "config::get_elevators() requires config::has_elevators()");
-  return std::get<std::optional<elevators>>(elevators_);
+  return std::get<elevators>(elevators_);
 }
 
 bool config::has_elevators() const {
-  return std::visit(
-      utl::overloaded{
-          [](std::optional<elevators> const& x) { return x.has_value(); },
-          [](bool const x) {
-            utl::verify(!x, "elevators=true is not supported");
-            return x;
-          }},
-      elevators_);
+  return utl::visit(
+      elevators_, [](elevators const&) { return true; },
+      [](bool const x) {
+        utl::verify(!x, "elevators=true is not supported");
+        return x;
+      });
 }
 
 bool config::has_rt_feeds() const {
@@ -279,29 +313,29 @@ bool config::has_rt_feeds() const {
   });
 }
 
-std::optional<config::street_routing> config::get_street_routing() const {
-  return std::visit(
-      utl::overloaded{
-          [](std::optional<config::street_routing> const& x) { return x; },
-          [](bool const street_routing) {
-            return street_routing ? std::optional{config::street_routing{}}
-                                  : std::nullopt;
-          }},
-      street_routing_);
+std::vector<config::server::gpu> config::get_gpus() const {
+  return server_.value_or(server{}).gpus_;
 }
 
-bool config::has_osm_rt_feeds() const {
-  auto const sr = get_street_routing();
-  return sr.has_value() && !sr->osm_rt_.empty();
+config::timetable const& config::get_timetable() const {
+  static auto const default_timetable = timetable{};
+  return timetable_.has_value() ? *timetable_ : default_timetable;
+}
+
+std::optional<config::street_routing> config::get_street_routing() const {
+  return utl::visit(
+      street_routing_,
+      [](config::street_routing const& x) { return std::optional{x}; },
+      [](bool const street_routing) {
+        return street_routing ? std::optional{config::street_routing{}}
+                              : std::nullopt;
+      });
 }
 
 bool config::use_street_routing() const {
-  return std::visit(
-      utl::overloaded{
-          [](std::optional<street_routing> const& o) { return o.has_value(); },
-          [](bool const b) { return b; },
-      },
-      street_routing_);
+  return utl::visit(
+      street_routing_, [](street_routing const&) { return true; },
+      [](bool const b) { return b; });
 }
 
 }  // namespace motis

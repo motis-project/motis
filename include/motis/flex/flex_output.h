@@ -1,10 +1,9 @@
 #pragma once
 
-#include <memory>
-#include <optional>
+#include <vector>
 
 #include "motis/flex/flex_routing_data.h"
-#include "motis/flex/mode_id.h"
+#include "motis/flex/mode_payload.h"
 #include "motis/osr/street_routing.h"
 
 namespace motis::flex {
@@ -18,26 +17,17 @@ std::string_view get_flex_id(nigiri::timetable const&,
 
 struct flex_output : public output {
   flex_output(osr::ways const&,
-              osr::lookup const&,
               osr::platforms const*,
               platform_matches_t const*,
               adr_ext const*,
               tz_map_t const*,
               tag_lookup const&,
               nigiri::timetable const&,
+              nigiri::rt_timetable const*,
               flex_areas const&,
-              mode_id);
-  // For legs reconstructed from a retained search: no routing data is built.
-  flex_output(osr::ways const&,
-              osr::platforms const*,
-              platform_matches_t const*,
-              adr_ext const*,
-              tz_map_t const*,
-              tag_lookup const&,
-              nigiri::timetable const&,
-              flex_areas const&,
-              mode_id,
-              std::shared_ptr<retained_flex_data const>);
+              std::vector<mode_payload>,
+              flex_additional_nodes const&,
+              osr::sharing_data);
   ~flex_output() override;
 
   api::ModeEnum get_mode() const override;
@@ -63,14 +53,12 @@ private:
   adr_ext const* ae_;
   tz_map_t const* tz_;
   nigiri::timetable const& tt_;
+  nigiri::rt_timetable const* rtt_;
   tag_lookup const& tags_;
   flex_areas const& fa_;
-  std::shared_ptr<retained_flex_data const> retained_;
-  std::optional<flex_routing_data> own_frd_;
-  std::optional<osr::sharing_data> own_sharing_;
-  flex_routing_data const* frd_;
-  osr::sharing_data const* sharing_;
-  mode_id mode_id_;
+  flex_additional_nodes const& additional_nodes_;
+  osr::sharing_data sharing_data_;
+  std::vector<mode_payload> ids_;
 };
 
 }  // namespace motis::flex

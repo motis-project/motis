@@ -548,6 +548,18 @@ export const PickupDropoffTypeSchema = {
     enum: ['NORMAL', 'NOT_ALLOWED']
 } as const;
 
+export const TimestampReasonSchema = {
+    type: 'string',
+    description: `Reason for an arrival/departure timestamp, i.e. what the time is based on.
+- \`NO_RT_DATA\` - no real-time data available, the time is the scheduled time
+- \`INCONSISTENT_RT\` - no consistent real-time data available for this event, the time was changed by MOTIS, e.g. to prevent the vehicle from arriving before departing at a previous stop, or because the real-time data could not be matched unambiguously
+- \`OBSERVED\` - the time is a real-time time that was observed/recorded by the real-time data source
+- \`PROPAGATED\` - the time is a real-time time that was computed by propagating the real-time delay of a preceding event
+- \`PREDICTED\` - the time is a real-time time that was predicted by the real-time data source
+`,
+    enum: ['NO_RT_DATA', 'INCONSISTENT_RT', 'OBSERVED', 'PROPAGATED', 'PREDICTED']
+} as const;
+
 export const WheelchairAccessibilitySchema = {
     type: 'string',
     enum: ['ACCESSIBLE', 'NOT_ACCESSIBLE']
@@ -556,6 +568,79 @@ export const WheelchairAccessibilitySchema = {
 export const ReservationSchema = {
     type: 'string',
     enum: ['NONE', 'COMPULSORY']
+} as const;
+
+export const BookingTypeSchema = {
+    description: `GTFS-Flex \`booking_type\`:
+  - \`REAL_TIME\`: real time booking
+  - \`UP_TO_SAME_DAY\`: up to same-day booking with advance notice
+  - \`UP_TO_PRIOR_DAYS\`: up to prior day(s) booking
+`,
+    type: 'string',
+    enum: ['REAL_TIME', 'UP_TO_SAME_DAY', 'UP_TO_PRIOR_DAYS']
+} as const;
+
+export const BookingRuleSchema = {
+    description: `GTFS-Flex booking rule (\`booking_rules.txt\`).
+Days before the day of travel are counted in the agency timezone (only days of \`prior_notice_service_id\` if set).
+\`prior_notice_start_time\` and \`prior_notice_last_time\` are local times in the agency timezone
+(see https://github.com/google/transit/issues/670).
+`,
+    type: 'object',
+    required: ['bookingType'],
+    properties: {
+        bookingType: {
+            '$ref': '#/components/schemas/BookingType'
+        },
+        priorNoticeDurationMin: {
+            description: 'Minimum number of minutes before travel to make the booking request (`UP_TO_SAME_DAY`).',
+            type: 'integer'
+        },
+        priorNoticeDurationMax: {
+            description: 'Maximum number of minutes before travel to make the booking request (`UP_TO_SAME_DAY`).',
+            type: 'integer'
+        },
+        earliestBookingTime: {
+            description: `Earliest time to make the booking request for this leg.
+  - \`UP_TO_SAME_DAY\`: \`startTime\` of the leg minus \`priorNoticeDurationMax\`
+  - \`UP_TO_PRIOR_DAYS\`: \`prior_notice_start_time\` on the day \`prior_notice_start_day\` days before the day of travel
+`,
+            type: 'string',
+            format: 'date-time'
+        },
+        latestBookingTime: {
+            description: `Latest time to make the booking request for this leg.
+  - \`UP_TO_SAME_DAY\`: \`startTime\` of the leg minus \`priorNoticeDurationMin\`
+  - \`UP_TO_PRIOR_DAYS\`: \`prior_notice_last_time\` on the day \`prior_notice_last_day\` days before the day of travel
+`,
+            type: 'string',
+            format: 'date-time'
+        },
+        message: {
+            description: 'Message to riders utilizing service at a stop when booking on-demand pickup and drop off.',
+            type: 'string'
+        },
+        pickupMessage: {
+            description: 'Message to riders utilizing service at a stop when booking on-demand pickup.',
+            type: 'string'
+        },
+        dropOffMessage: {
+            description: 'Message to riders utilizing service at a stop when booking on-demand drop off.',
+            type: 'string'
+        },
+        phoneNumber: {
+            description: 'Phone number to call to make the booking request.',
+            type: 'string'
+        },
+        infoUrl: {
+            description: 'URL providing information about the booking rule.',
+            type: 'string'
+        },
+        bookingUrl: {
+            description: 'URL to an online interface or app where the booking request can be made.',
+            type: 'string'
+        }
+    }
 } as const;
 
 export const PlaceSchema = {
@@ -655,6 +740,18 @@ Comes from the GTFS \`stop_code\` field.
             description: 'Whether this stop is cancelled due to the realtime situation.',
             type: 'boolean'
         },
+        arrivalTimestampReason: {
+            description: `Reason for the arrival timestamp, i.e. what the arrival time is based on.
+Only set for stops of transit trips with an arrival.
+`,
+            '$ref': '#/components/schemas/TimestampReason'
+        },
+        departureTimestampReason: {
+            description: `Reason for the departure timestamp, i.e. what the departure time is based on.
+Only set for stops of transit trips with a departure.
+`,
+            '$ref': '#/components/schemas/TimestampReason'
+        },
         alerts: {
             description: 'Alerts for this stop.',
             type: 'array',
@@ -679,6 +776,14 @@ Comes from the GTFS \`stop_code\` field.
             description: 'Time that on-demand service ends',
             type: 'string',
             format: 'date-time'
+        },
+        pickupBookingRule: {
+            description: 'for `FLEX` transports, the booking rule for boarding at this place (`from` of the leg)',
+            '$ref': '#/components/schemas/BookingRule'
+        },
+        dropOffBookingRule: {
+            description: 'for `FLEX` transports, the booking rule for alighting at this place (`to` of the leg)',
+            '$ref': '#/components/schemas/BookingRule'
         },
         modes: {
             description: 'available transport modes for stops',
@@ -749,7 +854,7 @@ export const StopTimeSchema = {
             description: 'Transport mode for this leg'
         },
         realTime: {
-            description: 'Whether there is real-time data about this leg',
+            description: 'Whether there is real-time data for this arrival/departure (i.e. `place.arrivalTimestampReason`/`place.departureTimestampReason` is neither `NO_RT_DATA` nor `INCONSISTENT_RT`)',
             type: 'boolean'
         },
         headsign: {
@@ -939,7 +1044,7 @@ export const TripSegmentSchema = {
             format: 'date-time'
         },
         realTime: {
-            description: 'Whether there is real-time data about this leg',
+            description: 'Whether there is real-time data for the departure or arrival of this leg',
             type: 'boolean'
         },
         polyline: {
@@ -1001,11 +1106,13 @@ export const StepInstructionSchema = {
         },
         fromOsmNode: {
             description: 'OpenStreetMap node ID where this segment starts',
-            type: 'integer'
+            type: 'integer',
+            format: 'int64'
         },
         toOsmNode: {
             description: 'OpenStreetMap node ID where this segment ends',
-            type: 'integer'
+            type: 'integer',
+            format: 'int64'
         },
         polyline: {
             '$ref': '#/components/schemas/EncodedPolyline'
@@ -1399,6 +1506,18 @@ export const RentalStationSchema = {
                 type: 'integer'
             }
         },
+        capacity: {
+            type: 'integer',
+            description: `Number of docks or parking spots at this station.
+`
+        },
+        numDocksAvailable: {
+            type: 'integer',
+            description: `Total number of free docks at this station, for feeds that publish
+the total instead of per vehicle type counts. Absent if the feed
+does not publish num_docks_available.
+`
+        },
         stationArea: {
             '$ref': '#/components/schemas/MultiPolygon'
         },
@@ -1612,7 +1731,7 @@ If leg is footpath:
             description: 'scheduled leg arrival time'
         },
         realTime: {
-            description: 'Whether there is real-time data about this leg',
+            description: 'Whether there is real-time data for the departure or arrival of this leg (i.e. `from.departureTimestampReason` or `to.arrivalTimestampReason` is neither `NO_RT_DATA` nor `INCONSISTENT_RT`)',
             type: 'boolean'
         },
         scheduled: {
@@ -1728,16 +1847,19 @@ This field is omitted if the request disables detailed leg output.
         rental: {
             '$ref': '#/components/schemas/Rental'
         },
-        fareTransferIndex: {
+        feedFaresIndex: {
             type: 'integer',
-            description: `Index into \`Itinerary.fareTransfers\` array
-to identify which fare transfer this leg belongs to
+            description: `Index into the \`Itinerary.feedFares\` array
+to identify the feed fares this leg belongs to.
+Not set if no fares are available for the leg's feed; such legs are unpriced.
 `
         },
         effectiveFareLegIndex: {
             type: 'integer',
-            description: `Index into the \`Itinerary.fareTransfers[fareTransferIndex].effectiveFareLegProducts\` array
-to identify which effective fare leg this itinerary leg belongs to
+            description: `Position of the effective fare leg this itinerary leg belongs to within its feed fares:
+index into \`fareLegProducts\` of each \`FareProfile\` of the feed fares.
+Consecutive itinerary legs that are priced as one (e.g. interlined legs)
+belong to the same effective fare leg.
 `
         },
         alerts: {
@@ -1809,13 +1931,13 @@ followed by an egress footpath.
 
 export const RiderCategorySchema = {
     type: 'object',
-    required: ['riderCategoryName', 'isDefaultFareCategory'],
+    required: ['name', 'isDefault'],
     properties: {
-        riderCategoryName: {
+        name: {
             description: 'Rider category name as displayed to the rider.',
             type: 'string'
         },
-        isDefaultFareCategory: {
+        isDefault: {
             description: 'Specifies if this category should be considered the default (i.e. the main category displayed to riders).',
             type: 'boolean'
         },
@@ -1839,13 +1961,13 @@ export const FareMediaTypeSchema = {
 
 export const FareMediaSchema = {
     type: 'object',
-    required: ['fareMediaType'],
+    required: ['type'],
     properties: {
-        fareMediaName: {
+        name: {
             description: 'Name of the fare media. Required for transit cards and mobile apps.',
             type: 'string'
         },
-        fareMediaType: {
+        type: {
             description: 'The type of fare media.',
             '$ref': '#/components/schemas/FareMediaType'
         }
@@ -1854,8 +1976,17 @@ export const FareMediaSchema = {
 
 export const FareProductSchema = {
     type: 'object',
-    required: ['name', 'amount', 'currency'],
+    description: `A product that can be bought (e.g. a single ticket or a pass) for one rider category
+and fare media, with its price.
+`,
+    required: ['id', 'name', 'amount', 'currency'],
     properties: {
+        id: {
+            description: `Identifier of the product in the source data (e.g. GTFS \`fare_product_id\`).
+Products with the same id are the same product for different rider categories or fare media.
+`,
+            type: 'string'
+        },
         name: {
             description: 'The name of the fare product as displayed to riders.',
             type: 'string'
@@ -1877,58 +2008,109 @@ export const FareProductSchema = {
     }
 } as const;
 
-export const FareTransferRuleSchema = {
-    type: 'string',
-    enum: ['A_AB', 'A_AB_B', 'AB']
+export const FareLegProductsSchema = {
+    type: 'object',
+    description: 'The products of one effective fare leg for a profile (see `FareProfile.fareLegProducts`).',
+    required: ['picked', 'alternatives'],
+    properties: {
+        picked: {
+            description: `The products bought at this effective fare leg, as indices into \`FeedFares.products\`.
+A product that also covers following effective fare legs (e.g. a transfer product)
+is listed only at the leg where it is bought.
+Empty if nothing is bought here: the leg is covered by products bought at previous legs
+or has no product for this profile (see \`unpriced\`).
+`,
+            type: 'array',
+            items: {
+                type: 'integer'
+            }
+        },
+        alternatives: {
+            description: `Other products that would also cover this effective fare leg for this profile
+(e.g. day or monthly passes), as indices into \`FeedFares.products\`, sorted by price:
+for each product the cheapest record this profile can buy. Not included in \`totalAmount\`.
+Empty if the leg is covered by products bought at previous legs.
+`,
+            type: 'array',
+            items: {
+                type: 'integer'
+            }
+        },
+        unpriced: {
+            description: `True if there is no product available for this (rider category, fare media) combination on this effective fare leg.
+`,
+            type: 'boolean',
+            default: false
+        }
+    }
 } as const;
 
-export const FareTransferSchema = {
+export const FareProfileSchema = {
     type: 'object',
-    description: `The concept is derived from: https://gtfs.org/documentation/schedule/reference/#fare_transfer_rulestxt
-
-Terminology:
-  - **Leg**: An itinerary leg as described by the \`Leg\` type of this API description.
-  - **Effective Fare Leg**: Itinerary legs can be joined together to form one *effective fare leg*.
-  - **Fare Transfer**: A fare transfer groups two or more effective fare legs.
-  - **A** is the first *effective fare leg* of potentially multiple consecutive legs contained in a fare transfer
-  - **B** is any *effective fare leg* following the first *effective fare leg* in this transfer
-  - **AB** are all changes between *effective fare legs* contained in this transfer
-
-The fare transfer rule is used to derive the final set of products of the itinerary legs contained in this transfer:
-  - A_AB means that any product from the first effective fare leg combined with the product attached to the transfer itself (AB) which can be empty (= free). Note that all subsequent effective fare leg products need to be ignored in this case.
-  - A_AB_B mean that a product for each effective fare leg needs to be purchased in a addition to the product attached to the transfer itself (AB) which can be empty (= free)
-  - AB only the transfer product itself has to be purchased. Note that all fare products attached to the contained effective fare legs need to be ignored in this case.
-
-An itinerary \`Leg\` references the index of the fare transfer and the index of the effective fare leg in this transfer it belongs to.
-`,
-    required: ['effectiveFareLegProducts'],
+    description: 'A combination of rider category and fare media.',
+    required: ['fareLegProducts'],
     properties: {
-        rule: {
-            '$ref': '#/components/schemas/FareTransferRule'
+        riderCategory: {
+            description: `Not set only if the feed has no default rider category: then the profile stands for
+travelers without a specific rider category.
+`,
+            '$ref': '#/components/schemas/RiderCategory'
         },
-        transferProducts: {
+        media: {
+            description: 'Not set if any fare media can be used.',
+            '$ref': '#/components/schemas/FareMedia'
+        },
+        totalAmount: {
+            description: `Sum of the \`picked\` products of all effective fare legs of these feed fares.
+Not set if the products use different currencies.
+`,
+            type: 'number'
+        },
+        currency: {
+            description: `ISO 4217 currency code of \`totalAmount\`.
+Not set if no product has to be bought (\`totalAmount\` is 0)
+or if the products use different currencies (\`totalAmount\` is not set either).
+`,
+            type: 'string'
+        },
+        fareLegProducts: {
+            description: `One entry per effective fare leg of the feed fares (index: \`Leg.effectiveFareLegIndex\`):
+the products applicable to this leg for this profile, split into \`picked\`
+(included in \`totalAmount\`) and \`alternatives\` (not included).
+A product that covers several effective fare legs is listed only at the leg where it is bought;
+the legs it covers have empty lists.
+`,
+            type: 'array',
+            items: {
+                '$ref': '#/components/schemas/FareLegProducts'
+            }
+        }
+    }
+} as const;
+
+export const FeedFaresSchema = {
+    type: 'object',
+    description: `Experimental (format might change).
+
+\`FeedFares\` contains the fare profiles of a run of consecutive transit legs from one feed.
+`,
+    required: ['profiles', 'products'],
+    properties: {
+        profiles: {
+            description: `One entry per (rider category, fare media) profile, each with the cheapest products for this profile.
+The first profile is representing the default traveler from the feed (usually: adult, no specific rider category).
+`,
+            type: 'array',
+            items: {
+                '$ref': '#/components/schemas/FareProfile'
+            }
+        },
+        products: {
+            description: `The fare products referenced in \`FareLegProducts.picked\` and \`FareLegProducts.alternatives\` by their index, each product.
+`,
             type: 'array',
             items: {
                 '$ref': '#/components/schemas/FareProduct'
-            }
-        },
-        effectiveFareLegProducts: {
-            description: `Lists all valid fare products for the effective fare legs.
-This is an \`array<array<FareProduct>>\` where the inner array
-lists all possible fare products that would cover this effective fare leg.
-Each "effective fare leg" can have multiple options for adult/child/weekly/monthly/day/one-way tickets etc.
-You can see the outer array as AND (you need one ticket for each effective fare leg (\`A_AB_B\`), the first effective fare leg (\`A_AB\`) or no fare leg at all but only the transfer product (\`AB\`)
-and the inner array as OR (you can choose which ticket to buy)
-`,
-            type: 'array',
-            items: {
-                type: 'array',
-                items: {
-                    type: 'array',
-                    items: {
-                        '$ref': '#/components/schemas/FareProduct'
-                    }
-                }
             }
         }
     }
@@ -2088,6 +2270,33 @@ computation.
     }
 } as const;
 
+export const ItineraryCriteriaSchema = {
+    description: `Experimental. Debug output.
+
+The values of the criteria the multi-criteria engine optimized for this itinerary.
+Each value is only present if its criterion was requested (see plan parameters)
+and the multi-criteria engine was supported.
+`,
+    type: 'object',
+    properties: {
+        nonTransit: {
+            description: `see \`minimizeNonTransit\`
+`,
+            type: 'integer'
+        },
+        modeSwitches: {
+            description: `see \`minimizeModeSwitches\`
+`,
+            type: 'integer'
+        },
+        usesAvoidedMode: {
+            description: `see \`avoidModes\`
+`,
+            type: 'boolean'
+        }
+    }
+} as const;
+
 export const ItinerarySchema = {
     type: 'object',
     required: ['duration', 'startTime', 'endTime', 'transfers', 'id', 'legs'],
@@ -2123,12 +2332,17 @@ Pass it as \`itineraryId\` to \`refresh-itinerary\` endpoint for reconstruction 
                 '$ref': '#/components/schemas/Leg'
             }
         },
-        fareTransfers: {
-            description: 'Fare information',
+        feedFares: {
+            description: `Experimental (format might change). Fare information, one entry per run of consecutive
+transit legs from the same feed with fare data, in the order of the legs.
+`,
             type: 'array',
             items: {
-                '$ref': '#/components/schemas/FareTransfer'
+                '$ref': '#/components/schemas/FeedFares'
             }
+        },
+        criteria: {
+            '$ref': '#/components/schemas/ItineraryCriteria'
         }
     }
 } as const;
@@ -2303,6 +2517,7 @@ Departure time ($arriveBy=false) / arrival date ($arriveBy=true),
             description: `The maximum travel time in minutes.
 If not provided, the routing uses the value
 hardcoded in the server which is usually quite high.
+Larger values are capped to this hardcoded value.
 
 *Warning*: Use with care. Setting this too low can lead to
 optimal (e.g. the least transfers) journeys not being found.
@@ -2335,15 +2550,16 @@ pre- and postTransit do not count as transfers).
 If you want to search only for non-transit connections (\`FOOT\`, \`CAR\`, etc.),
 send an empty \`transitModes\` parameter instead.
 
-If not provided, the routing uses the server-side default value
-which is hardcoded and very high to cover all use cases.
+If not provided, the routing uses the default of 14.
+Larger values are capped to this hardcoded value.
 
 *Warning*: Use with care. Setting this too low can lead to
 optimal (e.g. the fastest) journeys not being found.
 If this value is too low to reach the destination at all,
 it can lead to slow routing performance.
 `,
-            type: 'integer'
+            type: 'integer',
+            default: 14
         },
         minTransferTime: {
             description: `Optional. Default is 0 minutes.
@@ -2365,7 +2581,7 @@ Additional transfer time reserved for each transfer in minutes.
             description: `Optional. Default is 1.0
 
 Factor to multiply minimum required transfer times with.
-Values smaller than 1.0 are not supported.
+For routed transfers with the FOOT pedestrian profile, values below 0.4 (walking at 3 m/s instead of 1.2 m/s) are raised to 0.4; otherwise values below 1.0 are raised to 1.0.
 `,
             type: 'number',
             default: 1
@@ -2399,40 +2615,52 @@ Average speed for pedestrian routing.
 
 Average speed for bike routing.
 `,
-            '$ref': '#/components/schemas/CyclingSpeed'
+            '$ref': '#/components/schemas/CyclingSpeed',
+            default: 4.2
         },
         vehicleHeight: {
-            '$ref': '#/components/schemas/VehicleHeight'
+            '$ref': '#/components/schemas/VehicleHeight',
+            default: 4
         },
         vehicleWidth: {
-            '$ref': '#/components/schemas/VehicleWidth'
+            '$ref': '#/components/schemas/VehicleWidth',
+            default: 2.55
         },
         vehicleLength: {
-            '$ref': '#/components/schemas/VehicleLength'
+            '$ref': '#/components/schemas/VehicleLength',
+            default: 18.75
         },
         vehicleWeight: {
-            '$ref': '#/components/schemas/VehicleWeight'
+            '$ref': '#/components/schemas/VehicleWeight',
+            default: 40
         },
         vehicleHazmat: {
-            '$ref': '#/components/schemas/VehicleHazmat'
+            '$ref': '#/components/schemas/VehicleHazmat',
+            default: false
         },
         vehicleHazmatWater: {
-            '$ref': '#/components/schemas/VehicleHazmatWater'
+            '$ref': '#/components/schemas/VehicleHazmatWater',
+            default: false
         },
         vehicleAxleCount: {
-            '$ref': '#/components/schemas/VehicleAxleCount'
+            '$ref': '#/components/schemas/VehicleAxleCount',
+            default: 5
         },
         vehicleAxleLoad: {
-            '$ref': '#/components/schemas/VehicleAxleLoad'
+            '$ref': '#/components/schemas/VehicleAxleLoad',
+            default: 11.5
         },
         vehicleTrailer: {
-            '$ref': '#/components/schemas/VehicleTrailer'
+            '$ref': '#/components/schemas/VehicleTrailer',
+            default: true
         },
         vehicleTopSpeed: {
-            '$ref': '#/components/schemas/VehicleTopSpeed'
+            '$ref': '#/components/schemas/VehicleTopSpeed',
+            default: 80
         },
         vehicleLezAccess: {
-            '$ref': '#/components/schemas/VehicleLezAccess'
+            '$ref': '#/components/schemas/VehicleLezAccess',
+            default: true
         },
         elevationCosts: {
             description: `Optional. Default is \`NONE\`.
