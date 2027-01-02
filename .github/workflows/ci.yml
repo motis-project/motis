@@ -349,29 +349,21 @@ jobs:
       - name: Test Full Dataset
         if: matrix.config.preset != 'linux-debug' && matrix.config.preset != 'linux-arm64-release'
         run: |
-          ln -s deps/tiles/profile tiles-profiles
-          wget -N https://github.com/motis-project/test-data/raw/aachen/aachen.osm.pbf
-          wget -N https://github.com/motis-project/test-data/raw/aachen/AVV_GTFS_Masten_mit_SPNV.zip
-          ${{ matrix.config.emulator }} ./build/motis config aachen.osm.pbf AVV_GTFS_Masten_mit_SPNV.zip
-          yq -Y -i '.timetable *= {
-              "first_day": "2026-06-01",
-              "route_shapes": {
-                "missing_shapes": true,
-                "replace_shapes": true
-              }
-          }' config.yml
-          ${{ matrix.config.emulator }} ./build/motis import
-          ${{ matrix.config.emulator }} ./build/motis generate -n 10
-          ${{ matrix.config.emulator }} ./build/motis batch
-          ${{ matrix.config.emulator }} ./build/motis compare -q queries.txt -r responses.txt responses.txt
+          tools/pgo-training.sh build/motis
+          cd build/pgo-training
+          ../motis generate -n 10
+          ../motis batch -r responses1.txt
+          ../motis batch -r responses2.txt
+          ../motis compare -q queries.txt -r responses1.txt responses2.txt
 
       - name: Test bin_ver compatibility with previous release
         if: matrix.config.preset == 'linux-amd64-release' && github.event.action != 'published'
         run: |
+          cd build/pgo-training
           wget -N https://github.com/motis-project/motis/releases/latest/download/motis-linux-amd64.tar.bz2
           tar -xjf motis-linux-amd64.tar.bz2 ./motis
-          ${{ matrix.config.emulator }} ./motis import
-          ${{ matrix.config.emulator }} ./build/motis import
+          ./motis import
+          ../motis import
           rm ./motis
 
       # ==== DISTRIBUTION ====
