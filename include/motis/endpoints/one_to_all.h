@@ -26,7 +26,7 @@ struct one_to_all {
   way_matches_storage const* way_matches_;
   std::shared_ptr<gbfs::gbfs_data> const& gbfs_;
   metrics_registry* metrics_;
-  resource_pool<nigiri::routing::raptor_state> const* raptor_states_;
+  raptor_pools const& raptor_pools_;
 };
 
 }  // namespace motis::ep

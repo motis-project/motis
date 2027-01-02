@@ -21,7 +21,7 @@
 #include "motis/gbfs/routing_data.h"
 #include "motis/metrics_registry.h"
 #include "motis/place.h"
-#include "motis/resource_pool.h"
+#include "motis/raptor_features.h"
 #include "motis/server.h"
 #include "motis/timetable/modes_to_clasz_mask.h"
 #include "motis/timetable/transfer_time_settings.h"
@@ -93,10 +93,10 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
                        : nullptr;
   auto const e = rt->e_.get();
 
-  auto const r =
-      routing{config_, w_,      l_,       pl_,          elevations_, &tt_,
-              &tags_,  fa_,     matches_, way_matches_, rt_,         nullptr,
-              gbfs_,   nullptr, nullptr,  nullptr,      nullptr,     metrics_};
+  auto const r = routing{config_, w_,      l_,       pl_,          elevations_,
+                         &tt_,    &tags_,  fa_,      matches_,     way_matches_,
+                         rt_,     nullptr, gbfs_,    nullptr,      nullptr,
+                         nullptr, nullptr, metrics_, raptor_pools_};
   auto gbfs_rd = gbfs::gbfs_routing_data{w_, l_, std::atomic_load(&gbfs_)};
 
   auto const osr_params = get_osr_parameters(query);
@@ -122,7 +122,7 @@ api::Reachable one_to_all::operator()(boost::urls::url_view const& url) const {
       .transfer_time_settings_ = get_transfer_time_settings(tt_, query),
   };
 
-  auto const lease = raptor_states_->acquire();
+  auto const lease = raptor_pools_.cpu_.acquire();
   auto& state = *lease;
   if (query.arriveBy_) {
     n::routing::one_to_all<n::direction::kBackward>(tt_, rtt, state, q);

@@ -21,7 +21,7 @@
 #include "motis/endpoints/routing.h"
 #include "motis/gbfs/routing_data.h"
 #include "motis/osr/mode_to_profile.h"
-#include "motis/resource_pool.h"
+#include "motis/raptor_features.h"
 #include "motis/timetable/modes_to_clasz_mask.h"
 #include "motis/timetable/transfer_time_settings.h"
 
@@ -125,11 +125,11 @@ std::vector<api::ParetoSet> transit_durations(
   auto const unreachable = arrive_by ? n::kInvalidDelta<n::direction::kBackward>
                                      : n::kInvalidDelta<n::direction::kForward>;
 
-  auto const r =
-      routing{ep.config_, ep.w_,     ep.l_,      ep.pl_,      ep.elevations_,
-              &ep.tt_,    &ep.tags_, ep.fa_,     ep.matches_, ep.way_matches_,
-              ep.rt_,     nullptr,   ep.gbfs_,   nullptr,     nullptr,
-              nullptr,    nullptr,   ep.metrics_};
+  auto const r = routing{
+      ep.config_, ep.w_,     ep.l_,       ep.pl_,          ep.elevations_,
+      &ep.tt_,    &ep.tags_, ep.fa_,      ep.matches_,     ep.way_matches_,
+      ep.rt_,     nullptr,   ep.gbfs_,    nullptr,         nullptr,
+      nullptr,    nullptr,   ep.metrics_, ep.raptor_pools_};
   auto gbfs_rd =
       gbfs::gbfs_routing_data{ep.w_, ep.l_, std::atomic_load(&ep.gbfs_)};
 
@@ -169,7 +169,7 @@ std::vector<api::ParetoSet> transit_durations(
 
   // Compute and update durations using transits
 
-  auto const lease = ep.raptor_states_->acquire();
+  auto const lease = ep.raptor_pools_.cpu_.acquire();
   auto& state = *lease;
   if (arrive_by) {
     n::routing::one_to_all<n::direction::kBackward>(ep.tt_, nullptr, state, q);

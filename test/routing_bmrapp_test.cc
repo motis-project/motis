@@ -293,7 +293,7 @@ TEST(motis, gpu_states_only_as_many_as_fit) {
   c.states_ = config::states{
       .gpus_ = std::vector<config::states::gpu>{{.raptor_ = 256U}}};
   auto d = data{kDataDir, c};
-  EXPECT_TRUE(d.gpu_raptor_states_.has_features(kRaptorMc));
+  EXPECT_TRUE(d.raptor_pools_.gpu_.has_features(kRaptorMc));
   EXPECT_GE(nigiri::routing::gpu::get_free_memory(0), kGpuRtReserve);
 
   auto const routing = utl::init_from<ep::routing>(d).value();
@@ -308,7 +308,7 @@ TEST(motis, gpu_states_none_fits) {
   auto c = bmrapp_config();
   c.limits_ = config::limits{.gpu_mc_bag_pool_blocks_ = 1U << 31U};
   auto d = data{kDataDir, c};
-  EXPECT_FALSE(d.gpu_raptor_states_.has_features(0U));
+  EXPECT_FALSE(d.raptor_pools_.gpu_.has_features(0U));
 
   auto const routing = utl::init_from<ep::routing>(d).value();
   auto const res = plan{routing, false}("W0", "W9", "&minimizeNonTransit=true");

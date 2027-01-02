@@ -268,7 +268,7 @@ data::data(std::filesystem::path p, config const& c)
   }
   if (tt_) {
     for (auto const features : get_raptor_features(c.get_raptor_states())) {
-      init_raptor_state(*tt_, features, raptor_states_.add(features));
+      init_raptor_state(*tt_, features, raptor_pools_.cpu_.add(features));
     }
 #if defined(NIGIRI_CUDA)
     load_gpu_states();
@@ -328,7 +328,7 @@ void data::load_gpu_states() {
   auto const gpus = config_.get_gpus();
   for (auto i = 0U; i != gpus.size(); ++i) {
     auto const device = static_cast<int>(i);
-    auto& gtt = gpu_timetables_.emplace_back();
+    auto& gtt = raptor_pools_.gpu_timetables_.emplace_back();
     auto n_states = 0U;
     try {
       gtt = std::make_unique<n::routing::gpu::gpu_timetable>(
@@ -365,7 +365,7 @@ void data::load_gpu_states() {
     return std::tie(a.features_, a.idx_) < std::tie(b.features_, b.idx_);
   });
   for (auto& s : states) {
-    gpu_raptor_states_.add(s.features_) = std::move(s.state_);
+    raptor_pools_.gpu_.add(s.features_) = std::move(s.state_);
   }
 }
 #endif

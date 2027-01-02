@@ -78,7 +78,6 @@
 #include "motis/parse_location.h"
 #include "motis/place.h"
 #include "motis/raptor_features.h"
-#include "motis/resource_pool.h"
 #include "motis/server.h"
 #include "motis/tag_lookup.h"
 #include "motis/td_offsets.h"
@@ -1207,11 +1206,11 @@ api::plan_response routing::route(api::plan_params const& query,
       gpu_used = false;
       auto const needed_features = get_needed_raptor_features(q, is_mc);
 #if defined(NIGIRI_CUDA)
-      if (use_gpu && gpu_raptor_states_->has_features(needed_features) &&
+      if (use_gpu && raptor_pools_.gpu_.has_features(needed_features) &&
           nr::gpu::is_gpu_supported(q, rtt,
                                     get_gpu_limits(config_.get_limits())) &&
           (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty())) {
-        auto const state = gpu_raptor_states_->acquire(needed_features);
+        auto const state = raptor_pools_.gpu_.acquire(needed_features);
         auto const timeout = ctx::timeout{
             std::chrono::milliseconds{config_.get_limits().gpu_timeout_ms_}};
         gpu_used = true;
@@ -1222,7 +1221,7 @@ api::plan_response routing::route(api::plan_params const& query,
       }
 #endif
       if (!gpu_used || gpu_journeys.has_value()) {
-        auto const state = raptor_states_->acquire(needed_features);
+        auto const state = raptor_pools_.cpu_.acquire(needed_features);
         r = search(*state);
       }
     };
@@ -1403,12 +1402,7 @@ api::plan_response routing_post::operator()(
                          .odm_bounds_ = odm_bounds_,
                          .ride_sharing_bounds_ = ride_sharing_bounds_,
                          .metrics_ = metrics_,
-                         .raptor_states_ = raptor_states_
-#if defined(NIGIRI_CUDA)
-                         ,
-                         .gpu_raptor_states_ = gpu_raptor_states_
-#endif
-  };
+                         .raptor_pools_ = raptor_pools_};
   // Routing params come from the query string; the body carries the offsets.
   return r.route(api::plan_params{url.params()}, get_api_version(url), &body);
 }

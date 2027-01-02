@@ -19,6 +19,7 @@
 #include "motis/fwd.h"
 #include "motis/gbfs/data.h"
 #include "motis/match_platforms.h"
+#include "motis/raptor_features.h"
 #include "motis/resource_pool.h"
 #include "motis/rt/auser.h"
 #include "motis/types.h"
@@ -75,12 +76,7 @@ struct data {
                     elevator_id_to_nodes_, shapes_, railviz_static_, matches_,
                     way_matches_, rt_, gbfs_, odm_bounds_, ride_sharing_bounds_,
                     flex_areas_, metrics_, auser_, guess_contexts_,
-                    raptor_states_
-#if defined(NIGIRI_CUDA)
-                    ,
-                    gpu_timetables_, gpu_raptor_states_
-#endif
-    );
+                    raptor_pools_);
   }
 
   std::filesystem::path path_;
@@ -114,11 +110,7 @@ struct data {
   ptr<metrics_registry> metrics_;
   ptr<std::map<std::string, auser>> auser_;
   resource_pool<adr::guess_context> guess_contexts_;
-  resource_pool<nigiri::routing::raptor_state> raptor_states_;
-#if defined(NIGIRI_CUDA)
-  std::vector<ptr<nigiri::routing::gpu::gpu_timetable>> gpu_timetables_;
-  resource_pool<ptr<nigiri::routing::gpu::gpu_raptor_state>> gpu_raptor_states_;
-#endif
+  raptor_pools raptor_pools_;
 };
 
 }  // namespace motis

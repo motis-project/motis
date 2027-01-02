@@ -63,6 +63,7 @@ struct http_cache;
 struct way_matches_storage;
 struct data;
 struct adr_ext;
+struct raptor_pools;
 
 template <typename T>
 struct resource_pool;
