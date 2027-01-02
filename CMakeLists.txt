@@ -44,6 +44,7 @@ elseif (MOTIS_PGO STREQUAL "USE")
             -fprofile-correction
             -Wno-missing-profile
             --param=hot-bb-count-ws-permille=1000)
+    set(NO_BUILDCACHE ON)
 endif ()
 add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:${motis-pgo-options}>")
 add_link_options(${motis-pgo-options})

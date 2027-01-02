@@ -326,7 +326,7 @@ jobs:
 
       # ==== PROFILE GUIDED OPTIMIZATION ====
       - name: PGO Training
-        if: github.event_name == 'release' && matrix.config.preset == 'linux-amd64-release'
+        if: matrix.config.preset == 'linux-amd64-release'
         run: |
           cmake -G Ninja -S . -B build --preset=${{ matrix.config.preset }} -DMOTIS_PGO=GENERATE --compile-no-warning-as-error
           cmake --build build --target motis
