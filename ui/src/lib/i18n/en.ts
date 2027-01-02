@@ -47,6 +47,8 @@ const translations: Translations = {
 	position: 'Position',
 	arrival: 'Arrival',
 	departure: 'Departure',
+	now: 'Now',
+	search: 'Search',
 	connections: 'Connections',
 	duration: 'Duration',
 	arrivals: 'Arrivals',

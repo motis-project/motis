@@ -47,6 +47,8 @@ const translations: Translations = {
 	position: 'местоположение',
 	arrival: 'Пристигане',
 	departure: 'Заминаване',
+	now: 'Сега',
+	search: 'Търсене',
 	duration: 'Продължителност',
 	arrivals: 'Пристигания',
 	arrivalsAt: (stop) => `Пристигания в ${stop}`,

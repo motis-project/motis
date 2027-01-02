@@ -47,6 +47,8 @@ const translations: Translations = {
 	position: 'Pozycja',
 	arrival: 'Przyjazd',
 	departure: 'Odjazd',
+	now: 'Teraz',
+	search: 'Szukaj',
 	duration: 'Czas trwania',
 	arrivals: 'Przyjazdy',
 	arrivalsAt: (stop) => `Przyjazdy do ${stop}`,
