@@ -295,8 +295,8 @@ struct config {
   struct states {
     struct gpu {
       bool operator==(gpu const&) const = default;
-      unsigned raptor_{2U};
-      unsigned raptor_mc_{2U};
+      unsigned raptor_{4U};
+      std::optional<unsigned> raptor_mc_{};
     };
     bool operator==(states const&) const = default;
     std::optional<unsigned> geocoding_{};
@@ -316,7 +316,7 @@ struct config {
   };
   raptor_states get_raptor_states() const;
 
-  std::vector<states::gpu> get_gpus() const;
+  std::vector<raptor_states> get_gpus() const;
 
   struct logging {
     bool operator==(logging const&) const = default;

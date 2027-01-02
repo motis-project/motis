@@ -263,17 +263,19 @@ TEST(motis, gpu_states_order) {
                                     {kBiCriteria, 1U, 0U},
                                     {kRaptorMc, 1U, 1U},
                                     {kRaptorMc, 2U, 0U}}),
-            get_gpu_states({{.raptor_ = 3U, .raptor_mc_ = 1U},
-                            {.raptor_ = 2U, .raptor_mc_ = 1U}}));
+            get_gpu_states({{.total_ = 3U, .mc_ = 1U, .via_ = 0U},
+                            {.total_ = 2U, .mc_ = 1U, .via_ = 0U}}));
 
-  // Defaults: two states per GPU, all of them multi-criteria
+  // Two GPUs with two states each, all of them multi-criteria
   EXPECT_EQ((std::vector<gpu_state>{{kRaptorMc, 0U, 0U},
                                     {kRaptorMc, 0U, 1U},
                                     {kRaptorMc, 1U, 0U},
                                     {kRaptorMc, 1U, 1U}}),
-            get_gpu_states({{}, {}}));
+            get_gpu_states({{.total_ = 2U, .mc_ = 2U, .via_ = 0U},
+                            {.total_ = 2U, .mc_ = 2U, .via_ = 0U}}));
 
-  // One state, default for raptor_mc (2): not more than there are states
-  EXPECT_EQ((std::vector<gpu_state>{{kRaptorMc, 0U, 0U}}),
-            get_gpu_states({{.raptor_ = 1U}}));
+  // No state fits into the memory of GPU 0: GPU 1 keeps its number
+  EXPECT_EQ((std::vector<gpu_state>{{kRaptorMc, 0U, 1U}}),
+            get_gpu_states({{.total_ = 0U, .mc_ = 0U, .via_ = 0U},
+                            {.total_ = 1U, .mc_ = 1U, .via_ = 0U}}));
 }

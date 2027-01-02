@@ -164,7 +164,6 @@ target_link_libraries(motislib
     lb
     web-server
     prometheus-cpp::core
-    opentelemetry_trace
     lmdb
     Boost::stacktrace
     "$<${_MOTIS_STACKTRACE_ON}:Boost::stacktrace_from_exception>"

@@ -22,7 +22,8 @@ struct gpu_state {
   unsigned device_;
 };
 
-std::vector<gpu_state> get_gpu_states(std::vector<config::states::gpu> const&);
+std::vector<gpu_state> get_gpu_states(
+    std::vector<config::raptor_states> const&);
 
 nigiri::routing::gpu::gpu_limits get_gpu_limits(config::limits const&);
 

@@ -13,6 +13,7 @@
 
 #include "conf/configuration.h"
 
+#include "boost/asio/io_context.hpp"
 #include "boost/url/url.hpp"
 
 #include "tg.h"

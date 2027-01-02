@@ -8,6 +8,7 @@
 
 #include "utl/erase.h"
 #include "utl/read_file.h"
+#include "utl/to_vec.h"
 #include "utl/verify.h"
 #include "utl/visit.h"
 
@@ -202,9 +203,8 @@ void config::verify() const {
   auto const gpus = get_gpus();
   utl::verify(!gpus.empty(), "states.gpus must not be empty");
   for (auto const& g : gpus) {
-    utl::verify(g.raptor_ >= 1U, "states.gpus: raptor must be >= 1");
-    utl::verify(g.raptor_mc_ <= g.raptor_,
-                "states.gpus: raptor_mc must be <= raptor");
+    utl::verify(g.total_ >= 1U, "states.gpus: raptor must be >= 1");
+    utl::verify(g.mc_ <= g.total_, "states.gpus: raptor_mc must be <= raptor");
   }
 
   if (timetable_) {
@@ -330,8 +330,14 @@ bool config::has_rt_feeds() const {
   });
 }
 
-std::vector<config::states::gpu> config::get_gpus() const {
-  return get_states().gpus_.value_or(std::vector{states::gpu{}});
+std::vector<config::raptor_states> config::get_gpus() const {
+  return utl::to_vec(get_states().gpus_.value_or(std::vector{states::gpu{}}),
+                     [](states::gpu const& g) {
+                       return raptor_states{
+                           .total_ = g.raptor_,
+                           .mc_ = g.raptor_mc_.value_or(g.raptor_),
+                           .via_ = 0U};
+                     });
 }
 
 config::raptor_states config::get_raptor_states() const {

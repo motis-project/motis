@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <future>
 #include <iostream>
+#include <new>
 
 #include "cista/io.h"
 
@@ -274,17 +275,7 @@ data::data(std::filesystem::path p, config const& c)
 
 #if defined(NIGIRI_CUDA)
   if (c.timetable_) {
-    auto const gpus = c.get_gpus();
-    for (auto device = 0U; device != gpus.size(); ++device) {
-      gpu_timetables_.emplace_back(
-          std::make_unique<n::routing::gpu::gpu_timetable>(
-              *tt_, static_cast<int>(device), get_gpu_limits(c.get_limits())));
-    }
-    for (auto const& s : get_gpu_states(gpus)) {
-      gpu_raptor_states_.add(s.features_) =
-          std::make_unique<n::routing::gpu::gpu_raptor_state>(
-              *gpu_timetables_[s.device_], (s.features_ & kRaptorMc) != 0U);
-    }
+    load_gpu_states();
   }
 #endif
 }
@@ -329,6 +320,56 @@ void data::init_rtt(date::sys_days const d) {
   metrics_->gpu_rt_timetable_.Set(
       finalize_rtt(config_, *tt_, *rt_->rtt_) ? 1.0 : 0.0);
 }
+
+#if defined(NIGIRI_CUDA)
+void data::load_gpu_states() {
+  auto gpus = config_.get_gpus();
+  auto states =
+      std::vector<std::vector<ptr<n::routing::gpu::gpu_raptor_state>>>(
+          gpus.size());
+  for (auto i = 0U; i != gpus.size(); ++i) {
+    auto const device = static_cast<int>(i);
+    auto const wanted = gpus[i];
+    auto& gtt = gpu_timetables_.emplace_back();
+    auto& s = states[i];
+    try {
+      gtt = std::make_unique<n::routing::gpu::gpu_timetable>(
+          *tt_, device, get_gpu_limits(config_.get_limits()));
+      while (s.size() != wanted.total_) {
+        s.emplace_back(std::make_unique<n::routing::gpu::gpu_raptor_state>(
+            *gtt, s.size() < wanted.mc_));
+        if (n::routing::gpu::get_free_memory(device) <
+            kGpuRtReserve + s.size() * kGpuQueryReserve) {
+          s.pop_back();
+          break;
+        }
+      }
+    } catch (std::bad_alloc const& e) {
+      n::log(n::log_lvl::info, "motis.gpu", "GPU {}: {}", device, e.what());
+    }
+
+    auto const n_states = static_cast<unsigned>(s.size());
+    gpus[i] = {
+        .total_ = n_states, .mc_ = std::min(wanted.mc_, n_states), .via_ = 0U};
+    if (s.empty()) {
+      gtt = nullptr;
+    }
+    n::log(s.empty() ? n::log_lvl::error : n::log_lvl::info, "motis.gpu",
+           "GPU {}: {} of {} states fit ({} multi-criteria), {} MB free, {} MB "
+           "reserved{}",
+           device, n_states, wanted.total_, gpus[i].mc_,
+           n::routing::gpu::get_free_memory(device) >> 20U,
+           (kGpuRtReserve + n_states * kGpuQueryReserve) >> 20U,
+           s.empty() ? ", not used for routing" : "");
+  }
+
+  for (auto const& x : get_gpu_states(gpus)) {
+    auto& s = states[x.device_];
+    gpu_raptor_states_.add(x.features_) = std::move(s.back());
+    s.pop_back();
+  }
+}
+#endif
 
 void data::load_shapes() {
   shapes_ = {};

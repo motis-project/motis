@@ -60,6 +60,9 @@ struct data {
   void load_way_matches();
   void load_reverse_geocoder();
   void load_tiles();
+#if defined(NIGIRI_CUDA)
+  void load_gpu_states();
+#endif
   void load_auser_updater(std::string_view, config::timetable::dataset const&);
 
   void init_initial(std::string_view motis_version);

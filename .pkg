@@ -37,15 +37,11 @@
 [nigiri]
   url=git@github.com:motis-project/nigiri.git
   branch=master
-  commit=20af79b7a589573baa1adc04a13fbca9115102d3
+  commit=fa01c29eef0ac563e1a181c736df9e797a1aab65
 [openapi-cpp]
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
   commit=650e9f540d5f47724e2f87355243c2571236fe6a
-[opentelemetry-cpp]
-  url=git@github.com:motis-project/opentelemetry-cpp.git
-  branch=main
-  commit=f2240dc890f3bf68fe6fa5a80450e93aab09578e
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=master

@@ -13,10 +13,16 @@
 
 #include "motis-api/motis-api.h"
 #include "motis/config.h"
+#include "motis/constants.h"
 #include "motis/data.h"
 #include "motis/endpoints/routing.h"
 #include "motis/import.h"
 #include "motis/metrics_registry.h"
+#include "motis/raptor_features.h"
+
+#if defined(NIGIRI_CUDA)
+#include "nigiri/routing/gpu/raptor.h"
+#endif
 
 using namespace motis;
 
@@ -274,5 +280,40 @@ TEST(motis, bmrapp_gpu_limit_falls_back_to_gpu_pong) {
   EXPECT_TRUE(ran(res, "pong"));
   EXPECT_TRUE(ran(res, "gpu_used"));
   EXPECT_EQ(1.0, d.metrics_->routing_fallbacks_.Value());
+}
+
+// 256 states of about 0.9 GB each (bag pool: 6 million blocks, 0.8 GB) are more
+// than any GPU can hold. A state is smaller than the reserve, so the last one
+// still fits but cuts into the reserve and is dropped: the server starts with
+// the others, leaves the reserve for real-time data and queries free and
+// answers on the GPU.
+TEST(motis, gpu_states_only_as_many_as_fit) {
+  auto c = bmrapp_config();
+  c.limits_ = config::limits{.gpu_mc_bag_pool_blocks_ = 6'000'000U};
+  c.states_ = config::states{
+      .gpus_ = std::vector<config::states::gpu>{{.raptor_ = 256U}}};
+  auto d = data{kDataDir, c};
+  EXPECT_TRUE(d.gpu_raptor_states_.has_features(kRaptorMc));
+  EXPECT_GE(nigiri::routing::gpu::get_free_memory(0), kGpuRtReserve);
+
+  auto const routing = utl::init_from<ep::routing>(d).value();
+  auto const res = plan{routing, false}("W0", "W9", "&minimizeNonTransit=true");
+  EXPECT_TRUE(ran(res, "bmrap"));
+  EXPECT_TRUE(ran(res, "gpu_used"));
+}
+
+// A bag pool of 2^31 blocks (283 GB): not even one state fits. The server
+// starts nevertheless and answers on the CPU, without a failed GPU attempt.
+TEST(motis, gpu_states_none_fits) {
+  auto c = bmrapp_config();
+  c.limits_ = config::limits{.gpu_mc_bag_pool_blocks_ = 1U << 31U};
+  auto d = data{kDataDir, c};
+  EXPECT_FALSE(d.gpu_raptor_states_.has_features(0U));
+
+  auto const routing = utl::init_from<ep::routing>(d).value();
+  auto const res = plan{routing, false}("W0", "W9", "&minimizeNonTransit=true");
+  EXPECT_TRUE(ran(res, "bmrap"));
+  EXPECT_FALSE(ran(res, "gpu_used"));
+  EXPECT_EQ(0.0, d.metrics_->routing_fallbacks_.Value());
 }
 #endif

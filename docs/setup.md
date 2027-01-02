@@ -142,10 +142,10 @@ states:                           # how many requests can run in parallel per fe
   raptor_mc: 24                   # how many of them can run multi-criteria queries (default = raptor), less = reduced memory usage
   raptor_via: 24                  # how many of them can run queries with via stops (default = raptor), less = reduced memory usage
   gpus:                           # CUDA builds only: one entry per GPU, in CUDA device order
-    - raptor: 2                   # total searches running in parallel on this GPU (default = 2)
-      raptor_mc: 2                # how many of them can run multi-criteria queries (default = 2, at most `raptor`), each needs additional GPU memory
-    - raptor: 2
-      raptor_mc: 2
+    - raptor: 4                   # maximum number of searches running in parallel on this GPU (default = 4); fewer if the GPU memory is too small (1 GB + 100 MB per search stay free for real-time data and queries), see the log at startup; if not even one fits, this GPU is not used
+      raptor_mc: 4                # how many of them can run multi-criteria queries (default = raptor), each needs additional GPU memory
+    - raptor: 4
+      raptor_mc: 4
 logging:
   log_level: debug                # log-level (default = debug; Supported log-levels: error, info, debug)
 osr_footpath: true                # compute footpaths by street routing (for `useRoutedTransfers`; without it, they replace the beeline walks), `transfers.txt` stays authoritative

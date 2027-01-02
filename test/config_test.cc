@@ -240,8 +240,9 @@ limits:
   gpu_rt_transports: 1000
   gpu_timeout_ms: 500
 )"s);
-  EXPECT_EQ((std::vector<config::states::gpu>{
-                {.raptor_ = 4U}, {.raptor_ = 1U, .raptor_mc_ = 1U}}),
+  EXPECT_EQ((std::vector<config::raptor_states>{
+                {.total_ = 4U, .mc_ = 4U, .via_ = 0U},
+                {.total_ = 1U, .mc_ = 1U, .via_ = 0U}}),
             c.get_gpus());
   EXPECT_EQ((config::limits{.gpu_mc_bag_pool_blocks_ = 3U,
                             .gpu_mc_breadcrumbs_ = 4U,
@@ -406,4 +407,27 @@ TEST(motis, config_raptor_states) {
   EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_mc: 3}\n"));
   EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_mc: 0}\n"));
   EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_via: 3}\n"));
+}
+
+// Number of raptor states per GPU and how many of them can run multi-criteria
+// queries. Defaults: one GPU with four states, all of them multi-criteria.
+// None of them can run via queries. Bi-criteria states only (raptor_mc: 0) are
+// fine: multi-criteria queries run on the CPU then.
+TEST(motis, config_gpu_raptor_states) {
+  auto const get = [](std::string const& gpus) {
+    return config::read("timetable:\n  datasets: {nl: {path: nl.zip}}\n" + gpus)
+        .get_gpus();
+  };
+  using gpus = std::vector<config::raptor_states>;
+
+  EXPECT_EQ((gpus{{.total_ = 4U, .mc_ = 4U, .via_ = 0U}}), get(""));
+  EXPECT_EQ((gpus{{.total_ = 2U, .mc_ = 2U, .via_ = 0U},
+                  {.total_ = 8U, .mc_ = 1U, .via_ = 0U},
+                  {.total_ = 4U, .mc_ = 0U, .via_ = 0U}}),
+            get("states: {gpus: [{raptor: 2}, {raptor: 8, raptor_mc: 1}, "
+                "{raptor_mc: 0}]}\n"));
+
+  EXPECT_ANY_THROW(get("states: {gpus: []}\n"));
+  EXPECT_ANY_THROW(get("states: {gpus: [{raptor: 0}]}\n"));
+  EXPECT_ANY_THROW(get("states: {gpus: [{raptor: 2, raptor_mc: 3}]}\n"));
 }

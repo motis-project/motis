@@ -1,7 +1,5 @@
 #include "motis/raptor_features.h"
 
-#include <algorithm>
-
 #include "utl/helpers/algorithm.h"
 
 #include "nigiri/constants.h"
@@ -33,14 +31,10 @@ unsigned get_needed_raptor_features(n::routing::query const& q,
 }
 
 std::vector<gpu_state> get_gpu_states(
-    std::vector<config::states::gpu> const& gpus) {
+    std::vector<config::raptor_states> const& gpus) {
   auto states = std::vector<gpu_state>{};
   for (auto device = 0U; device != gpus.size(); ++device) {
-    auto const& g = gpus[device];
-    auto const features =
-        get_raptor_features({.total_ = g.raptor_,
-                             .mc_ = std::min(g.raptor_, g.raptor_mc_),
-                             .via_ = 0U});
+    auto const features = get_raptor_features(gpus[device]);
     for (auto i = 0U; i != features.size(); ++i) {
       states.push_back(
           {.features_ = features[i], .idx_ = i, .device_ = device});
