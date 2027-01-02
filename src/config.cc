@@ -187,10 +187,6 @@ void config::verify() const {
               "states.geocoding requires feature GEOCODING");
   utl::verify(states.geocoding_.value_or(1U) >= 1U,
               "states.geocoding must be >= 1");
-  utl::verify(!states.street_routing_ || street_routing,
-              "states.street_routing requires feature STREET_ROUTING");
-  utl::verify(states.street_routing_.value_or(1U) >= 1U,
-              "states.street_routing must be >= 1");
   utl::verify(
       (!states.raptor_ && !states.raptor_mc_ && !states.raptor_via_) ||
           timetable_,

@@ -271,9 +271,6 @@ data::data(std::filesystem::path p, config const& c)
       init_raptor_state(*tt_, features, raptor_states_.add(features));
     }
   }
-  for (auto i = 0U; i != n_states(c.get_states().street_routing_); ++i) {
-    blocked_.add().resize(w_ == nullptr ? 0U : w_->n_nodes());
-  }
 
 #if defined(NIGIRI_CUDA)
   if (c.timetable_) {

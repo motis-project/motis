@@ -199,11 +199,11 @@ nr::td_offsets_t get_td_offsets(
       continue;  // handled by get_offsets
     }
 
-    auto const blocked = r.blocked_->acquire();
     utl::equal_ranges_linear(
         get_td_footpaths(*r.w_, *r.l_, *r.pl_, *r.tt_, rtt, *e, *r.matches_,
                          n::location_idx_t::invalid(), pos, dir, profile, max,
-                         max_matching_distance, osr_params, *blocked),
+                         max_matching_distance, osr_params,
+                         get_blocked_thread_local(*r.w_)),
         [](n::td_footpath const& a, n::td_footpath const& b) {
           return a.target_ == b.target_;
         },
@@ -640,7 +640,6 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
   if (!w_ || !l_) {
     return {};
   }
-  auto const blocked = blocked_->acquire();
 
   auto fastest_direct = kInfinityDuration;
   auto cache = street_routing_cache_t{};
@@ -665,7 +664,7 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
         *w_, *l_, e, elevations_, lang, from, to, out,
         arrive_by ? std::nullopt : std::optional{time},
         arrive_by ? std::optional{time} : std::nullopt, max_matching_distance,
-        osr_params, cache, *blocked, api_version, detailed_legs, max);
+        osr_params, cache, api_version, detailed_legs, max);
     if (itinerary.legs_.empty() ||
         (out.get_mode() == api::ModeEnum::FLEX &&
          utl::none_of(itinerary.legs_, [](api::Leg const& l) {
@@ -1327,13 +1326,11 @@ api::plan_response routing::route(api::plan_params const& query,
                                         query.arriveBy_, direct_cache}}
                                   : alternatives_context{};
     auto fares_time = std::chrono::nanoseconds{0};
-    auto const blocked = blocked_->acquire();
     auto itineraries = utl::to_vec(
         journeys, [&, cache = street_routing_cache_t{}](auto&& j) mutable {
           auto itinerary = journey_to_response(
               w_, l_, pl_, *tt_, *tags_, fa_, e, annotation_rtt, matches_,
               elevations_, shapes_, gbfs_rd, ae_, tz_, j, start, dest, cache,
-              blocked.get(),
               query.requireCarTransport_ && use_routed_transfers(query),
               osr_params, query.pedestrianProfile_, query.elevationCosts_,
               query.joinInterlinedLegs_, detailed_transfers,
@@ -1408,7 +1405,6 @@ api::plan_response routing_post::operator()(
                          .odm_bounds_ = odm_bounds_,
                          .ride_sharing_bounds_ = ride_sharing_bounds_,
                          .metrics_ = metrics_,
-                         .blocked_ = blocked_,
                          .raptor_states_ = raptor_states_
 #if defined(NIGIRI_CUDA)
                          ,

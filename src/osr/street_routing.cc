@@ -149,7 +149,6 @@ api::Itinerary street_routing(osr::ways const& w,
                               double const max_matching_distance,
                               osr_parameters const& osr_params,
                               street_routing_cache_t& cache,
-                              osr::bitvec<osr::node_idx_t>& blocked_mem,
                               unsigned const api_version,
                               bool const detailed_leg,
                               std::chrono::seconds const max,
@@ -171,8 +170,7 @@ api::Itinerary street_routing(osr::ways const& w,
           : std::optional<osr::routing_time_t>{};
   auto const from = get_location(from_place);
   auto const to = get_location(to_place);
-  auto const s = e ? get_states_at(l, *e, bound_time, from.pos_)
-                   : std::optional{std::pair<nodes_t, states_t>{}};
+  auto const s = e ? get_states_at(l, *e, bound_time, from.pos_) : std::nullopt;
   auto const cache_key = street_routing_cache_key_t{
       from,
       to,
@@ -185,10 +183,13 @@ api::Itinerary street_routing(osr::ways const& w,
       return precomputed.state_->reconstruct(w, l, precomputed.dest_idx_,
                                              out.get_sharing_data());
     }
-    assert(blocked_mem.none());
+    auto* const blocked =
+        s.has_value() && !s->first.empty()
+            ? &set_blocked(s->first, s->second, get_blocked_thread_local(w))
+            : nullptr;
     auto const reset = utl::finally{[&]() {
-      if (s.has_value()) {
-        reset_blocked(s->first, blocked_mem);
+      if (blocked != nullptr) {
+        reset_blocked(s->first, *blocked);
       }
     }};
     auto const profile = out.get_profile();
@@ -196,8 +197,7 @@ api::Itinerary street_routing(osr::ways const& w,
         to_profile_parameters(
             profile, osr_params,
             [&](geo::latlng const& pos) { return out.allows_return_at(pos); }),
-        w, l, profile, from, to, max, osr_dir, max_matching_distance,
-        s ? &set_blocked(s->first, s->second, blocked_mem) : nullptr,
+        w, l, profile, from, to, max, osr_dir, max_matching_distance, blocked,
         out.get_sharing_data(), elevations, osr::routing_algorithm::kAStarBi,
         osr_start_time);
   });

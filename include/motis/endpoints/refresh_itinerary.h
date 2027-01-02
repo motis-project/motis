@@ -38,7 +38,6 @@ struct refresh_itinerary {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
-  resource_pool<osr::bitvec<osr::node_idx_t>> const* blocked_;
 };
 
 struct refresh_itinerary_post {
@@ -64,7 +63,6 @@ struct refresh_itinerary_post {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
-  resource_pool<osr::bitvec<osr::node_idx_t>> const* blocked_;
 };
 
 }  // namespace motis::ep

@@ -9,6 +9,8 @@
 #include "utl/raii.h"
 #include "utl/to_vec.h"
 
+#include "ctx/thread_local.h"
+
 #include "osr/routing/parameters.h"
 #include "osr/routing/route.h"
 
@@ -49,6 +51,14 @@ node_states_t get_node_states(osr::lookup const& l,
               }))
           .to_vec();
   return {std::move(e_nodes), std::move(e_state_changes)};
+}
+
+CTX_NOINLINE osr::bitvec<osr::node_idx_t>& get_blocked_thread_local(
+    osr::ways const& w) {
+  thread_local auto blocked = osr::bitvec<osr::node_idx_t>{};
+  blocked.resize(w.n_nodes());
+  assert(blocked.none());
+  return blocked;
 }
 
 osr::bitvec<osr::node_idx_t>& set_blocked(

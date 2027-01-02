@@ -340,8 +340,7 @@ int generate(int ac, char** av) {
   }
 
   auto c = config::read(data_path / "config.yml");
-  c.states_ =
-      config::states{.geocoding_ = 1U, .street_routing_ = 1U, .raptor_ = 1U};
+  c.states_ = config::states{.geocoding_ = 1U, .raptor_ = 1U};
   utl::verify(c.timetable_.has_value(), "timetable required");
   utl::verify(!modes || c.use_street_routing(),
               "intermodal requires street routing");

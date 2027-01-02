@@ -73,7 +73,7 @@ struct data {
                     elevator_id_to_nodes_, shapes_, railviz_static_, matches_,
                     way_matches_, rt_, gbfs_, odm_bounds_, ride_sharing_bounds_,
                     flex_areas_, metrics_, auser_, guess_contexts_,
-                    raptor_states_, blocked_
+                    raptor_states_
 #if defined(NIGIRI_CUDA)
                     ,
                     gpu_timetables_, gpu_raptor_states_
@@ -113,7 +113,6 @@ struct data {
   ptr<std::map<std::string, auser>> auser_;
   resource_pool<adr::guess_context> guess_contexts_;
   resource_pool<nigiri::routing::raptor_state> raptor_states_;
-  resource_pool<osr::bitvec<osr::node_idx_t>> blocked_;
 #if defined(NIGIRI_CUDA)
   std::vector<ptr<nigiri::routing::gpu::gpu_timetable>> gpu_timetables_;
   resource_pool<ptr<nigiri::routing::gpu::gpu_raptor_state>> gpu_raptor_states_;

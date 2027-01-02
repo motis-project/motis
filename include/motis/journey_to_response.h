@@ -70,7 +70,6 @@ api::Itinerary journey_to_response(
     place_t const& start,
     place_t const& dest,
     street_routing_cache_t&,
-    osr::bitvec<osr::node_idx_t>* blocked_mem,
     bool car_transfers,
     osr_parameters const&,
     api::PedestrianProfileEnum,

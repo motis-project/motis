@@ -138,7 +138,6 @@ struct routing {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
-  resource_pool<osr::bitvec<osr::node_idx_t>> const* blocked_{nullptr};
   resource_pool<nigiri::routing::raptor_state> const* raptor_states_{nullptr};
 #if defined(NIGIRI_CUDA)
   resource_pool<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> const*
@@ -168,7 +167,6 @@ struct routing_post {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
-  resource_pool<osr::bitvec<osr::node_idx_t>> const* blocked_;
   resource_pool<nigiri::routing::raptor_state> const* raptor_states_;
 #if defined(NIGIRI_CUDA)
   resource_pool<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> const*

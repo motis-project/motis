@@ -730,12 +730,7 @@ api::Itinerary reconstruct_itinerary(
                                          std::atomic_load(&routing.gbfs_)};
   auto cache = street_routing_cache_t{};
 
-  // needed to mark blocked elevator nodes in street routing
-  auto blocked = osr::bitvec<osr::node_idx_t>{};
   auto otm_searches = one_to_many_searches{};
-  if (routing.is_osr_loaded()) {
-    blocked.resize(stop_times_ep.w_->n_nodes());
-  }
 
   // === Helpers ===
   auto const is_transit = [](leg const& l) {
@@ -794,7 +789,7 @@ api::Itinerary reconstruct_itinerary(
                 .dest_time_ = l.arr_time_,
                 .dest_ = l.to_,
                 .transfers_ = 0},
-               from_place, to_place, cache, &blocked, prf_idx == n::kCarProfile,
+               from_place, to_place, cache, prf_idx == n::kCarProfile,
                flm.osr_params_, flm.pedestrian_profile_, flm.elevation_costs_,
                join_interlined_legs, detailed_transfers, detailed_legs,
                /*with_fares=*/false, with_scheduled_skipped_stops,

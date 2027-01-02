@@ -300,7 +300,6 @@ struct config {
     };
     bool operator==(states const&) const = default;
     std::optional<unsigned> geocoding_{};
-    std::optional<unsigned> street_routing_{};
     std::optional<unsigned> raptor_{};
     std::optional<unsigned> raptor_mc_{};
     std::optional<unsigned> raptor_via_{};

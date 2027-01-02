@@ -376,14 +376,6 @@ TEST(motis, config_states) {
   EXPECT_ANY_THROW(get("geocoding: false\n", "  geocoding: 6\n"));
   EXPECT_ANY_THROW(get("reverse_geocoding: true\n", "  geocoding: 6\n"));
 
-  // street_routing can be a bool or a section
-  for (auto const* enabled :
-       {"street_routing: true\n", "street_routing: {}\n"}) {
-    EXPECT_EQ(6U, get(enabled, "  street_routing: 6\n").street_routing_);
-    EXPECT_ANY_THROW(get(enabled, "  street_routing: 0\n"));
-  }
-  EXPECT_ANY_THROW(get("street_routing: false\n", "  street_routing: 6\n"));
-
   // No timetable: no raptor states
   EXPECT_ANY_THROW(get("", "  raptor: 6\n"));
   EXPECT_ANY_THROW(get("", "  raptor_mc: 1\n"));
