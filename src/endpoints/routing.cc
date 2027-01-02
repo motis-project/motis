@@ -1240,6 +1240,7 @@ api::plan_response routing::route(api::plan_params const& query,
 
         if (is_mc && !(gpu_used && use_gpu_cpu_comparison_)) {
           std::cout << "MC SEARCH EXCEPTION: " << e.what() << "\n";
+          metrics_->routing_fallbacks_.Increment();
           is_mc = false;
           return false;
         }
@@ -1258,6 +1259,8 @@ api::plan_response routing::route(api::plan_params const& query,
         // Make it a hard error for use_gpu_cpu_comparison (test mode)
         utl::verify(!gpu_used || !use_gpu_cpu_comparison_, "GPU search failed");
 
+        metrics_->routing_fallbacks_.Increment();
+
         // Try to recover from PONG/BMRAP/GPU failures with RRAPTOR.
         pongable = false;
         use_gpu = false;
@@ -1265,7 +1268,6 @@ api::plan_response routing::route(api::plan_params const& query,
       }
     };
     while (!try_run()) {
-      metrics_->routing_fallbacks_.Increment();
     }
     auto const sorted_criteria = [](std::vector<nr::journey> const& journeys) {
       auto c = utl::to_vec(journeys,
