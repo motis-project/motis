@@ -279,7 +279,7 @@ jobs:
         with:
           repository: motis-project/test-data
           ref: bern
-          path: build/pgo-training
+          path: build/test-data
 
       - uses: pnpm/action-setup@v6
         with:
@@ -309,8 +309,8 @@ jobs:
       - name: Test Full Dataset
         if: matrix.config.preset != 'linux-debug' && matrix.config.preset != 'linux-arm64-release'
         run: |
-          tools/pgo-training.sh build/motis build/pgo-training
-          cd build/pgo-training
+          tools/pgo-training.sh build/motis build/test-data
+          cd build/test-data
           ../motis generate -n 10
           ../motis batch -r responses1.txt
           ../motis batch -r responses2.txt
@@ -318,8 +318,8 @@ jobs:
 
       - name: Test bin_ver compatibility with previous release
         if: matrix.config.artifact == 'linux-amd64' && github.event.action != 'published'
+        working-directory: build/test-data
         run: |
-          cd build/pgo-training
           wget -N https://github.com/motis-project/motis/releases/latest/download/motis-linux-amd64.tar.bz2
           tar -xjf motis-linux-amd64.tar.bz2 ./motis
           ./motis import

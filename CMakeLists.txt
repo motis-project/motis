@@ -52,7 +52,7 @@ elseif (MOTIS_PGO STREQUAL "USE")
             OUTPUT ${CMAKE_BINARY_DIR}/pgo/trained
             COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${CMAKE_BINARY_DIR}/pgo --preset=linux-amd64-release -DMOTIS_PGO=GENERATE
             COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}/pgo --target motis
-            COMMAND ${CMAKE_SOURCE_DIR}/tools/pgo-training.sh ${CMAKE_BINARY_DIR}/pgo/motis ${CMAKE_BINARY_DIR}/pgo-training
+            COMMAND ${CMAKE_SOURCE_DIR}/tools/pgo-training.sh ${CMAKE_BINARY_DIR}/pgo/motis ${CMAKE_BINARY_DIR}/test-data
             COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_BINARY_DIR}/pgo/trained
             USES_TERMINAL)
     add_custom_target(motis-pgo-training DEPENDS ${CMAKE_BINARY_DIR}/pgo/trained)
