@@ -63,6 +63,30 @@ jobs:
       - name: motis-test
         run: ./build/cuda/motis-test
 
+      - name: Import without GPU
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          mkdir aachen && cd aachen
+          ln -s ../deps/tiles/profile tiles-profiles
+          wget https://github.com/motis-project/test-data/raw/aachen/aachen.osm.pbf
+          wget https://github.com/motis-project/test-data/raw/aachen/AVV_GTFS_Masten_mit_SPNV.zip
+          ../build/cuda/motis config aachen.osm.pbf AVV_GTFS_Masten_mit_SPNV.zip
+          python3 - <<'EOF'
+          import yaml
+          with open("config.yml") as f:
+              c = yaml.safe_load(f)
+          c["timetable"]["first_day"] = "2026-06-01"
+          c["timetable"]["route_shapes"] = {
+              "missing_shapes": True,
+              "replace_shapes": True,
+          }
+          with open("config.yml", "w") as f:
+              yaml.safe_dump(c, f, sort_keys=False)
+          EOF
+          ../build/cuda/motis import
+          ../build/cuda/motis generate -n 10
+
       - name: Save deps
         if: always()
         run: mv deps ~
