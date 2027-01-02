@@ -5,8 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "boost/asio/io_context.hpp"
-
 #include "osr/types.h"
 
 #include "nigiri/routing/clasz_mask.h"

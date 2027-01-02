@@ -245,37 +245,3 @@ TEST(motis, raptor_state_features) {
   EXPECT_EQ((std::vector{kRaptorMc, kRaptorVias, kBoth}),
             get_raptor_features({.total_ = 3U, .mc_ = 2U, .via_ = 2U}));
 }
-
-// GPU states are in a resource_pool like the CPU states, which hands out the
-// first free state that fits. Therefore:
-//   - bi-criteria states come first, so that bi-criteria queries leave the
-//     multi-criteria states to the queries that need them, and
-//   - the GPUs take turns, so that parallel queries use all of them.
-// None of them can run via queries: those run on the CPU.
-// Each state: features, number on its GPU, GPU.
-TEST(motis, gpu_states_order) {
-  constexpr auto const kBiCriteria = 0U;
-
-  // GPU 0: 3 states, 1 of them multi-criteria
-  // GPU 1: 2 states, 1 of them multi-criteria
-  EXPECT_EQ((std::vector<gpu_state>{{kBiCriteria, 0U, 0U},
-                                    {kBiCriteria, 0U, 1U},
-                                    {kBiCriteria, 1U, 0U},
-                                    {kRaptorMc, 1U, 1U},
-                                    {kRaptorMc, 2U, 0U}}),
-            get_gpu_states({{.total_ = 3U, .mc_ = 1U, .via_ = 0U},
-                            {.total_ = 2U, .mc_ = 1U, .via_ = 0U}}));
-
-  // Two GPUs with two states each, all of them multi-criteria
-  EXPECT_EQ((std::vector<gpu_state>{{kRaptorMc, 0U, 0U},
-                                    {kRaptorMc, 0U, 1U},
-                                    {kRaptorMc, 1U, 0U},
-                                    {kRaptorMc, 1U, 1U}}),
-            get_gpu_states({{.total_ = 2U, .mc_ = 2U, .via_ = 0U},
-                            {.total_ = 2U, .mc_ = 2U, .via_ = 0U}}));
-
-  // No state fits into the memory of GPU 0: GPU 1 keeps its number
-  EXPECT_EQ((std::vector<gpu_state>{{kRaptorMc, 0U, 1U}}),
-            get_gpu_states({{.total_ = 0U, .mc_ = 0U, .via_ = 0U},
-                            {.total_ = 1U, .mc_ = 1U, .via_ = 0U}}));
-}

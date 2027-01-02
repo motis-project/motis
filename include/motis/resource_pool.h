@@ -42,7 +42,6 @@ struct resource_pool {
 
     T& operator*() const { return entry_.res_; }
     T* operator->() const { return &entry_.res_; }
-    T* get() const { return &entry_.res_; }
 
     resource_pool const& pool_;
     entry& entry_;

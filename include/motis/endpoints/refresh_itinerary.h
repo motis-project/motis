@@ -6,8 +6,6 @@
 
 #include "nigiri/types.h"
 
-#include "osr/types.h"
-
 #include "motis-api/motis-api.h"
 #include "motis/fwd.h"
 #include "motis/match_platforms.h"

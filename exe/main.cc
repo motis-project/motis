@@ -290,7 +290,9 @@ int main(int ac, char** av) {
           break;
         }
         auto c = config::read(data_path / "config.yml");
-        c.states_ = config::states{.geocoding_ = 1U, .raptor_ = 1U};
+        c.states_ = config::states{.geocoding_ = 0U,
+                                   .raptor_ = 0U,
+                                   .gpus_ = std::vector<config::states::gpu>{}};
         auto const ids = utl::to_vec(
             vm["trip-id"].as<std::vector<std::string>>(),
             [](auto const& trip_id) {

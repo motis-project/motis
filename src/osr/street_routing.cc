@@ -1,7 +1,5 @@
 #include "motis/osr/street_routing.h"
 
-#include <cassert>
-
 #include "geo/polyline_format.h"
 
 #include "utl/concat.h"
@@ -184,7 +182,7 @@ api::Itinerary street_routing(osr::ways const& w,
                                              out.get_sharing_data());
     }
     auto* const blocked =
-        s.has_value() && !s->first.empty()
+        s.has_value()
             ? &set_blocked(s->first, s->second, get_blocked_thread_local(w))
             : nullptr;
     auto const reset = utl::finally{[&]() {

@@ -85,7 +85,7 @@ std::optional<std::pair<nodes_t, states_t>> get_states_at(
     geo::latlng const& pos) {
   auto const [e_nodes, e_state_changes] = get_node_states(l, e, pos);
   if (e_nodes.empty()) {
-    return std::pair{nodes_t{}, states_t{}};
+    return std::nullopt;
   }
   // The last state change at or before `t`.
   auto const it = std::upper_bound(

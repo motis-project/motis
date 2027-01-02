@@ -30,20 +30,6 @@ unsigned get_needed_raptor_features(n::routing::query const& q,
   return (is_mc ? kRaptorMc : 0U) | (q.via_stops_.empty() ? 0U : kRaptorVias);
 }
 
-std::vector<gpu_state> get_gpu_states(
-    std::vector<config::raptor_states> const& gpus) {
-  auto states = std::vector<gpu_state>{};
-  for (auto device = 0U; device != gpus.size(); ++device) {
-    auto const features = get_raptor_features(gpus[device]);
-    for (auto i = 0U; i != features.size(); ++i) {
-      states.push_back(
-          {.features_ = features[i], .idx_ = i, .device_ = device});
-    }
-  }
-  utl::sort(states);
-  return states;
-}
-
 n::routing::gpu::gpu_limits get_gpu_limits(config::limits const& l) {
   auto limits = n::routing::gpu::gpu_limits{};
   limits.rt_locations_ = l.gpu_rt_locations_.value_or(limits.rt_locations_);

@@ -1,7 +1,3 @@
-#if defined(_MSC_VER)
-#include "boost/asio.hpp"
-#endif
-
 #include "motis/endpoints/routing.h"
 
 #include <algorithm>
