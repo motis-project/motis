@@ -74,6 +74,13 @@ std::ostream& operator<<(std::ostream& out, data const& d) {
              << "\nmatches=" << d.matches_ << "\nrt=" << d.rt_ << "\n";
 }
 
+config without_states(config c) {
+  c.states_ = {.geocoding_ = 0U,
+               .raptor_ = 0U,
+               .gpus_ = std::vector<config::states::gpu>{}};
+  return c;
+}
+
 data::data(std::filesystem::path p)
     : path_{std::move(p)},
       config_{config::read(path_ / "config.yml")},
@@ -276,6 +283,9 @@ data::data(std::filesystem::path p, config const& c)
 #endif
   }
 }
+
+data::data(std::filesystem::path p, config const& c, no_states)
+    : data{std::move(p), without_states(c)} {}
 
 data::~data() = default;
 

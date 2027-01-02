@@ -339,8 +339,7 @@ int generate(int ac, char** av) {
     return 0;
   }
 
-  auto c = config::read(data_path / "config.yml");
-  c.states_ = config::no_states();
+  auto const c = config::read(data_path / "config.yml");
   utl::verify(c.timetable_.has_value(), "timetable required");
   utl::verify(!modes || c.use_street_routing(),
               "intermodal requires street routing");
@@ -348,7 +347,7 @@ int generate(int ac, char** av) {
               "--event_weighted is not supported with FLEX (from_place is a "
               "flex seed)");
 
-  auto d = data{data_path, c};
+  auto d = data{data_path, c, kNoStates};
   utl::verify(d.tt_, "timetable required");
 
   fmt::println("Timetable ---\nn_locations: {}\nn_routes: {}\nn_trips: {}\n---",

@@ -40,9 +40,13 @@ struct rt {
   ptr<elevators> e_;
 };
 
+struct no_states {};
+constexpr auto const kNoStates = no_states{};
+
 struct data {
   data(std::filesystem::path);
   data(std::filesystem::path, config const&);
+  data(std::filesystem::path, config const&, no_states);
   ~data();
 
   data(data const&) = delete;

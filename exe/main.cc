@@ -289,8 +289,7 @@ int main(int ac, char** av) {
           return_value = 2;
           break;
         }
-        auto c = config::read(data_path / "config.yml");
-        c.states_ = config::no_states();
+        auto const c = config::read(data_path / "config.yml");
         auto const ids = utl::to_vec(
             vm["trip-id"].as<std::vector<std::string>>(),
             [](auto const& trip_id) {
@@ -300,7 +299,8 @@ int main(int ac, char** av) {
               return std::string{decoded.begin(), decoded.end()};
             });
 
-        return_value = analyze_shapes(data{data_path, c}, ids) ? 0 : 1;
+        return_value =
+            analyze_shapes(data{data_path, c, kNoStates}, ids) ? 0 : 1;
       } catch (std::exception const& e) {
         std::cerr << "unable to analyse shapes: " << e.what() << "\n";
         return_value = 1;

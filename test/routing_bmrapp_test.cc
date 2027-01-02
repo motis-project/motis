@@ -22,6 +22,7 @@
 
 #if defined(NIGIRI_CUDA)
 #include "nigiri/routing/gpu/raptor.h"
+#include "nigiri/rt/rt_timetable.h"
 #endif
 
 using namespace motis;
@@ -273,6 +274,21 @@ TEST(motis, import_loads_no_rt_timetable) {
   d.load_tt("tt.bin");
   ASSERT_TRUE(d.tt_ != nullptr);
   EXPECT_TRUE(d.rt_->rtt_ == nullptr);
+}
+
+// The command line tools "generate" and "shapes" load the data like this. They
+// don't search: there is no state for the CPU and, although the config asks for
+// one, no state for the GPU. Nothing else is uploaded to the GPU either (static
+// and real-time timetable), so the tools work on machines without a GPU, too.
+TEST(motis, data_no_states) {
+  auto const d = data{kDataDir, bmrapp_config(), kNoStates};
+  EXPECT_TRUE(d.tt_ != nullptr);
+  EXPECT_FALSE(d.raptor_pools_.cpu_.has_features(0U));
+#if defined(NIGIRI_CUDA)
+  EXPECT_FALSE(d.raptor_pools_.gpu_.has_features(0U));
+  EXPECT_TRUE(d.raptor_pools_.gpu_timetables_.empty());
+  EXPECT_TRUE(d.rt_->rtt_->gpu_rtt_.ptrs_.empty());
+#endif
 }
 
 #if defined(NIGIRI_CUDA)
