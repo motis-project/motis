@@ -1,7 +1,7 @@
 [adr]
   url=git@github.com:triptix-tech/adr.git
   branch=master
-  commit=e4cabf28cb5689ff5354ba689b88ceb0791adc4c
+  commit=2ac3365a74ccb74c5ec769ffabfdac80e1cc42e7
 [boost]
   url=git@github.com:motis-project/boost.git
   branch=boost-1.93.0
