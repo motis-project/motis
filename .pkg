@@ -13,7 +13,7 @@
 [ctx]
   url=git@github.com:motis-project/ctx.git
   branch=master
-  commit=182505df4115074a3ea2d34fe7ce46887d7aa6b1
+  commit=e02f1b0244d7fb8a0d8d1bd1025f8ee1a6bc14a9
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
@@ -42,10 +42,6 @@
   url=git@github.com:triptix-tech/openapi-cpp.git
   branch=master
   commit=650e9f540d5f47724e2f87355243c2571236fe6a
-[opentelemetry-cpp]
-  url=git@github.com:motis-project/opentelemetry-cpp.git
-  branch=main
-  commit=f2240dc890f3bf68fe6fa5a80450e93aab09578e
 [osr]
   url=git@github.com:motis-project/osr.git
   branch=master
@@ -69,7 +65,7 @@
 [utl]
   url=git@github.com:motis-project/utl.git
   branch=master
-  commit=5a4b48a2ebc07088cd7874cc574648a034945ed3
+  commit=ebedb99ff77f347fa8707dcbdcf412a14558e6e9
 [glaze]
   url=git@github.com:motis-project/glaze.git
   branch=main

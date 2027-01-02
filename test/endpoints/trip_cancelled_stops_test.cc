@@ -82,7 +82,7 @@ SVC,20190501,1
 
 namespace {
 
-data import_gtfs(char const* data_dir) {
+std::unique_ptr<data> import_gtfs(char const* data_dir) {
   auto ec = std::error_code{};
   std::filesystem::remove_all(data_dir, ec);
 
@@ -91,8 +91,8 @@ data import_gtfs(char const* data_dir) {
                             .num_days_ = 2,
                             .datasets_ = {{"test", {.path_ = kGTFS}}}}};
   import(c, data_dir);
-  auto d = data{data_dir, c};
-  d.init_rtt(date::sys_days{2019_y / May / 1});
+  auto d = std::make_unique<data>(data_dir, c);
+  d->init_rtt(date::sys_days{2019_y / May / 1});
   return d;
 }
 
@@ -128,7 +128,8 @@ api::StopTime s2_stoptime(ep::stop_times const& stop_times,
 }  // namespace
 
 TEST(motis, trip_cancelled_first_and_last_stop) {
-  auto d = import_gtfs("test/data_trip_cancelled");
+  auto const ptr = import_gtfs("test/data_trip_cancelled");
+  auto& d = *ptr;
   auto const stop_times = utl::init_from<ep::stop_times>(d).value();
 
   // Without any real-time update, tripFrom/tripTo are the first/last stops of
@@ -157,7 +158,8 @@ TEST(motis, trip_cancelled_first_and_last_stop) {
 }
 
 TEST(motis, trip_all_stops_cancelled) {
-  auto d = import_gtfs("test/data_trip_all_cancelled");
+  auto const ptr = import_gtfs("test/data_trip_all_cancelled");
+  auto& d = *ptr;
   auto const stop_times = utl::init_from<ep::stop_times>(d).value();
 
   // Skip every stop of the middle trip T_MID (S0 .. S4).
@@ -184,7 +186,8 @@ TEST(motis, trip_all_stops_cancelled) {
 }
 
 TEST(motis, trip_added_cancelled_first_and_last_stop) {
-  auto d = import_gtfs("test/data_trip_added_cancelled");
+  auto const ptr = import_gtfs("test/data_trip_added_cancelled");
+  auto& d = *ptr;
   auto const stop_times = utl::init_from<ep::stop_times>(d).value();
 
   // Create an additional (not scheduled) trip "ADDED_ICE" serving S0 .. S4

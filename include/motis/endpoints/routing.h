@@ -5,8 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "boost/thread/tss.hpp"
-
 #include "osr/types.h"
 
 #include "nigiri/routing/clasz_mask.h"
@@ -28,9 +26,6 @@ namespace motis::ep {
 
 constexpr auto const kInfinityDuration =
     nigiri::duration_t{std::numeric_limits<nigiri::duration_t::rep>::max()};
-
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-extern boost::thread_specific_ptr<osr::bitvec<osr::node_idx_t>> blocked;
 
 nigiri::interval<nigiri::unixtime_t> shrink(
     bool keep_late,
@@ -143,9 +138,7 @@ struct routing {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
-#if defined(NIGIRI_CUDA)
-  gpu_search_pool* gpu_pool_{nullptr};
-#endif
+  raptor_pools const& raptor_pools_;
 };
 
 struct routing_post {
@@ -170,9 +163,7 @@ struct routing_post {
   odm::bounds const* odm_bounds_;
   odm::ride_sharing_bounds const* ride_sharing_bounds_;
   metrics_registry* metrics_;
-#if defined(NIGIRI_CUDA)
-  gpu_search_pool* gpu_pool_{nullptr};
-#endif
+  raptor_pools const& raptor_pools_;
 };
 
 }  // namespace motis::ep

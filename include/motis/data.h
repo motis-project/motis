@@ -1,8 +1,6 @@
 #pragma once
 
-#include <condition_variable>
 #include <memory>
-#include <mutex>
 #include <vector>
 
 #include "cista/memory_holder.h"
@@ -21,6 +19,8 @@
 #include "motis/fwd.h"
 #include "motis/gbfs/data.h"
 #include "motis/match_platforms.h"
+#include "motis/raptor_features.h"
+#include "motis/resource_pool.h"
 #include "motis/rt/auser.h"
 #include "motis/types.h"
 
@@ -30,36 +30,6 @@ struct elevators;
 
 template <typename T>
 using ptr = std::unique_ptr<T>;
-
-#if defined(NIGIRI_CUDA)
-struct gpu_search_pool {
-  struct lease {
-    lease(gpu_search_pool&, nigiri::routing::gpu::gpu_raptor_state&);
-    ~lease();
-    lease(lease const&) = delete;
-    lease& operator=(lease const&) = delete;
-    gpu_search_pool& pool_;
-    nigiri::routing::gpu::gpu_raptor_state& state_;
-  };
-
-  gpu_search_pool(nigiri::timetable const&,
-                  std::vector<config::server::gpu> const&,
-                  config::limits const&);
-  ~gpu_search_pool();
-
-  //  mc: waits for a free slot with a device McRAPTOR state.
-  // !mc: prefers bi-criteria state but falls back to McRAPTOR state.
-  lease acquire(bool mc = false);
-
-  bool has_mc() const;
-
-  std::mutex mutex_;
-  std::condition_variable cv_;
-  std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_timetable>> gtts_;
-  std::vector<std::unique_ptr<nigiri::routing::gpu::gpu_raptor_state>> states_;
-  std::vector<nigiri::routing::gpu::gpu_raptor_state*> free_;
-};
-#endif
 
 struct rt {
   rt();
@@ -78,9 +48,6 @@ struct data {
   data(data const&) = delete;
   data& operator=(data const&) = delete;
 
-  data(data&&);
-  data& operator=(data&&);
-
   friend std::ostream& operator<<(std::ostream&, data const&);
 
   void load_osr();
@@ -93,6 +60,9 @@ struct data {
   void load_way_matches();
   void load_reverse_geocoder();
   void load_tiles();
+#if defined(NIGIRI_CUDA)
+  void load_gpu_states();
+#endif
   void load_auser_updater(std::string_view, config::timetable::dataset const&);
 
   void init_initial(std::string_view motis_version);
@@ -105,12 +75,8 @@ struct data {
                     pl_, l_, elevations_, tt_, tags_, elevator_nodes_,
                     elevator_id_to_nodes_, shapes_, railviz_static_, matches_,
                     way_matches_, rt_, gbfs_, odm_bounds_, ride_sharing_bounds_,
-                    flex_areas_, metrics_, auser_
-#if defined(NIGIRI_CUDA)
-                    ,
-                    gpu_pool_
-#endif
-    );
+                    flex_areas_, metrics_, auser_, guess_contexts_,
+                    raptor_pools_);
   }
 
   std::filesystem::path path_;
@@ -143,9 +109,8 @@ struct data {
   ptr<flex::flex_areas> flex_areas_;
   ptr<metrics_registry> metrics_;
   ptr<std::map<std::string, auser>> auser_;
-#if defined(NIGIRI_CUDA)
-  ptr<gpu_search_pool> gpu_pool_;
-#endif
+  resource_pool<adr::guess_context> guess_contexts_;
+  raptor_pools raptor_pools_;
 };
 
 }  // namespace motis

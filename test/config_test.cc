@@ -226,11 +226,13 @@ gbfs:
 
 TEST(motis, config_gpu_limits) {
   auto const c = config::read(R"(
-server:
+timetable:
+  datasets: {nl: {path: nl.zip}}
+states:
   gpus:
-    - states: 4
-    - states: 1
-      mc_states: 1
+    - raptor: 4
+    - raptor: 1
+      raptor_mc: 1
 limits:
   gpu_mc_bag_pool_blocks: 3
   gpu_mc_breadcrumbs: 4
@@ -238,8 +240,9 @@ limits:
   gpu_rt_transports: 1000
   gpu_timeout_ms: 500
 )"s);
-  EXPECT_EQ((std::vector<config::server::gpu>{
-                {.states_ = 4U}, {.states_ = 1U, .mc_states_ = 1U}}),
+  EXPECT_EQ((std::vector<config::raptor_states>{
+                {.total_ = 4U, .mc_ = 4U, .via_ = 0U},
+                {.total_ = 1U, .mc_ = 1U, .via_ = 0U}}),
             c.get_gpus());
   EXPECT_EQ((config::limits{.gpu_mc_bag_pool_blocks_ = 3U,
                             .gpu_mc_breadcrumbs_ = 4U,
@@ -356,4 +359,89 @@ unknown_option: 1
 timetable:
   num_days: abc
 )"s));
+}
+
+// Number of states per feature, default (not set): one per thread. Rejected: no
+// state at all and states for a feature that is not enabled.
+TEST(motis, config_states) {
+  auto const get = [](std::string const& features, std::string const& states) {
+    return config::read("osm: europe-latest.osm.pbf\n" + features +
+                        "states:\n" + states)
+        .get_states();
+  };
+
+  EXPECT_EQ(config::states{}, config::read("geocoding: true\n"s).get_states());
+
+  EXPECT_EQ(6U, get("geocoding: true\n", "  geocoding: 6\n").geocoding_);
+  EXPECT_ANY_THROW(get("geocoding: true\n", "  geocoding: 0\n"));
+  EXPECT_ANY_THROW(get("geocoding: false\n", "  geocoding: 6\n"));
+  EXPECT_ANY_THROW(get("reverse_geocoding: true\n", "  geocoding: 6\n"));
+
+  // No timetable: no raptor states
+  EXPECT_ANY_THROW(get("", "  raptor: 6\n"));
+  EXPECT_ANY_THROW(get("", "  raptor_mc: 1\n"));
+  EXPECT_ANY_THROW(get("", "  raptor_via: 1\n"));
+  EXPECT_ANY_THROW(get("", "  gpus: [{raptor: 1, raptor_mc: 1}]\n"));
+}
+
+// Number of raptor states and how many of them can run multi-criteria / via
+// queries. Defaults: one state per thread, all of them can run everything.
+// Explicit values win. More multi-criteria or via states than states in total
+// (or none at all) are rejected.
+TEST(motis, config_raptor_states) {
+  auto const get = [](unsigned const n_threads, std::string const& states) {
+    return config::read("server:\n  n_threads: " + std::to_string(n_threads) +
+                        "\ntimetable:\n  datasets: {nl: {path: nl.zip}}\n" +
+                        states)
+        .get_raptor_states();
+  };
+
+  EXPECT_EQ((config::raptor_states{.total_ = 24U, .mc_ = 24U, .via_ = 24U}),
+            get(24U, ""));
+  EXPECT_EQ((config::raptor_states{.total_ = 6U, .mc_ = 6U, .via_ = 6U}),
+            get(8U, "states: {raptor: 6}\n"));
+  EXPECT_EQ((config::raptor_states{.total_ = 18U, .mc_ = 4U, .via_ = 2U}),
+            get(24U, "states: {raptor: 18, raptor_mc: 4, raptor_via: 2}\n"));
+
+  EXPECT_ANY_THROW(get(8U, "states: {raptor: 0}\n"));
+  EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_mc: 3}\n"));
+  EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_mc: 0}\n"));
+  EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_via: 3}\n"));
+  EXPECT_ANY_THROW(get(8U, "states: {raptor: 2, raptor_via: 0}\n"));
+}
+
+// Number of raptor states per GPU and how many of them can run multi-criteria
+// queries. Defaults: one GPU with four states, all of them multi-criteria.
+// None of them can run via queries. Bi-criteria states only (raptor_mc: 0) are
+// fine: multi-criteria queries run on the CPU then.
+TEST(motis, config_gpu_raptor_states) {
+  auto const get = [](std::string const& gpus) {
+    return config::read("timetable:\n  datasets: {nl: {path: nl.zip}}\n" + gpus)
+        .get_gpus();
+  };
+  using gpus = std::vector<config::raptor_states>;
+
+  EXPECT_EQ((gpus{{.total_ = 4U, .mc_ = 4U, .via_ = 0U}}), get(""));
+  EXPECT_EQ((gpus{{.total_ = 2U, .mc_ = 2U, .via_ = 0U},
+                  {.total_ = 8U, .mc_ = 1U, .via_ = 0U},
+                  {.total_ = 4U, .mc_ = 0U, .via_ = 0U}}),
+            get("states: {gpus: [{raptor: 2}, {raptor: 8, raptor_mc: 1}, "
+                "{raptor_mc: 0}]}\n"));
+
+  EXPECT_ANY_THROW(get("states: {gpus: []}\n"));
+  EXPECT_ANY_THROW(get("states: {gpus: [{raptor: 0}]}\n"));
+  EXPECT_ANY_THROW(get("states: {gpus: [{raptor: 2, raptor_mc: 3}]}\n"));
+}
+
+// Import and the command line tools do not search: no raptor states and no GPU,
+// no matter how many threads there are. Without a GPU in the config, real-time
+// data is not uploaded to one either, so they also work on machines without
+// GPU.
+TEST(motis, config_no_states) {
+  auto const c = config{.server_ = config::server{.n_threads_ = 24U},
+                        .states_ = config::no_states()};
+  EXPECT_EQ((config::raptor_states{.total_ = 0U, .mc_ = 0U, .via_ = 0U}),
+            c.get_raptor_states());
+  EXPECT_EQ(0U, c.get_states().geocoding_);
+  EXPECT_TRUE(c.get_gpus().empty());
 }

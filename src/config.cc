@@ -1,5 +1,6 @@
 #include "motis/config.h"
 
+#include <algorithm>
 #include <iostream>
 
 #include "boost/url.hpp"
@@ -8,6 +9,7 @@
 
 #include "utl/erase.h"
 #include "utl/read_file.h"
+#include "utl/to_vec.h"
 #include "utl/verify.h"
 #include "utl/visit.h"
 
@@ -182,12 +184,24 @@ void config::verify() const {
               "reverse_geocode_max_results must be >= 1");
   utl::verify(!gbfs_ || gbfs_->cache_size_ >= 1U,
               "gbfs.cache_size must be >= 1");
+  auto const states = get_states();
+  utl::verify(!states.geocoding_ || (geocoding_ && *states.geocoding_ >= 1U),
+              "states.geocoding must be >= 1 and requires feature GEOCODING");
+  utl::verify(!(states.raptor_ || states.raptor_mc_ || states.raptor_via_ ||
+                states.gpus_) ||
+                  timetable_,
+              "states.raptor, raptor_mc, raptor_via and gpus require feature "
+              "TIMETABLE");
+  auto const raptor = get_raptor_states();
+  utl::verify(std::min(raptor.mc_, raptor.via_) >= 1U &&
+                  std::max(raptor.mc_, raptor.via_) <= raptor.total_,
+              "states.raptor must be >= 1, raptor_mc and raptor_via between 1 "
+              "and raptor");
   auto const gpus = get_gpus();
-  utl::verify(!gpus.empty(), "server.gpus must not be empty");
+  utl::verify(!gpus.empty(), "states.gpus must not be empty");
   for (auto const& g : gpus) {
-    utl::verify(g.states_ >= 1U, "server.gpus: states must be >= 1");
-    utl::verify(g.mc_states_ <= g.states_,
-                "server.gpus: mc_states must be <= states");
+    utl::verify(g.total_ >= 1U && g.mc_ <= g.total_,
+                "states.gpus: raptor must be >= 1 and raptor_mc <= raptor");
   }
 
   if (timetable_) {
@@ -313,8 +327,22 @@ bool config::has_rt_feeds() const {
   });
 }
 
-std::vector<config::server::gpu> config::get_gpus() const {
-  return server_.value_or(server{}).gpus_;
+std::vector<config::raptor_states> config::get_gpus() const {
+  return utl::to_vec(get_states().gpus_.value_or(std::vector{states::gpu{}}),
+                     [](states::gpu const& g) {
+                       return raptor_states{
+                           .total_ = g.raptor_,
+                           .mc_ = g.raptor_mc_.value_or(g.raptor_),
+                           .via_ = 0U};
+                     });
+}
+
+config::raptor_states config::get_raptor_states() const {
+  auto const s = get_states();
+  auto const total = s.raptor_.value_or(n_threads());
+  return {.total_ = total,
+          .mc_ = s.raptor_mc_.value_or(total),
+          .via_ = s.raptor_via_.value_or(total)};
 }
 
 config::timetable const& config::get_timetable() const {

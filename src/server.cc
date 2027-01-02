@@ -22,6 +22,7 @@
 #include "motis/ctx_exec.h"
 #include "motis/data.h"
 #include "motis/motis_instance.h"
+#include "motis/update_rtt_td_footpaths.h"
 
 namespace fs = std::filesystem;
 
@@ -76,7 +77,11 @@ int server(data d, config const& c, std::string_view const motis_version) {
   }
   s.run();
   m.run(d, c);
-  scheduler.runner_.run(c.n_threads());
+  scheduler.runner_.run(c.n_threads(), false, [&]() {
+    if (c.has_elevators()) {
+      get_blocked_thread_local(*d.w_);
+    }
+  });
   m.join();
 
   return 0;

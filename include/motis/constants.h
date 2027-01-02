@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 namespace motis {
 
 // Current /plan API version for query generation.
@@ -22,5 +24,8 @@ constexpr auto const kTransferTimeMultiplier = 1.5F;
 // footpaths of public transport locations around this distance
 // are updated on elevator status changes [meters]
 constexpr auto const kElevatorUpdateRadius = 1000.;
+
+constexpr auto const kGpuRtReserve = std::size_t{1U} << 30U;
+constexpr auto const kGpuQueryReserve = std::size_t{100U} << 20U;
 
 }  // namespace motis

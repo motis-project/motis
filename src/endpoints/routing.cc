@@ -12,8 +12,6 @@
 #include <utility>
 #include <variant>
 
-#include "boost/thread/tss.hpp"
-
 #include "ctx/cancel.h"
 
 #include "net/bad_request_exception.h"
@@ -79,6 +77,7 @@
 #include "motis/osr/street_routing.h"
 #include "motis/parse_location.h"
 #include "motis/place.h"
+#include "motis/raptor_features.h"
 #include "motis/server.h"
 #include "motis/tag_lookup.h"
 #include "motis/td_offsets.h"
@@ -92,9 +91,6 @@ namespace nr = n::routing;
 using namespace std::chrono_literals;
 
 namespace motis::ep {
-
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-boost::thread_specific_ptr<osr::bitvec<osr::node_idx_t>> blocked;
 
 std::vector<nr::offset> station_start(n::location_idx_t const l) {
   return {{l, n::duration_t{0U}, 0U}};
@@ -198,14 +194,11 @@ nr::td_offsets_t get_td_offsets(
       continue;  // handled by get_offsets
     }
 
-    if (blocked.get() == nullptr) {
-      blocked.reset(new osr::bitvec<osr::node_idx_t>{r.w_->n_nodes()});
-    }
-
     utl::equal_ranges_linear(
         get_td_footpaths(*r.w_, *r.l_, *r.pl_, *r.tt_, rtt, *e, *r.matches_,
                          n::location_idx_t::invalid(), pos, dir, profile, max,
-                         max_matching_distance, osr_params, *blocked),
+                         max_matching_distance, osr_params,
+                         get_blocked_thread_local(*r.w_)),
         [](n::td_footpath const& a, n::td_footpath const& b) {
           return a.target_ == b.target_;
         },
@@ -642,9 +635,6 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
   if (!w_ || !l_) {
     return {};
   }
-  if (blocked.get() == nullptr) {
-    blocked.reset(new osr::bitvec<osr::node_idx_t>{w_->n_nodes()});
-  }
 
   auto fastest_direct = kInfinityDuration;
   auto cache = street_routing_cache_t{};
@@ -669,7 +659,7 @@ std::pair<std::vector<api::Itinerary>, n::duration_t> routing::route_direct(
         *w_, *l_, e, elevations_, lang, from, to, out,
         arrive_by ? std::nullopt : std::optional{time},
         arrive_by ? std::optional{time} : std::nullopt, max_matching_distance,
-        osr_params, cache, *blocked, api_version, detailed_legs, max);
+        osr_params, cache, api_version, detailed_legs, max);
     if (itinerary.legs_.empty() ||
         (out.get_mode() == api::ModeEnum::FLEX &&
          utl::none_of(itinerary.legs_, [](api::Leg const& l) {
@@ -896,10 +886,6 @@ api::plan_response routing::route(api::plan_params const& query,
   auto otm_searches = one_to_many_searches{};
   auto* const otm_start = &otm_searches[n::special_station::kStart];
   auto* const otm_dest = &otm_searches[n::special_station::kEnd];
-  if (blocked.get() == nullptr && is_osr_loaded()) {
-    blocked.reset(new osr::bitvec<osr::node_idx_t>{w_->n_nodes()});
-  }
-
   auto const deduplicate = [](auto m) {
     utl::erase_duplicates(m);
     return m;
@@ -1213,67 +1199,71 @@ api::plan_response routing::route(api::plan_params const& query,
       });
     };
 
+    [[maybe_unused]] auto use_gpu = true;
     auto gpu_used = false;
     auto gpu_journeys = std::optional<std::vector<nr::journey>>{};
     auto const run = [&]() {
       gpu_used = false;
+      auto const needed_features =
+          get_needed_raptor_features(q) | (is_mc ? kRaptorMc : 0U);
 #if defined(NIGIRI_CUDA)
-      if (gpu_pool_ != nullptr && (!is_mc || gpu_pool_->has_mc()) &&
+      if (use_gpu && raptor_pools_.gpu_.has_features(needed_features) &&
           nr::gpu::is_gpu_supported(q, rtt,
-                                    gpu_pool_->gtts_.front()->limits_) &&
+                                    get_gpu_limits(config_.get_limits())) &&
           (rtt == nullptr || !rtt->gpu_rtt_.ptrs_.empty())) {
-        auto const lease = gpu_pool_->acquire(is_mc);
+        auto const state = raptor_pools_.gpu_.acquire(needed_features);
         auto const timeout = ctx::timeout{
             std::chrono::milliseconds{config_.get_limits().gpu_timeout_ms_}};
         gpu_used = true;
-        r = search(lease.state_);
+        r = search(**state);
         if (use_gpu_cpu_comparison_) {
           gpu_journeys = std::move(search_state.results_.els_);
         }
       }
 #endif
       if (!gpu_used || gpu_journeys.has_value()) {
-        auto raptor_state = nr::raptor_state{};
-        r = search(raptor_state);
+        auto const state = raptor_pools_.cpu_.acquire(needed_features);
+        r = search(*state);
       }
     };
 
-    try {
+    auto const try_run = [&]() {
       try {
         run();
+        return true;
       } catch (std::exception const& e) {
         ctx::throw_if_cancelled();  // the request, not just the GPU timeout
-        if (!is_mc || (gpu_used && use_gpu_cpu_comparison_)) {
+
+        if (is_mc && !(gpu_used && use_gpu_cpu_comparison_)) {
+          std::cout << "MC SEARCH EXCEPTION: " << e.what() << "\n";
+          metrics_->routing_fallbacks_.Increment();
+          is_mc = false;
+          return false;
+        }
+
+        if (dynamic_cast<ctx::cancelled_exception const*>(&e) != nullptr) {
           throw;
         }
 
-        std::cout << "MC SEARCH EXCEPTION: " << e.what() << "\n";
+        std::cout << "SEARCH EXCEPTION: " << e.what() << "\n";
+
+        // This has already been the fallback -> no retry.
+        if (!pongable && !gpu_used) {
+          throw;
+        }
+
+        // Make it a hard error for use_gpu_cpu_comparison (test mode)
+        utl::verify(!gpu_used || !use_gpu_cpu_comparison_, "GPU search failed");
+
         metrics_->routing_fallbacks_.Increment();
-        is_mc = false;
-        run();
+
+        // Try to recover from PONG/BMRAP/GPU failures with RRAPTOR.
+        pongable = false;
+        use_gpu = false;
+        return false;
       }
-    } catch (ctx::cancelled_exception const&) {
-      throw;
-    } catch (std::exception const& e) {
-      std::cout << "SEARCH EXCEPTION: " << e.what() << "\n";
-
-      // This has already been the fallback -> no retry.
-      if (!is_mc && !pongable && !gpu_used) {
-        throw;
-      }
-
-      // Make it a hard error for use_gpu_cpu_comparison (test mode)
-      utl::verify(!gpu_used || !use_gpu_cpu_comparison_, "GPU search failed");
-
-      metrics_->routing_fallbacks_.Increment();
-
-      // Try to recover from PONG/BMRAP/GPU failures with RRAPTOR.
-      is_mc = false;
-      pongable = false;
-      gpu_used = false;
-
-      auto raptor_state = nr::raptor_state{};
-      r = search(raptor_state);
+    };
+    while (!try_run()) {
     }
     auto const sorted_criteria = [](std::vector<nr::journey> const& journeys) {
       auto c = utl::to_vec(journeys,
@@ -1339,7 +1329,6 @@ api::plan_response routing::route(api::plan_params const& query,
           auto itinerary = journey_to_response(
               w_, l_, pl_, *tt_, *tags_, fa_, e, annotation_rtt, matches_,
               elevations_, shapes_, gbfs_rd, ae_, tz_, j, start, dest, cache,
-              blocked.get(),
               query.requireCarTransport_ && use_routed_transfers(query),
               osr_params, query.pedestrianProfile_, query.elevationCosts_,
               query.joinInterlinedLegs_, detailed_transfers,
@@ -1413,12 +1402,8 @@ api::plan_response routing_post::operator()(
                          .tz_ = tz_,
                          .odm_bounds_ = odm_bounds_,
                          .ride_sharing_bounds_ = ride_sharing_bounds_,
-                         .metrics_ = metrics_
-#if defined(NIGIRI_CUDA)
-                         ,
-                         .gpu_pool_ = gpu_pool_
-#endif
-  };
+                         .metrics_ = metrics_,
+                         .raptor_pools_ = raptor_pools_};
   // Routing params come from the query string; the body carries the offsets.
   return r.route(api::plan_params{url.params()}, get_api_version(url), &body);
 }

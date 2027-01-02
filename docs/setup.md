@@ -49,11 +49,6 @@ server:
   n_threads: 24                     # default (if not set): number of hardware threads
   data_attribution_link: https://creativecommons.org/licenses/by/4.0/ # link to data sources or license exposed in HTTP headers and UI
   when_unhealthy_return_error: false # return HTTP 503 from all endpoints except /api/v1/health and /metrics until rt/gbfs feed(s) have completed their first update since startup
-  gpus:                             # CUDA builds only: one entry per GPU, in CUDA device order
-    - states: 2                     # total searches running in parallel on this GPU (default = 2)
-      mc_states: 2                  # how many of them can run multi-criteria queries (default = 2, at most `states`), each needs additional GPU memory
-    - states: 2
-      mc_states: 2
 osm: netherlands-latest.osm.pbf     # required by tiles, street routing, geocoding and reverse-geocoding
 tiles:                              # tiles won't be available if this key is missing
   profile: tiles-profiles/full.lua  # currently `background.lua` (less details) and `full.lua` (more details) are available
@@ -141,6 +136,16 @@ limits:
   stoptimes_max_results: 1024     # maximum number of stoptimes results that can be requested
   street_routing_max_direct_seconds: 21600 # limit for maxDirectTime API param, high values can lead to long-running, RAM-hungry queries 
   street_routing_max_prepost_transit_seconds: 3600 # limit for maxPre/PostTransitTime API params, see above
+states:                           # how many requests can run in parallel per feature, allocated at startup, can only be set for enabled features; further requests wait for a free state in the order of their arrival
+  geocoding: 24                   # default = n_threads
+  raptor: 24                      # public transport routing (default = n_threads), use less than n_threads to keep threads free for other requests
+  raptor_mc: 24                   # how many of them can run multi-criteria queries (default = raptor), less = reduced memory usage
+  raptor_via: 24                  # how many of them can run queries with via stops (default = raptor), less = reduced memory usage
+  gpus:                           # CUDA builds only: one entry per GPU, in CUDA device order
+    - raptor: 4                   # maximum number of searches running in parallel on this GPU (default = 4); fewer if the GPU memory is too small (1 GB + 100 MB per search stay free for real-time data and queries), see the log at startup; if not even one fits, this GPU is not used
+      raptor_mc: 4                # how many of them can run multi-criteria queries (default = raptor), each needs additional GPU memory
+    - raptor: 4
+      raptor_mc: 4
 logging:
   log_level: debug                # log-level (default = debug; Supported log-levels: error, info, debug)
 osr_footpath: true                # compute footpaths by street routing (for `useRoutedTransfers`; without it, they replace the beeline walks), `transfers.txt` stays authoritative

@@ -1104,7 +1104,6 @@ S,20190501,1
   ioc.run();
   auto const routing = utl::init_from<ep::routing>(d).value();
   auto gbfs_rd = gbfs::gbfs_routing_data{d.w_.get(), d.l_.get(), d.gbfs_};
-  auto blocked_mem = osr::bitvec<osr::node_idx_t>{d.w_->n_nodes()};
 
   for (auto const dir : {osr::direction::kForward, osr::direction::kBackward}) {
     SCOPED_TRACE(osr::to_str(dir));
@@ -1148,7 +1147,7 @@ S,20190501,1
       return street_routing(*d.w_, *d.l_, nullptr, nullptr, {},
                             to_place(from, "", {}), to_place(to, "", {}), out,
                             start, start + offset->duration(), 250.0, {}, cache,
-                            blocked_mem, 6U, true, 1s, p);
+                            6U, true, 1s, p);
     };
 
     auto const restored = reconstruct(precomputed);

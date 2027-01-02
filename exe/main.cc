@@ -289,7 +289,8 @@ int main(int ac, char** av) {
           return_value = 2;
           break;
         }
-        auto const c = config::read(data_path / "config.yml");
+        auto c = config::read(data_path / "config.yml");
+        c.states_ = config::no_states();
         auto const ids = utl::to_vec(
             vm["trip-id"].as<std::vector<std::string>>(),
             [](auto const& trip_id) {

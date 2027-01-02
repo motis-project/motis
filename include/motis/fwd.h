@@ -4,6 +4,7 @@
 
 namespace adr {
 struct formatter;
+struct guess_context;
 struct reverse;
 struct area_database;
 struct typeahead;
@@ -35,8 +36,11 @@ struct run_stop;
 namespace routing {
 struct td_offset;
 struct offset;
+struct query;
+struct raptor_state;
 
 namespace gpu {
+struct gpu_limits;
 struct gpu_timetable;
 struct gpu_raptor_state;
 }  // namespace gpu
@@ -59,6 +63,10 @@ struct http_cache;
 struct way_matches_storage;
 struct data;
 struct adr_ext;
+struct raptor_pools;
+
+template <typename T>
+struct resource_pool;
 
 namespace odm {
 struct bounds;

@@ -20,6 +20,8 @@ namespace motis {
 using nodes_t = std::vector<osr::node_idx_t>;
 using states_t = std::vector<bool>;
 
+osr::bitvec<osr::node_idx_t>& get_blocked_thread_local(osr::ways const&);
+
 osr::bitvec<osr::node_idx_t>& set_blocked(nodes_t const&,
                                           states_t const&,
                                           osr::bitvec<osr::node_idx_t>&);

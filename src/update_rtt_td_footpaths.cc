@@ -9,6 +9,8 @@
 #include "utl/raii.h"
 #include "utl/to_vec.h"
 
+#include "ctx/thread_local.h"
+
 #include "osr/routing/parameters.h"
 #include "osr/routing/route.h"
 
@@ -51,6 +53,14 @@ node_states_t get_node_states(osr::lookup const& l,
   return {std::move(e_nodes), std::move(e_state_changes)};
 }
 
+CTX_NOINLINE osr::bitvec<osr::node_idx_t>& get_blocked_thread_local(
+    osr::ways const& w) {
+  thread_local auto blocked = osr::bitvec<osr::node_idx_t>{};
+  blocked.resize(w.n_nodes());
+  assert(blocked.none());
+  return blocked;
+}
+
 osr::bitvec<osr::node_idx_t>& set_blocked(
     nodes_t const& e_nodes,
     states_t const& states,
@@ -75,7 +85,7 @@ std::optional<std::pair<nodes_t, states_t>> get_states_at(
     geo::latlng const& pos) {
   auto const [e_nodes, e_state_changes] = get_node_states(l, e, pos);
   if (e_nodes.empty()) {
-    return std::pair{nodes_t{}, states_t{}};
+    return std::nullopt;
   }
   // The last state change at or before `t`.
   auto const it = std::upper_bound(

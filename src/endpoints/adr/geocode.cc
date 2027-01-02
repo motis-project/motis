@@ -1,7 +1,5 @@
 #include "motis/endpoints/adr/geocode.h"
 
-#include "boost/thread/tss.hpp"
-
 #include "fmt/format.h"
 
 #include "utl/for_each_bit_set.h"
@@ -12,12 +10,14 @@
 #include "nigiri/timetable.h"
 
 #include "adr/adr.h"
+#include "adr/guess_context.h"
 #include "adr/typeahead.h"
 
 #include "motis/config.h"
 #include "motis/endpoints/adr/filter_conv.h"
 #include "motis/endpoints/adr/suggestions_to_response.h"
 #include "motis/parse_location.h"
+#include "motis/resource_pool.h"
 #include "motis/timetable/modes_to_clasz_mask.h"
 
 namespace n = nigiri;
@@ -26,15 +26,6 @@ namespace a = adr;
 namespace motis::ep {
 
 constexpr auto const kDefaultSuggestions = 10U;
-
-a::guess_context& get_guess_context(a::typeahead const& t) {
-  auto static ctx = boost::thread_specific_ptr<a::guess_context>{};
-  if (ctx.get() == nullptr) {
-    ctx.reset(new a::guess_context{});
-  }
-  ctx->resize(t);
-  return *ctx;
-}
 
 api::geocode_response geocode::operator()(
     boost::urls::url_view const& url) const {
@@ -50,7 +41,8 @@ api::geocode_response geocode::operator()(
         return to_clasz_mask(modes);
       });
 
-  auto& ctx = get_guess_context(t_);
+  auto const guess_context = guess_contexts_.acquire();
+  auto& ctx = *guess_context;
 
   auto lang_indices = basic_string<a::language_idx_t>{{a::kDefaultLang}};
   if (params.language_.has_value()) {

@@ -339,7 +339,8 @@ int generate(int ac, char** av) {
     return 0;
   }
 
-  auto const c = config::read(data_path / "config.yml");
+  auto c = config::read(data_path / "config.yml");
+  c.states_ = config::no_states();
   utl::verify(c.timetable_.has_value(), "timetable required");
   utl::verify(!modes || c.use_street_routing(),
               "intermodal requires street routing");
