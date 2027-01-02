@@ -13,7 +13,7 @@
 #include <variant>
 #include <vector>
 
-#include "boost/json.hpp"
+#include "glaze/json/value.hpp"
 
 #include "boost/asio/co_spawn.hpp"
 #include "boost/asio/detached.hpp"
@@ -40,7 +40,7 @@
 #include "./http_test_server.h"
 
 namespace fs = std::filesystem;
-namespace json = boost::json;
+namespace json = glz::json;
 using namespace motis;
 using namespace motis::gbfs;
 using namespace std::string_view_literals;

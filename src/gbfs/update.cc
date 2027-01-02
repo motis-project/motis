@@ -20,7 +20,7 @@
 #include "boost/asio/experimental/parallel_group.hpp"
 #include "boost/stacktrace.hpp"
 
-#include "boost/json.hpp"
+#include "glaze/json/value.hpp"
 
 #include "boost/url/encode.hpp"
 #include "boost/url/rfc/unreserved_chars.hpp"
@@ -64,7 +64,7 @@ namespace n = nigiri;
 using asio::awaitable;
 using namespace asio::experimental::awaitable_operators;
 
-namespace json = boost::json;
+namespace json = glz::json;
 
 namespace motis::gbfs {
 
@@ -1213,7 +1213,7 @@ struct gbfs_update {
       headers_t const& headers,
       std::optional<std::filesystem::path> const& dir,
       std::shared_ptr<oauth_state>&& oauth,
-      boost::json::object const& root,
+      glz::json::object const& root,
       bool const is_stale,
       std::map<std::string, unsigned> const& default_ttl = {},
       std::map<std::string, unsigned> const& overwrite_ttl = {}) {
@@ -1266,7 +1266,7 @@ struct gbfs_update {
   }
 
   void process_aggregated_feed(aggregated_feed& af,
-                               boost::json::object const& root) {
+                               glz::json::object const& root) {
     auto feeds = std::vector<provider_feed>{};
     auto skipped_entries = 0U;
     auto const resolve_dir = [&](std::string const& url,

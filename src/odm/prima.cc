@@ -5,7 +5,8 @@
 #include <variant>
 
 #include "boost/asio/io_context.hpp"
-#include "boost/json.hpp"
+
+#include "glaze/json/value.hpp"
 
 #include "utl/erase_duplicates.h"
 #include "utl/erase_if.h"
@@ -26,7 +27,7 @@
 
 namespace n = nigiri;
 namespace nr = nigiri::routing;
-namespace json = boost::json;
+namespace json = glz::json;
 
 namespace motis::odm {
 

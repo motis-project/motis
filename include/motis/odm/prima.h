@@ -45,8 +45,8 @@ struct capacities {
   std::int64_t luggage_;
 };
 
-void tag_invoke(boost::json::value_from_tag const&,
-                boost::json::value&,
+void tag_invoke(glz::json::value_from_tag const&,
+                glz::json::value&,
                 capacities const&);
 
 struct prima {
@@ -132,7 +132,7 @@ struct prima {
   std::vector<nigiri::location_idx_t> whitelist_first_mile_locations_;
   std::vector<nigiri::location_idx_t> whitelist_last_mile_locations_;
 
-  boost::json::object whitelist_response_;
+  glz::json::object whitelist_response_;
 };
 
 void extract_taxis(std::vector<nigiri::routing::journey> const&,
@@ -155,7 +155,7 @@ std::int64_t to_millis(nigiri::unixtime_t);
 
 nigiri::unixtime_t to_unix(std::int64_t);
 
-std::size_t n_rides_in_response(boost::json::array const&);
+std::size_t n_rides_in_response(glz::json::array const&);
 
 std::string make_whitelist_request(
     osr::location const& from,

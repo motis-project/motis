@@ -1,6 +1,6 @@
 #pragma once
 
-#include "boost/json/value.hpp"
+#include "glaze/json/value.hpp"
 
 #include "motis/elevators/elevators.h"
 #include "motis/fwd.h"
@@ -8,7 +8,7 @@
 namespace motis::ep {
 
 struct osr_routing {
-  boost::json::value operator()(boost::json::value const&) const;
+  glz::json::value operator()(glz::json::value const&) const;
 
   config const& config_;
   osr::ways const& w_;

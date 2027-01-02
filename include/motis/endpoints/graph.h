@@ -1,13 +1,13 @@
 #pragma once
 
-#include "boost/json/value.hpp"
+#include "glaze/json/value.hpp"
 
 #include "motis/fwd.h"
 
 namespace motis::ep {
 
 struct graph {
-  boost::json::value operator()(boost::json::value const&) const;
+  glz::json::value operator()(glz::json::value const&) const;
 
   osr::ways const& w_;
   osr::lookup const& l_;

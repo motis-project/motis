@@ -5,7 +5,6 @@
 
 #include "boost/asio/co_spawn.hpp"
 #include "boost/asio/detached.hpp"
-#include "boost/json.hpp"
 
 #ifdef NO_DATA
 #undef NO_DATA
@@ -35,7 +34,6 @@
 
 #include "./util.h"
 
-namespace json = boost::json;
 using namespace std::string_view_literals;
 using namespace motis;
 using namespace date;

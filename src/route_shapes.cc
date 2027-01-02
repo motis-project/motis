@@ -172,14 +172,13 @@ route_shape_result route_shape(
   r.segment_bboxes_.reserve(static_cast<decltype(r.segment_bboxes_)::size_type>(
       match_points.size() - 1U));
 
-  auto debug_fn =
-      std::function<void(osr::matched_route const&,
-                         std::function<boost::json::object()>)>{nullptr};
+  auto debug_fn = std::function<void(
+      osr::matched_route const&, std::function<glz::json::object()>)>{nullptr};
 
   if (debug_enabled) {
     debug_fn = [&debug, route_idx, clasz, &tt](
                    osr::matched_route const& res,
-                   std::function<boost::json::object()> const& get_debug_json) {
+                   std::function<glz::json::object()> const& get_debug_json) {
       auto include =
           debug->all_ || (debug->all_with_beelines_ && res.n_beelined_ > 0U);
       auto tags = std::set<std::string>{};
@@ -314,10 +313,10 @@ route_shape_result route_shape(
   return r;
 }
 
-boost::json::object route_shape_debug(osr::ways const& w,
-                                      osr::lookup const& lookup,
-                                      n::timetable const& tt,
-                                      n::route_idx_t const route_idx) {
+glz::json::object route_shape_debug(osr::ways const& w,
+                                    osr::lookup const& lookup,
+                                    n::timetable const& tt,
+                                    n::route_idx_t const route_idx) {
   utl::verify(route_idx < tt.n_routes(), "invalid route index {}", route_idx);
 
   auto const clasz = tt.route_clasz_[route_idx];
@@ -332,12 +331,12 @@ boost::json::object route_shape_debug(osr::ways const& w,
         return osr::location{pos, osr::kNoLevel};
       });
 
-  auto debug_json = boost::json::object{};
+  auto debug_json = glz::json::object{};
   auto const profile_params = osr::get_parameters(*profile);
   static_cast<void>(osr::map_match(
       w, lookup, *profile, profile_params, match_points, nullptr, nullptr,
       [&](osr::matched_route const&,
-          std::function<boost::json::object()> const& get_debug_json) {
+          std::function<glz::json::object()> const& get_debug_json) {
         debug_json = get_debug_json();
       }));
 

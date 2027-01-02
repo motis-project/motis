@@ -6,7 +6,7 @@
 
 #include "osr/geojson.h"
 
-#include "boost/json.hpp"
+#include "glaze/json/value.hpp"
 
 #include "fmt/chrono.h"
 #include "fmt/format.h"
@@ -14,21 +14,21 @@
 #include "motis/data.h"
 #include "motis/elevators/elevators.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 namespace n = nigiri;
 
 namespace std {
 
-n::unixtime_t tag_invoke(boost::json::value_to_tag<n::unixtime_t>,
-                         boost::json::value const& jv) {
+n::unixtime_t tag_invoke(glz::json::value_to_tag<n::unixtime_t>,
+                         glz::json::value const& jv) {
   auto x = n::unixtime_t{};
   auto ss = std::stringstream{std::string{jv.as_string()}};
   ss >> date::parse("%FT%T", x);
   return x;
 }
 
-void tag_invoke(boost::json::value_from_tag,
-                boost::json::value& jv,
+void tag_invoke(glz::json::value_from_tag,
+                glz::json::value& jv,
                 n::unixtime_t const& v) {
   auto ss = std::stringstream{};
   ss << date::format("%FT%TZ", v);
@@ -40,8 +40,8 @@ void tag_invoke(boost::json::value_from_tag,
 namespace nigiri {
 
 template <typename T>
-n::interval<T> tag_invoke(boost::json::value_to_tag<n::interval<T>>,
-                          boost::json::value const& jv) {
+n::interval<T> tag_invoke(glz::json::value_to_tag<n::interval<T>>,
+                          glz::json::value const& jv) {
   auto x = n::interval<T>{};
   x.from_ = json::value_to<T>(jv.as_array().at(0));
   x.to_ = json::value_to<T>(jv.as_array().at(1));
@@ -49,10 +49,10 @@ n::interval<T> tag_invoke(boost::json::value_to_tag<n::interval<T>>,
 }
 
 template <typename T>
-void tag_invoke(boost::json::value_from_tag,
-                boost::json::value& jv,
+void tag_invoke(glz::json::value_from_tag,
+                glz::json::value& jv,
                 n::interval<T> const& v) {
-  auto& a = (jv = boost::json::array{}).as_array();
+  auto& a = (jv = glz::json::array{}).as_array();
   a.emplace_back(json::value_from(v.from_));
   a.emplace_back(json::value_from(v.to_));
 }
@@ -74,8 +74,8 @@ json::value elevators::operator()(json::value const& query) const {
 
   auto const& q = query.as_array();
 
-  auto const min = geo::latlng{q[1].as_double(), q[0].as_double()};
-  auto const max = geo::latlng{q[3].as_double(), q[2].as_double()};
+  auto const min = geo::latlng{q.at(1).as_double(), q.at(0).as_double()};
+  auto const max = geo::latlng{q.at(3).as_double(), q.at(2).as_double()};
 
   e->elevators_rtree_.find(geo::box{min, max}, [&](elevator_idx_t const i) {
     utl::verify<net::too_many_exception>(matches.size() < kLimit,

@@ -150,10 +150,10 @@ target_link_libraries(motislib
     osr
     adr
     ctx
-    boost-json
     motis-api
     itinerary-id-proto
     glaze::glaze
+    glaze::json_value
     web-server
     tiles
     tiles-import-library

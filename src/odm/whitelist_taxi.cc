@@ -3,7 +3,8 @@
 #include "boost/asio/co_spawn.hpp"
 #include "boost/asio/detached.hpp"
 #include "boost/asio/io_context.hpp"
-#include "boost/json.hpp"
+
+#include "glaze/json/value.hpp"
 
 #include "utl/erase_duplicates.h"
 
@@ -13,7 +14,7 @@
 
 namespace n = nigiri;
 namespace nr = nigiri::routing;
-namespace json = boost::json;
+namespace json = glz::json;
 using namespace std::chrono_literals;
 
 namespace motis::odm {

@@ -20,7 +20,7 @@
 #include "motis/server.h"
 #include "motis/tag_lookup.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 namespace n = nigiri;
 
 namespace motis::ep {

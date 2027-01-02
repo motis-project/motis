@@ -1,6 +1,6 @@
 #pragma once
 
-#include "boost/json/value.hpp"
+#include "glaze/json/value.hpp"
 
 #include "nigiri/types.h"
 
@@ -9,7 +9,7 @@
 namespace motis::ep {
 
 struct matches {
-  boost::json::value operator()(boost::json::value const&) const;
+  glz::json::value operator()(glz::json::value const&) const;
 
   config const& config_;
   tag_lookup const& tags_;

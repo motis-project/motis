@@ -340,9 +340,9 @@ std::optional<api::TicketUrls> get_ticketing_urls(
                                       : seq_num(exit_stop, n::event_type::kArr);
 
     auto const to_json_array = [](std::string elem) -> std::string {
-      auto array = boost::json::array{};
-      array.push_back(boost::json::value{elem});
-      return boost::json::serialize(array);
+      auto array = glz::json::array{};
+      array.push_back(glz::json::value{elem});
+      return glz::json::serialize(array);
     };
 
     auto trip_ticketing_identifier_bucket =

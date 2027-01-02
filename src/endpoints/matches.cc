@@ -13,7 +13,7 @@
 #include "motis/match_platforms.h"
 #include "motis/tag_lookup.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 namespace n = nigiri;
 
 namespace motis::ep {
@@ -31,8 +31,8 @@ std::string get_names(osr::platforms const& pl, osr::platform_idx_t const x) {
 json::value matches::operator()(json::value const& query) const {
   auto const& q = query.as_array();
 
-  auto const min = geo::latlng{q[1].as_double(), q[0].as_double()};
-  auto const max = geo::latlng{q[3].as_double(), q[2].as_double()};
+  auto const min = geo::latlng{q.at(1).as_double(), q.at(0).as_double()};
+  auto const max = geo::latlng{q.at(3).as_double(), q.at(2).as_double()};
 
   auto matches = json::array{};
 

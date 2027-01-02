@@ -27,7 +27,7 @@
 #include "motis/parse_location.h"
 #include "motis/place.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 namespace n = nigiri;
 
 namespace motis::ep {

@@ -14,7 +14,7 @@
 #include "motis/parse_location.h"
 #include "motis/tag_lookup.h"
 
-namespace json = boost::json;
+namespace json = glz::json;
 namespace n = nigiri;
 
 namespace motis::ep {
@@ -45,7 +45,7 @@ json::value to_geometry(n::timetable const& tt, n::flex_area_idx_t const a) {
   }
 }
 
-boost::json::value flex_locations::operator()(
+glz::json::value flex_locations::operator()(
     boost::urls::url_view const& url) const {
   auto const query = api::stops_params{url.params()};
   auto const min = parse_location(query.min_);
@@ -81,13 +81,13 @@ boost::json::value flex_locations::operator()(
                            tt_.locations_.coordinates_[l]))},
           {"properties",
            {{"name", tt_.translate(query.language_, tt_.locations_.names_[l])},
-            {"location_groups",
-             utl::transform_to<json::array>(
-                 tt_.location_location_groups_[l],
-                 [&](n::location_group_idx_t const l) -> json::string {
-                   return {tt_.translate(query.language_,
-                                         tt_.location_group_name_[l])};
-                 })}}}});
+            {"location_groups", utl::transform_to<json::array>(
+                                    tt_.location_location_groups_[l],
+                                    [&](n::location_group_idx_t const l) {
+                                      return json::value{tt_.translate(
+                                          query.language_,
+                                          tt_.location_group_name_[l])};
+                                    })}}}});
     }
     return true;
   });

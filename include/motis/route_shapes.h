@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <optional>
 
-#include "boost/json/fwd.hpp"
+#include "glaze/json/value.hpp"
 
 #include "cista/containers/pair.h"
 #include "cista/containers/vector.h"
@@ -51,10 +51,10 @@ struct shape_cache {
   std::chrono::time_point<std::chrono::steady_clock> last_sync_;
 };
 
-boost::json::object route_shape_debug(osr::ways const&,
-                                      osr::lookup const&,
-                                      nigiri::timetable const&,
-                                      nigiri::route_idx_t);
+glz::json::object route_shape_debug(osr::ways const&,
+                                    osr::lookup const&,
+                                    nigiri::timetable const&,
+                                    nigiri::route_idx_t);
 
 void route_shapes(osr::ways const&,
                   osr::lookup const&,

@@ -1,6 +1,6 @@
 #include "gtest/gtest.h"
 
-#include "boost/json.hpp"
+#include "glaze/json/value.hpp"
 
 #include "nigiri/loader/dir.h"
 #include "nigiri/loader/gtfs/load_timetable.h"
@@ -114,9 +114,9 @@ TEST(odm, prima_update) {
       {get_loc_idx("C"), n::duration_t{60min}, motis::kOdmTransportMode},
       {get_loc_idx("D"), n::duration_t{60min}, motis::kOdmTransportMode}};
 
-  EXPECT_EQ(boost::json::parse(p.make_blacklist_taxi_request(
+  EXPECT_EQ(glz::json::parse(p.make_blacklist_taxi_request(
                 tt, {n::unixtime_t{0h}, n::unixtime_t{48h}})),
-            boost::json::parse(blacklist_request));
+            glz::json::parse(blacklist_request));
 
   EXPECT_FALSE(p.consume_blacklist_taxi_response(invalid_response));
   EXPECT_TRUE(p.consume_blacklist_taxi_response(blacklist_response));
