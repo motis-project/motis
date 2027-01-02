@@ -1,6 +1,7 @@
 #pragma once
 
 #include <deque>
+#include <list>
 #include <mutex>
 
 #include "utl/helpers/algorithm.h"
@@ -107,7 +108,7 @@ private:
   }
 
   mutable std::mutex mutex_;
-  mutable std::deque<entry> entries_;
+  mutable std::list<entry> entries_;
   mutable std::deque<waiter*> waiting_;
 };
 
