@@ -3,7 +3,7 @@ set -euo pipefail
 
 MOTIS=$(realpath "$1")
 ROOT=$(realpath "$(dirname "$0")/..")
-WORK=$(dirname "$MOTIS")/pgo-training
+WORK=$(realpath "$2")
 
 cd "$WORK"
 TIME=$(cat time)
@@ -46,7 +46,7 @@ YAML
 
 rm -rf data
 "$MOTIS" import
-python3 "$ROOT/tools/pgo-training.py" discover $TIME
+python3 "$ROOT/tools/pgo-training.py" discover "$TIME"
 "$MOTIS" batch -q pgo-queries.txt -r responses.txt
-python3 "$ROOT/tools/pgo-training.py" train $TIME
-"$MOTIS" batch --rt --rt_day $DAY --gzip -q pgo-queries.txt -r /dev/null
+python3 "$ROOT/tools/pgo-training.py" train "$TIME"
+"$MOTIS" batch --rt --rt_day "$DAY" --gzip -q pgo-queries.txt -r /dev/null

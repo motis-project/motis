@@ -51,6 +51,15 @@
       }
     },
     {
+      "name": "linux-amd64-pgo",
+      "displayName": "Linux AMD64 PGO",
+      "inherits": "linux-amd64-release",
+      "binaryDir": "${sourceDir}/build/amd64-pgo",
+      "cacheVariables": {
+        "MOTIS_PGO": "USE"
+      }
+    },
+    {
       "name": "linux-arm64-release",
       "displayName": "Linux ARM64 Release",
       "generator": "Ninja",
@@ -211,6 +220,10 @@
     {
       "name": "linux-amd64-release",
       "configurePreset": "linux-amd64-release"
+    },
+    {
+      "name": "linux-amd64-pgo",
+      "configurePreset": "linux-amd64-pgo"
     },
     {
       "name": "linux-arm64-release",

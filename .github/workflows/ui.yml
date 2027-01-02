@@ -1,0 +1,57 @@
+name: UI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  release:
+    types:
+      - published
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - name: Install Dependencies
+        working-directory: ui
+        run: pnpm install
+
+      - name: Build
+        working-directory: ui
+        run: pnpm -r build
+
+      - name: Check generated OpenAPI client is up to date
+        run: |
+          git config --global --add safe.directory `pwd`
+          git status --porcelain
+          git status --porcelain | xargs -I {} -0 test -z \"{}\"
+
+      - name: Code Lint
+        working-directory: ui
+        run: pnpm run lint
+
+      - name: Svelte Check
+        working-directory: ui
+        run: pnpm run check
+
+      - name: Install Playwright browsers
+        working-directory: ui
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Integration Tests
+        working-directory: ui
+        run: pnpm exec playwright test

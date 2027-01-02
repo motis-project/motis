@@ -5,9 +5,12 @@ on:
     branches: [ master ]
   pull_request:
     branches: [ master ]
+    paths-ignore:
+      - 'ui/**'
   release:
     types:
       - published
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -30,48 +33,6 @@ jobs:
 
       - name: OpenAPI Lint
         run: openapi-generator-cli validate -i openapi.yaml
-
-  ui:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 12
-
-      - name: Install Dependencies
-        working-directory: ui
-        run: pnpm install
-
-      - name: Build
-        working-directory: ui
-        run: pnpm -r build
-
-      - name: Check generated OpenAPI client is up to date
-        run: |
-          git config --global --add safe.directory `pwd`
-          git status --porcelain
-          git status --porcelain | xargs -I {} -0 test -z \"{}\"
-
-      - name: Code Lint
-        working-directory: ui
-        run: pnpm run lint
-
-      - name: Svelte Check
-        working-directory: ui
-        run: pnpm run check
-
-      - name: Install Playwright browsers
-        working-directory: ui
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Run Integration Tests
-        working-directory: ui
-        run: pnpm exec playwright test
 
   formatting:
     runs-on: ubuntu-latest
@@ -294,7 +255,7 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - preset: linux-amd64-release
+          - preset: ${{ github.event_name == 'pull_request' && 'linux-amd64-release' || 'linux-amd64-pgo' }}
             artifact: linux-amd64
           - preset: linux-arm64-release
             artifact: linux-arm64
@@ -332,15 +293,6 @@ jobs:
           git config --global --add safe.directory `pwd`
           cmake -G Ninja -S . -B build --preset=${{ matrix.config.preset }}
 
-      # ==== PROFILE GUIDED OPTIMIZATION ====
-      - name: PGO Training
-        if: matrix.config.preset == 'linux-amd64-release'
-        run: |
-          cmake build -DMOTIS_PGO=GENERATE
-          cmake --build build --target motis
-          tools/pgo-training.sh build/motis
-          cmake build -DMOTIS_PGO=USE
-
       # ==== BUILD ====
       - name: Build
         run: |
@@ -357,7 +309,7 @@ jobs:
       - name: Test Full Dataset
         if: matrix.config.preset != 'linux-debug' && matrix.config.preset != 'linux-arm64-release'
         run: |
-          tools/pgo-training.sh build/motis
+          tools/pgo-training.sh build/motis build/pgo-training
           cd build/pgo-training
           ../motis generate -n 10
           ../motis batch -r responses1.txt
@@ -365,7 +317,7 @@ jobs:
           ../motis compare -q queries.txt -r responses1.txt responses2.txt
 
       - name: Test bin_ver compatibility with previous release
-        if: matrix.config.preset == 'linux-amd64-release' && github.event.action != 'published'
+        if: matrix.config.artifact == 'linux-amd64' && github.event.action != 'published'
         run: |
           cd build/pgo-training
           wget -N https://github.com/motis-project/motis/releases/latest/download/motis-linux-amd64.tar.bz2
