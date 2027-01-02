@@ -23,7 +23,7 @@ struct raptor_pools {
 
 std::vector<unsigned> get_raptor_features(config::raptor_states const&);
 
-unsigned get_needed_raptor_features(nigiri::routing::query const&, bool is_mc);
+unsigned get_needed_raptor_features(nigiri::routing::query const&);
 
 nigiri::routing::gpu::gpu_limits get_gpu_limits(config::limits const&);
 

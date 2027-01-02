@@ -1204,7 +1204,8 @@ api::plan_response routing::route(api::plan_params const& query,
     auto gpu_journeys = std::optional<std::vector<nr::journey>>{};
     auto const run = [&]() {
       gpu_used = false;
-      auto const needed_features = get_needed_raptor_features(q, is_mc);
+      auto const needed_features =
+          get_needed_raptor_features(q) | (is_mc ? kRaptorMc : 0U);
 #if defined(NIGIRI_CUDA)
       if (use_gpu && raptor_pools_.gpu_.has_features(needed_features) &&
           nr::gpu::is_gpu_supported(q, rtt,

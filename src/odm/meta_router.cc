@@ -191,7 +191,7 @@ std::vector<meta_router::routing_result> meta_router::search_interval(
     auto fn = [&, q = std::move(q)]() mutable {
       auto search_state = n::routing::search_state{};
       auto const raptor_state =
-          r_.raptor_pools_.cpu_.acquire(get_needed_raptor_features(q, false));
+          r_.raptor_pools_.cpu_.acquire(get_needed_raptor_features(q));
       return routing_result{raptor_search(
           *tt_, rtt_, search_state, *raptor_state, std::move(q),
           query_.arriveBy_ ? n::direction::kBackward : n::direction::kForward)};

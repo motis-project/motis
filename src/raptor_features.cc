@@ -25,9 +25,8 @@ std::vector<unsigned> get_raptor_features(config::raptor_states const& s) {
   return features;
 }
 
-unsigned get_needed_raptor_features(n::routing::query const& q,
-                                    bool const is_mc) {
-  return (is_mc ? kRaptorMc : 0U) | (q.via_stops_.empty() ? 0U : kRaptorVias);
+unsigned get_needed_raptor_features(n::routing::query const& q) {
+  return q.via_stops_.empty() ? 0U : kRaptorVias;
 }
 
 n::routing::gpu::gpu_limits get_gpu_limits(config::limits const& l) {

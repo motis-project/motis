@@ -305,6 +305,10 @@ struct config {
     std::optional<unsigned> raptor_via_{};
     std::optional<std::vector<gpu>> gpus_{};
   };
+  static states no_states() {
+    return {
+        .geocoding_ = 0U, .raptor_ = 0U, .gpus_ = std::vector<states::gpu>{}};
+  }
   states get_states() const { return states_.value_or(states{}); }
   std::optional<states> states_{};
 

@@ -77,7 +77,9 @@ std::ostream& operator<<(std::ostream& out, data const& d) {
 data::data(std::filesystem::path p)
     : path_{std::move(p)},
       config_{config::read(path_ / "config.yml")},
-      metrics_{std::make_unique<metrics_registry>()} {}
+      metrics_{std::make_unique<metrics_registry>()} {
+  config_.states_ = config::no_states();
+}
 
 data::data(std::filesystem::path p, config const& c)
     : path_{std::move(p)},

@@ -432,3 +432,16 @@ TEST(motis, config_gpu_raptor_states) {
   EXPECT_ANY_THROW(get("states: {gpus: [{raptor: 0}]}\n"));
   EXPECT_ANY_THROW(get("states: {gpus: [{raptor: 2, raptor_mc: 3}]}\n"));
 }
+
+// Import and the command line tools do not search: no raptor states and no GPU,
+// no matter how many threads there are. Without a GPU in the config, real-time
+// data is not uploaded to one either, so they also work on machines without
+// GPU.
+TEST(motis, config_no_states) {
+  auto const c = config{.server_ = config::server{.n_threads_ = 24U},
+                        .states_ = config::no_states()};
+  EXPECT_EQ((config::raptor_states{.total_ = 0U, .mc_ = 0U, .via_ = 0U}),
+            c.get_raptor_states());
+  EXPECT_EQ(0U, c.get_states().geocoding_);
+  EXPECT_TRUE(c.get_gpus().empty());
+}

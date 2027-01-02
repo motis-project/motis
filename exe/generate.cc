@@ -340,9 +340,7 @@ int generate(int ac, char** av) {
   }
 
   auto c = config::read(data_path / "config.yml");
-  c.states_ = config::states{.geocoding_ = 0U,
-                             .raptor_ = 0U,
-                             .gpus_ = std::vector<config::states::gpu>{}};
+  c.states_ = config::no_states();
   utl::verify(c.timetable_.has_value(), "timetable required");
   utl::verify(!modes || c.use_street_routing(),
               "intermodal requires street routing");
