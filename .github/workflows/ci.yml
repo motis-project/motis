@@ -5,9 +5,12 @@ on:
     branches: [ master ]
   pull_request:
     branches: [ master ]
+    paths-ignore:
+      - 'ui/**'
   release:
     types:
       - published
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -30,48 +33,6 @@ jobs:
 
       - name: OpenAPI Lint
         run: openapi-generator-cli validate -i openapi.yaml
-
-  ui:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 12
-
-      - name: Install Dependencies
-        working-directory: ui
-        run: pnpm install
-
-      - name: Build
-        working-directory: ui
-        run: pnpm -r build
-
-      - name: Check generated OpenAPI client is up to date
-        run: |
-          git config --global --add safe.directory `pwd`
-          git status --porcelain
-          git status --porcelain | xargs -I {} -0 test -z \"{}\"
-
-      - name: Code Lint
-        working-directory: ui
-        run: pnpm run lint
-
-      - name: Svelte Check
-        working-directory: ui
-        run: pnpm run check
-
-      - name: Install Playwright browsers
-        working-directory: ui
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Run Integration Tests
-        working-directory: ui
-        run: pnpm exec playwright test
 
   formatting:
     runs-on: ubuntu-latest
@@ -294,7 +255,7 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - preset: linux-amd64-release
+          - preset: ${{ case(github.event_name == 'pull_request', 'linux-amd64-release', 'linux-amd64-pgo') }}
             artifact: linux-amd64
           - preset: linux-arm64-release
             artifact: linux-arm64
@@ -311,6 +272,14 @@ jobs:
       ASAN_OPTIONS: alloc_dealloc_mismatch=0
     steps:
       - uses: actions/checkout@v7
+
+      - name: Get test data
+        if: matrix.config.preset != 'linux-debug' && matrix.config.preset != 'linux-arm64-release'
+        uses: actions/checkout@v7
+        with:
+          repository: motis-project/test-data
+          ref: bern
+          path: build/test-data
 
       - uses: pnpm/action-setup@v6
         with:
@@ -340,29 +309,21 @@ jobs:
       - name: Test Full Dataset
         if: matrix.config.preset != 'linux-debug' && matrix.config.preset != 'linux-arm64-release'
         run: |
-          ln -s deps/tiles/profile tiles-profiles
-          wget -N https://github.com/motis-project/test-data/raw/aachen/aachen.osm.pbf
-          wget -N https://github.com/motis-project/test-data/raw/aachen/AVV_GTFS_Masten_mit_SPNV.zip
-          ${{ matrix.config.emulator }} ./build/motis config aachen.osm.pbf AVV_GTFS_Masten_mit_SPNV.zip
-          yq -Y -i '.timetable *= {
-              "first_day": "2026-06-01",
-              "route_shapes": {
-                "missing_shapes": true,
-                "replace_shapes": true
-              }
-          }' config.yml
-          ${{ matrix.config.emulator }} ./build/motis import
-          ${{ matrix.config.emulator }} ./build/motis generate -n 10
-          ${{ matrix.config.emulator }} ./build/motis batch
-          ${{ matrix.config.emulator }} ./build/motis compare -q queries.txt -r responses.txt responses.txt
+          tools/pgo-training.sh build/motis build/test-data
+          cd build/test-data
+          ../motis generate -n 10
+          ../motis batch -r responses1.txt
+          ../motis batch -r responses2.txt
+          ../motis compare -q queries.txt -r responses1.txt responses2.txt
 
       - name: Test bin_ver compatibility with previous release
-        if: matrix.config.preset == 'linux-amd64-release' && github.event.action != 'published'
+        if: matrix.config.artifact == 'linux-amd64' && github.event.action != 'published'
+        working-directory: build/test-data
         run: |
           wget -N https://github.com/motis-project/motis/releases/latest/download/motis-linux-amd64.tar.bz2
           tar -xjf motis-linux-amd64.tar.bz2 ./motis
-          ${{ matrix.config.emulator }} ./motis import
-          ${{ matrix.config.emulator }} ./build/motis import
+          ./motis import
+          ../motis import
           rm ./motis
 
       # ==== DISTRIBUTION ====

@@ -31,6 +31,38 @@ if (MOTIS_MIMALLOC)
     endif()
 endif()
 
+set(MOTIS_PGO "OFF" CACHE STRING "Profile guided optimization, only in the CI container (OFF, GENERATE, USE)")
+set_property(CACHE MOTIS_PGO PROPERTY STRINGS "OFF;GENERATE;USE")
+if (MOTIS_PGO STREQUAL "GENERATE")
+    set(motis-pgo-options
+            -fprofile-generate=${CMAKE_BINARY_DIR}/profile
+            -fprofile-prefix-path=${CMAKE_BINARY_DIR}
+            -fprofile-update=prefer-atomic)
+elseif (MOTIS_PGO STREQUAL "USE")
+    set(motis-pgo-options
+            -fprofile-use=${CMAKE_BINARY_DIR}/pgo/profile
+            -fprofile-prefix-path=${CMAKE_BINARY_DIR}
+            -fprofile-partial-training
+            -fprofile-correction
+            -Wno-missing-profile
+            -Wno-coverage-mismatch
+            --param=hot-bb-count-ws-permille=1000)
+    set(NO_BUILDCACHE ON)
+    add_custom_command(
+            OUTPUT ${CMAKE_BINARY_DIR}/pgo/trained
+            COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${CMAKE_BINARY_DIR}/pgo --preset=linux-amd64-release -DMOTIS_PGO=GENERATE
+            COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}/pgo --target motis
+            COMMAND ${CMAKE_SOURCE_DIR}/tools/pgo-training.sh ${CMAKE_BINARY_DIR}/pgo/motis ${CMAKE_BINARY_DIR}/test-data
+            COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_BINARY_DIR}/pgo/trained
+            USES_TERMINAL)
+    add_custom_target(motis-pgo-training DEPENDS ${CMAKE_BINARY_DIR}/pgo/trained)
+    add_library(motis-pgo INTERFACE)
+    add_dependencies(motis-pgo motis-pgo-training)
+    link_libraries($<BUILD_LOCAL_INTERFACE:motis-pgo>)
+endif ()
+add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:${motis-pgo-options}>")
+add_link_options(${motis-pgo-options})
+
 include(cmake/buildcache.cmake)
 include(cmake/pkg.cmake)
 

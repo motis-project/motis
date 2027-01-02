@@ -1,3 +1,4 @@
+#include <atomic>
 #include <fstream>
 #include <iostream>
 
@@ -133,6 +134,7 @@ int batch(int ac, char** av) {
   auto queries_path = fs::path{"queries.txt"};
   auto responses_path = fs::path{"responses.txt"};
   auto rt = false;
+  auto gzip = false;
   auto n_threads = 0U;  // 0 = hardware_concurrency
   auto rt_day = std::string{};
 
@@ -150,7 +152,9 @@ int batch(int ac, char** av) {
        "by a server run with an existing dump_rt directory) before running "
        "the queries")  //
       ("rt_day", po::value(&rt_day),
-       "day of the canned rt update (YYYY-MM-DD), default: today");
+       "day of the canned rt update (YYYY-MM-DD), default: today")  //
+      ("gzip", po::bool_switch(&gzip),
+       "request gzip compressed responses (required for map tiles)");
   add_data_path_opt(desc, data_path);
 
   auto vm = parse_opt(ac, av, desc);
@@ -187,15 +191,21 @@ int batch(int ac, char** av) {
 
   struct state {};
 
+  auto n_errors = std::atomic_uint{0U};
   auto out = std::ofstream{responses_path};
   auto m = motis_instance{net::default_exec{}, d, c, ""};
   auto const compute_response = [&](state&, std::size_t const id) {
     UTL_START_TIMING(request);
     auto response = std::string{};
     try {
+      auto req = net::web_server::http_req_t{
+          boost::beast::http::verb::get,
+          boost::beast::string_view{queries.at(id)}, 11};
+      if (gzip) {
+        req.set(boost::beast::http::field::accept_encoding, "gzip");
+      }
       m.qr_(
-          {boost::beast::http::verb::get,
-           boost::beast::string_view{queries.at(id)}, 11},
+          std::move(req),
           [&](net::web_server::http_res_t const& res) {
             std::visit(
                 [&](auto&& r) {
@@ -203,6 +213,12 @@ int batch(int ac, char** av) {
                   if constexpr (std::is_same_v<ResponseType,
                                                net::web_server::string_res_t>) {
                     response = r.body();
+                    if (r.result_int() >= 400U) {
+                      ++n_errors;
+                      std::cerr << "ERROR IN QUERY " << id << ": "
+                                << queries.at(id) << " [status=" << r.result()
+                                << "] " << response << "\n";
+                    }
                     if (response.empty()) {
                       std::cout << "empty response for " << id << ": "
                                 << queries.at(id) << " [status=" << r.result()
@@ -217,6 +233,7 @@ int batch(int ac, char** av) {
           },
           false);
     } catch (std::exception const& e) {
+      ++n_errors;
       std::cerr << "ERROR IN QUERY " << id << ": " << e.what() << "\n";
     }
     return std::pair{UTL_GET_TIMING_MS(request), std::move(response)};
@@ -241,6 +258,11 @@ int batch(int ac, char** av) {
   cat.stats_.emplace("response_time", std::move(response_time));
   std::cout.imbue(std::locale(std::locale::classic(), new thousands_sep));
   print_category(cat, queries.size(), false, 10U);
+
+  if (n_errors != 0U) {
+    fmt::println("{} of {} queries failed", n_errors.load(), queries.size());
+    return 1;
+  }
 
   return 0U;
 }
