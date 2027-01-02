@@ -255,7 +255,7 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - preset: ${{ github.event_name == 'pull_request' && 'linux-amd64-release' || 'linux-amd64-pgo' }}
+          - preset: ${{ case(github.event_name == 'pull_request', 'linux-amd64-release', 'linux-amd64-pgo') }}
             artifact: linux-amd64
           - preset: linux-arm64-release
             artifact: linux-arm64
