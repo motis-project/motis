@@ -243,6 +243,19 @@ target_link_libraries(motis-test
     motis-generated)
 target_compile_options(motis-test PRIVATE ${motis-compile-options})
 
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_executable(motis-fuzz EXCLUDE_FROM_ALL fuzz/requests.cc)
+    target_link_libraries(motis-fuzz
+        motislib
+        web-server
+        ianatzdb-res
+        address_formatting_res-res
+        -fsanitize=fuzzer
+        -Wl,-lstdc++
+    )
+    target_compile_options(motis-fuzz PRIVATE ${motis-compile-options})
+endif()
+
 # --- TILES ---
 file (CREATE_LINK ${CMAKE_SOURCE_DIR}/deps/tiles/profile ${CMAKE_BINARY_DIR}/tiles-profiles SYMBOLIC)
 

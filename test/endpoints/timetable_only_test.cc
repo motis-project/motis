@@ -110,7 +110,9 @@ TEST(motis, map_stops_filter_modes) {
   EXPECT_TRUE(stops(fmt::format("{}&modes=SUBWAY", kBox)).empty());
 }
 
-// Negative transfer times are rejected.
+// Negative transfer times are rejected, and so are values that don't fit into
+// nigiri's 16-bit durations: at most 7200 minutes (the maximum travel time of
+// five days) and at most factor 100.
 TEST(motis, plan_rejects_invalid_transfer_time_settings) {
   auto d = timetable_only();
   auto const routing = utl::init_from<ep::routing>(d).value();
@@ -120,6 +122,16 @@ TEST(motis, plan_rejects_invalid_transfer_time_settings) {
                net::bad_request_exception);
   EXPECT_THROW(routing(fmt::format("{}&minTransferTime=-1", kPlan)),
                net::bad_request_exception);
+  EXPECT_THROW(routing(fmt::format("{}&additionalTransferTime=7201", kPlan)),
+               net::bad_request_exception);
+  EXPECT_THROW(routing(fmt::format("{}&minTransferTime=7201", kPlan)),
+               net::bad_request_exception);
+  EXPECT_THROW(routing(fmt::format("{}&transferTimeFactor=101", kPlan)),
+               net::bad_request_exception);
+  EXPECT_NO_THROW(
+      routing(fmt::format("{}&additionalTransferTime=7200&minTransferTime=7200"
+                          "&transferTimeFactor=100",
+                          kPlan)));
   EXPECT_NO_THROW(routing(kPlan));
 }
 

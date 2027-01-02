@@ -87,7 +87,7 @@ api::transfers_response transfers::operator()(
     return {
         .name_ =
             std::string{tt_.get_default_translation(tt_.locations_.names_[l])},
-        .stopId_ = std::string{tt_.locations_.ids_[l].view()},
+        .stopId_ = tags_.id(tt_, l),
         .lat_ = tt_.locations_.coordinates_[l].lat(),
         .lon_ = tt_.locations_.coordinates_[l].lng(),
         .level_ = pl_.get_level(w_, matches_[l]).to_float(),
