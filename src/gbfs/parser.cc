@@ -225,7 +225,7 @@ hash_map<std::string, std::string> parse_discovery(json::value const& root) {
       it != data.end() && it->value().is_array()) {
     feeds = &it->value().as_array();
   } else {
-    for (auto const& [_, lang] : data) {
+    for (auto const [_, lang] : data) {
       if (!lang.is_object()) {
         continue;
       }
