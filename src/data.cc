@@ -77,9 +77,7 @@ std::ostream& operator<<(std::ostream& out, data const& d) {
 data::data(std::filesystem::path p)
     : path_{std::move(p)},
       config_{config::read(path_ / "config.yml")},
-      metrics_{std::make_unique<metrics_registry>()} {
-  config_.states_ = config::no_states();
-}
+      metrics_{std::make_unique<metrics_registry>()} {}
 
 data::data(std::filesystem::path p, config const& c)
     : path_{std::move(p)},
@@ -136,6 +134,7 @@ data::data(std::filesystem::path p, config const& c)
   auto tt = std::async(std::launch::async, [&]() {
     if (c.timetable_) {
       load_tt("tt.bin");
+      init_rtt();
       if (c.timetable_->with_shapes_) {
         load_shapes();
       }
@@ -299,7 +298,6 @@ void data::load_tt(fs::path const& p) {
   tags_ = tag_lookup::read(path_ / "tags.bin");
   tt_ = n::timetable::read(path_ / p);
   tt_->resolve();
-  init_rtt();
 }
 
 void data::load_flex_areas() {

@@ -22,7 +22,6 @@
 
 #if defined(NIGIRI_CUDA)
 #include "nigiri/routing/gpu/raptor.h"
-#include "nigiri/rt/rt_timetable.h"
 #endif
 
 using namespace motis;
@@ -265,6 +264,17 @@ TEST(motis, bmrapp_falls_back_to_pong) {
   EXPECT_EQ((std::vector<std::string>{"70 t1"}), rows(res));
 }
 
+// The import loads the timetable like this. It gets no real-time timetable: it
+// doesn't need one, and creating one would upload it to the GPU. The import has
+// to work on machines without a GPU, too.
+TEST(motis, import_loads_no_rt_timetable) {
+  bmrapp_config();
+  auto d = data{kDataDir};
+  d.load_tt("tt.bin");
+  ASSERT_TRUE(d.tt_ != nullptr);
+  EXPECT_TRUE(d.rt_->rtt_ == nullptr);
+}
+
 #if defined(NIGIRI_CUDA)
 TEST(motis, bmrapp_gpu_limit_falls_back_to_gpu_pong) {
   auto c = bmrapp_config();
@@ -281,16 +291,6 @@ TEST(motis, bmrapp_gpu_limit_falls_back_to_gpu_pong) {
   EXPECT_TRUE(ran(res, "pong"));
   EXPECT_TRUE(ran(res, "gpu_used"));
   EXPECT_EQ(1.0, d.metrics_->routing_fallbacks_.Value());
-}
-
-// The import loads the timetable with this constructor. It has to work on
-// machines without a GPU, too. Therefore nothing is uploaded to the GPU here,
-// although the config of the data directory asks for one GPU.
-TEST(motis, import_does_not_use_gpu) {
-  ASSERT_EQ(1U, bmrapp_config().get_gpus().size());
-  auto d = data{kDataDir};
-  d.load_tt("tt.bin");
-  EXPECT_TRUE(d.rt_->rtt_->gpu_rtt_.ptrs_.empty());
 }
 
 // 256 states of about 0.9 GB each (bag pool: 6 million blocks, 0.8 GB) are more
